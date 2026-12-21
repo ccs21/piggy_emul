@@ -58,6 +58,8 @@ object Launch {
     /** 리컴파일 모드면 리컴파일 엔진(Zakuro), 아니면 일반 실행 엔진(Azahar 코어, JIT). */
     fun start(context: Context, rom: Rom, forceNormal: Boolean = false) {
         Library.markPlayed(context, rom)
+        // 게임 안 세이브는 일반 실행과 리컴파일 실행이 같이 쓴다
+        SaveShare.link(context, rom)
         val intent = if (!forceNormal && Library.recompile(context, rom)) {
             val folder = Library.gameDir(context, rom)
             folder.mkdirs()

@@ -76,7 +76,9 @@ class PrepareActivity : Activity() {
         bar.visibility = android.view.View.GONE
         status.text = "처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n" +
             "리컴파일하면서 게임을 할 수도 있지만, 그동안은 게임이 느려져요.\n" +
-            "리컴파일이 끝나면 다음 실행부터 빠르게 켜져요."
+            "리컴파일이 끝나면 다음 실행부터 빠르게 켜져요.\n\n" +
+            "※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). " +
+            "모드를 바꾸기 전에 게임 안에서 저장해 두세요. 게임 안 저장은 두 모드가 같이 써요."
         hint.visibility = android.view.View.GONE
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(label: String, action: () -> Unit) {

@@ -238,7 +238,7 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.pause(true)
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("리컴파일하기")
-            .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?")
+            .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?\n\n※ 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요. 게임 안에서 저장한 데이터는 이어서 쓸 수 있어요.")
             .setPositiveButton("계속") { _, _ ->
                 val source = intent.getStringExtra("rom")
                 if (source != null) {
