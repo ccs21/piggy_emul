@@ -59,12 +59,14 @@ object Launch {
     fun start(context: Context, rom: Rom, forceNormal: Boolean = false) {
         Library.markPlayed(context, rom)
         // 게임 안 세이브는 일반 실행과 리컴파일 실행이 같이 쓴다
+        Library.migrateData(context, rom)
         SaveShare.link(context, rom)
         copyEngineLog(context, rom)
         val intent = if (!forceNormal && Library.recompile(context, rom)) {
             val folder = Library.gameDir(context, rom)
             folder.mkdirs()
             Intent(context, Game::class.java).putExtra("game", folder.absolutePath)
+                .putExtra("root", context.filesDir.absolutePath)
         } else {
             Intent(context, AzActivity::class.java)
                 .putExtra("key", rom.key)
@@ -93,10 +95,10 @@ object Launch {
         }
     }
 
-    /** 리컴파일 엔진 로그(내장 저장소 data/log.txt, 지난 실행분)를 adb로 볼 수 있게 Android/data/<앱>/files/logs/로 복사. */
+    /** 리컴파일 엔진 로그(내장 저장소 saves/<id>/log.txt, 지난 실행분)를 adb로 볼 수 있게 Android/data/<앱>/files/logs/로 복사. */
     private fun copyEngineLog(context: Context, rom: Rom) {
         try {
-            val log = java.io.File(Library.gameDir(context, rom), "data/log.txt")
+            val log = java.io.File(Library.dataDir(context, rom), "log.txt")
             val out = context.getExternalFilesDir("logs") ?: return
             if (log.isFile) log.copyTo(java.io.File(out, "${rom.key}-log.txt"), overwrite = true)
         } catch (e: Exception) {

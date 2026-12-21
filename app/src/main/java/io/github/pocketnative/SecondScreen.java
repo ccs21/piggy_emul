@@ -30,6 +30,9 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     /** kept so that it is not collected while it shows. */
     private static Presentation shown;
 
+    /** the display it was asked for, so that it can come back after a stop. */
+    private static Display wanted;
+
     /**
      * shows the screen on the first display that is not the activity's, from
      * the activity's own thread, and says whether there was such a display.
@@ -47,14 +50,41 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
         if (other == null) {
             return false;
         }
-        final Display target = other;
-        Log.i("PocketNative", "second screen on display " + target.getDisplayId() + ", " + target.getName());
+        Log.i("PocketNative", "second screen on display " + other.getDisplayId() + ", " + other.getName());
+        wanted = other;
+        open(activity);
+        return true;
+    }
+
+    /** the activity went to the background: the window goes, its surface with it. */
+    public static void hide(Activity activity) {
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                // a dark theme: what the surface does not cover is black, not white
-                Presentation presentation = new Presentation(activity, target,
-                        android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                if (shown != null) {
+                    shown.dismiss();
+                    shown = null;
+                }
+            }
+        });
+    }
+
+    /** the activity is back: the window comes up again if it was asked for. */
+    public static void back(Activity activity) {
+        if (wanted != null) {
+            open(activity);
+        }
+    }
+
+    private static void open(final Activity activity) {
+        final Display target = wanted;
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (shown != null) {
+                    return;
+                }
+                Presentation presentation = new Presentation(activity, target);
                 SurfaceView view = new SurfaceView(presentation.getContext());
                 SecondScreen screen = new SecondScreen();
                 view.getHolder().addCallback(screen);
@@ -70,38 +100,15 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                     window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-                    window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff000000));
-                    // the whole display, the system bars' place too: a
-                    // window keeps out of it by itself, which left a white
-                    // strip that does not answer touches at its bottom
-                    WindowManager.LayoutParams layout = window.getAttributes();
-                    layout.setFitInsetsTypes(0);
-                    layout.setFitInsetsSides(0);
-                    layout.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-                    layout.width = WindowManager.LayoutParams.MATCH_PARENT;
-                    layout.height = WindowManager.LayoutParams.MATCH_PARENT;
-                    window.setAttributes(layout);
                 }
                 try {
                     presentation.show();
                     shown = presentation;
-                    // the second display's own bars too, its gesture line at
-                    // the bottom among them, as Game hides the first's: the
-                    // flags above alone leave it on Android 11 and later
-                    if (window != null) {
-                        window.setDecorFitsSystemWindows(false);
-                        android.view.WindowInsetsController bars = window.getInsetsController();
-                        if (bars != null) {
-                            bars.hide(android.view.WindowInsets.Type.systemBars());
-                            bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                        }
-                    }
                 } catch (WindowManager.InvalidDisplayException error) {
                     Log.w("PocketNative", "could not show the second screen", error);
                 }
             }
         });
-        return true;
     }
 
     @Override

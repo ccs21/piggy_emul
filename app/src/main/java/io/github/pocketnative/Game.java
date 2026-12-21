@@ -56,15 +56,23 @@ public final class Game extends NativeActivity {
     /** 게임 폴더의 game.3ds를 롬으로 이어 준다: content URI면 열어 둔 fd, 파일이면 그 경로. */
     private void linkRom() {
         String game = getIntent().getStringExtra("game");
+        String root = getIntent().getStringExtra("root");
         String source = getIntent().getStringExtra("rom");
-        if (game == null || source == null) {
+        if (game == null || root == null || source == null) {
             return;
         }
-        File link = new File(game, "game.3ds");
+        // 엔진 0.7은 롬을 <root>/roms/<id>.3ds 에서 연다
+        File folder = new File(game);
+        File link = new File(root, "roms/" + folder.getName() + ".3ds");
+        link.getParentFile().mkdirs();
         try {
             String target;
+            File decrypted = new File(folder, "game.3ds");
             Uri uri = Uri.parse(source);
-            if ("content".equals(uri.getScheme())) {
+            if (decrypted.isFile() && decrypted.length() > 0 && !isLink(decrypted)) {
+                // 암호화된 롬은 빌드 때 복호화한 사본을 쓴다
+                target = decrypted.getPath();
+            } else if ("content".equals(uri.getScheme())) {
                 if (rom == null) {
                     rom = getContentResolver().openFileDescriptor(uri, "r");
                 }
@@ -77,6 +85,71 @@ public final class Game extends NativeActivity {
         } catch (Exception e) {
             Log.e(TAG, "롬을 열 수 없음: " + source, e);
         }
+    }
+
+    private static boolean isLink(File file) {
+        try {
+            return android.system.OsConstants.S_ISLNK(android.system.Os.lstat(file.getPath()).st_mode);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 엔진 0.7: 드라이버 고르기 결과를 게임 메뉴에 알린다(Piggy는 앱 설정에서 드라이버를 관리). */
+    private static native void driverPicked(int outcome, String name);
+
+    /** 엔진 0.7이 부른다: Piggy는 드라이버를 앱 설정에서 넣으므로 "아무것도 안 함"으로 답한다. */
+    public void pickDriver() {
+        runOnUiThread(() -> driverPicked(0, null));
+    }
+
+    /** 엔진 0.7이 부른다: 로컬 무선은 Piggy에서 아직 안 씀. */
+    public void wireless(boolean on) {
+    }
+
+    /**
+     * the display's mode at its size refreshing at least so many times a
+     * second, the fastest where none does, from the game's thread; 0 for the
+     * one the system picks. (upstream Pocket Native, MIT)
+     */
+    public void refreshAt(float rate) {
+        runOnUiThread(() -> {
+            android.view.Display display = getDisplay();
+            if (display == null) {
+                return;
+            }
+            android.view.Display.Mode current = display.getMode();
+            android.view.Display.Mode chosen = null;
+            for (android.view.Display.Mode mode : rate > 0 ? display.getSupportedModes() : new android.view.Display.Mode[0]) {
+                if (mode.getPhysicalWidth() != current.getPhysicalWidth() || mode.getPhysicalHeight() != current.getPhysicalHeight()) {
+                    continue;
+                }
+                boolean enough = mode.getRefreshRate() >= rate - 1;
+                if (chosen == null
+                        || enough && (chosen.getRefreshRate() < rate - 1 || mode.getRefreshRate() < chosen.getRefreshRate())
+                        || !enough && chosen.getRefreshRate() < rate - 1 && mode.getRefreshRate() > chosen.getRefreshRate()) {
+                    chosen = mode;
+                }
+            }
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            int id = chosen == null ? 0 : chosen.getModeId();
+            if (attributes.preferredDisplayModeId != id) {
+                attributes.preferredDisplayModeId = id;
+                getWindow().setAttributes(attributes);
+            }
+        });
+    }
+
+    @Override
+    protected void onStop() {
+        SecondScreen.hide(this);
+        super.onStop();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        SecondScreen.back(this);
     }
 
     @Override

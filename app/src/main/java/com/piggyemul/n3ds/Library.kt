@@ -22,6 +22,19 @@ object Library {
 
     fun gamesDir(context: Context): File = File(context.filesDir, "games")
     fun gameDir(context: Context, rom: Rom): File = File(gamesDir(context), rom.key)
+
+    /** 리컴파일 엔진(0.7+)의 세이브·설정·로그 폴더: filesDir/saves/<id>. 예전(games/<id>/data)은 migrateData가 옮긴다. */
+    fun dataDir(context: Context, rom: Rom): File = File(File(context.filesDir, "saves"), rom.key)
+
+    /** 엔진 0.6 시절 games/<id>/data 를 saves/<id> 로 한 번 옮긴다. */
+    fun migrateData(context: Context, rom: Rom) {
+        val old = File(gameDir(context, rom), "data")
+        val new = dataDir(context, rom)
+        if (old.isDirectory && !new.exists()) {
+            new.parentFile?.mkdirs()
+            if (!old.renameTo(new)) android.util.Log.e("PiggyLib", "could not move $old to $new")
+        }
+    }
     fun codeFile(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so")
     private fun codeOff(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so.off")
     fun keysFile(context: Context): File = File(context.filesDir, "aes_keys.txt")

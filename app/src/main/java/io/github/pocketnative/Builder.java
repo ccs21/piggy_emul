@@ -202,12 +202,18 @@ public final class Builder extends Service {
                 // shaders it built, where the kit reads them
                 game = new File(rom.getPath());
                 File folder = game.getParentFile();
-                File into = new File(out, "Pocket Native/pocket-native/games/" + folder.getName());
-                for (String learned : new String[] {"title.hints", "data/shaders.txt"}) {
-                    File from = new File(folder, learned);
-                    if (from.isFile()) {
-                        try (InputStream in = new java.io.FileInputStream(from)) {
-                            Files.copyFile(in, new File(into, learned));
+                // 엔진 0.7 배치: 빌드 폴더는 Pocket Native/games/<id>, 플레이 기록은 saves/<id>
+                String id = folder.getName();
+                File kitRoot = new File(out, "Pocket Native");
+                File[][] learned = {
+                        {new File(folder, "title.hints"), new File(kitRoot, "games/" + id + "/title.hints")},
+                        {new File(getFilesDir(), "saves/" + id + "/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
+                        {new File(folder, "data/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
+                };
+                for (File[] pair : learned) {
+                    if (pair[0].isFile() && !pair[1].exists()) {
+                        try (InputStream in = new java.io.FileInputStream(pair[0])) {
+                            Files.copyFile(in, pair[1]);
                         }
                     }
                 }
@@ -244,7 +250,7 @@ public final class Builder extends Service {
                     }
                 }
             }
-            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
+            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath(), ""};
             // 기기 리컴파일은 -O1(뒤에 오는 -O가 이김): -O2보다 컴파일이 훨씬 빠르고 clang 메모리도 적게 쓴다.
             try {
                 android.system.Os.setenv("PIGGY_OPT", optFlags, true);
@@ -257,9 +263,16 @@ public final class Builder extends Service {
                 note(error);
                 return error;
             }
-            File[] built = new File(out, "Pocket Native/pocket-native/games").listFiles();
+            // 엔진 0.7 배치: Pocket Native/games/<id>(빌드), roms/<id>.3ds(복호화·정리된 롬)
+            File kitOut = new File(out, "Pocket Native");
+            File[] built = new File(kitOut, "games").listFiles((dir, file) -> !"download-play".equals(file) && new File(dir, file).isDirectory());
             if (built == null || built.length != 1) {
                 return "the build left no game";
+            }
+            // 롬 사본은 Piggy 방식대로 게임 폴더의 game.3ds로(암호화 롬이 아니면 settle에서 지우고 SD 원본을 씀)
+            File romCopy = new File(kitOut, "roms/" + built[0].getName() + ".3ds");
+            if (romCopy.isFile() && !romCopy.renameTo(new File(built[0], "game.3ds"))) {
+                note("could not move the decrypted game beside its build");
             }
             // which Pocket Native built it, for Update games to tell, there
             // before the launcher can take it

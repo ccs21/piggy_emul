@@ -20,13 +20,19 @@ for p in "$repo"/patches/engine-*.patch; do
         echo "패치를 얹을 수 없음: $p" >&2; exit 1
     fi
 done
-(cd "$repo/engine" && cargo build --release --locked --target aarch64-linux-android -p pocket-native-android)
+(cd "$repo/engine" && cargo build --release --target aarch64-linux-android -p pocket-native-android)
 out="$repo/app/build/native/arm64-v8a"
 assets="$repo/app/build/native-assets"
 mkdir -p "$out"
 rm -rf "$assets/titles" "$assets/llvm-18.1.8-android.zip" "$assets/llvm.sha256" && mkdir -p "$assets"
 "$bin/llvm-strip" -o "$out/libpocketnative.so" "$target/aarch64-linux-android/release/libpocketnative.so"
 cp -r "$repo/engine/titles" "$assets/"
+# 엔진 0.7의 Vulkan 렌더러가 Turnip을 쓰도록: 앱에 든 Turnip과 adrenotools 훅을 엔진이 찾는 자리에
+rm -rf "$assets/drivers" "$assets/adrenotools" && mkdir -p "$assets/drivers/turnip" "$assets/adrenotools"
+unzip -q -o "$repo/app/src/main/assets/drivers/turnip-skull-v53.zip" meta.json libvulkan_freedreno.so -d "$assets/drivers/turnip"
+for h in libhook_impl.so libmain_hook.so; do
+    if [ -f "$out/$h" ]; then cp "$out/$h" "$assets/adrenotools/"; else echo "경고: $h 없음 - 리컴파일 모드 Turnip 불가"; fi
+done
 cp "$repo/engine/LICENSE" "$assets/POCKET-NATIVE-LICENSE.txt"
 if [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ]; then
     cp "$LLVM_ZIP" "$assets/llvm-18.1.8-android.zip"
