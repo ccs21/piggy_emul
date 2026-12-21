@@ -45,16 +45,58 @@ class PrepareActivity : Activity() {
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 24)).apply { topMargin = Ui.dp(this@PrepareActivity, 24) })
         status = Ui.text(this, "게임 코드를 이 기기에 맞게 리컴파일합니다. 한 번만 하면 다음부터 바로 켜집니다.", 14f, Ui.MUTED).apply { gravity = Gravity.CENTER }
         root.addView(status)
-        root.addView(Ui.text(this, "B 버튼: 뒤에서 계속하기", 12f, Ui.MUTED).apply {
+        hint = Ui.text(this, "B 버튼: 뒤에서 계속하기", 12f, Ui.MUTED)
+        root.addView(hint.apply {
             gravity = Gravity.CENTER
             setPadding(0, Ui.dp(this@PrepareActivity, 24), 0, 0)
         })
         setContentView(root)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        if (state == null) startBuild()
+        if (state != null) return
+        if (intent.getBooleanExtra("ask", false)) ask(root) else startBuild()
     }
 
+    /** 리컴파일 모드 첫 실행 안내: 오래 걸린다는 것, 같이 게임하면 느려진다는 것을 알리고 고르게 한다. */
+    private fun ask(root: LinearLayout) {
+        asking = true
+        title.text = "${rom.displayName}\n리컴파일 실행 모드"
+        bar.visibility = android.view.View.GONE
+        status.text = "처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n" +
+            "리컴파일하면서 게임을 할 수도 있지만, 그동안은 게임이 느려져요.\n" +
+            "리컴파일이 끝나면 다음 실행부터 빠르게 켜져요."
+        hint.visibility = android.view.View.GONE
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun add(label: String, action: () -> Unit) {
+            buttons.addView(Ui.button(this, label, action), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 10) })
+        }
+        add("리컴파일만 하기 (가장 빠름, 화면 켜 두기)") {
+            asking = false
+            title.text = "${rom.displayName}\n처음 실행 준비 중"
+            bar.visibility = android.view.View.VISIBLE
+            hint.visibility = android.view.View.VISIBLE
+            buttons.visibility = android.view.View.GONE
+            startBuild()
+        }
+        add("리컴파일하면서 게임하기 (게임이 느려짐)") {
+            Launch.buildInBackground(this, rom)
+            Launch.start(this, rom, forceNormal = true)
+            finish()
+        }
+        add("이번엔 일반 실행으로 하기") {
+            Launch.start(this, rom, forceNormal = true)
+            finish()
+        }
+        add("취소") { finish() }
+        root.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 16) })
+        buttons.getChildAt(0).requestFocus()
+    }
+
+    private var asking = false
+    private lateinit var hint: TextView
+
     private fun startBuild() {
+        Library.markBuilding(this, rom, true)
         val verdict = try { Builder.judgeText().split("\n", limit = 3) } catch (_: Throwable) { listOf("fine", "1", "") }
         val jobs = verdict.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
         if (verdict[0] == "blocked") {
@@ -115,6 +157,7 @@ class PrepareActivity : Activity() {
     private var failed = false
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (asking) return super.onKeyDown(keyCode, event)
         if (failed && (keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER)) {
             Launch.start(this, rom, forceNormal = true)
             finish()

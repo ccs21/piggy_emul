@@ -82,11 +82,23 @@ object Library {
      * Builder가 남긴 games/.built-<id>를 받아 들인다: 코드는 내장 저장소로, 세이브·설정은 그대로.
      * 롬이 암호화돼 있지 않으면 빌드가 만든 롬 사본은 버리고 SD카드의 롬을 그대로 쓴다.
      */
+    /** 리컴파일이 돌고 있는지(빌드 시작 때 기록, 결과를 받아 들이면 지움). 12시간 지나면 멈춘 것으로 본다. */
+    fun isBuilding(context: Context, rom: Rom): Boolean {
+        val at = prefs(context).getLong("building.${rom.key}", 0L)
+        return at != 0L && System.currentTimeMillis() - at < 12 * 60 * 60 * 1000L && !isBuilt(context, rom)
+    }
+    fun markBuilding(context: Context, rom: Rom, on: Boolean) {
+        val e = prefs(context).edit()
+        if (on) e.putLong("building.${rom.key}", System.currentTimeMillis()) else e.remove("building.${rom.key}")
+        e.apply()
+    }
+
     fun settle(context: Context, rom: Rom): Boolean {
         val built = gamesDir(context).listFiles { f -> f.name.startsWith(".built-") } ?: return false
         var any = false
         for (folder in built) {
             val id = folder.name.removePrefix(".built-")
+            prefs(context).edit().remove("building.$id").apply()
             val target = File(gamesDir(context), id)
             target.mkdirs()
             val code = File(File(context.filesDir, "code"), "$id.so")

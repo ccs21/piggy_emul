@@ -21,15 +21,27 @@ object Launch {
         Library.settle(activity, rom)
         Library.applyMode(activity, rom)
         if (Library.recompile(activity, rom) && !Library.isBuilt(activity, rom)) {
-            buildInBackground(activity, rom)
-            android.widget.Toast.makeText(activity, "리컴파일은 뒤에서 진행돼요. 끝나면 다음 실행부터 적용돼요.", android.widget.Toast.LENGTH_LONG).show()
-            start(activity, rom, forceNormal = true)
+            if (Library.isBuilding(activity, rom)) {
+                // 이미 뒤에서 리컴파일 중: 끝날 때까지는 일반 실행으로
+                android.widget.Toast.makeText(activity, "리컴파일이 아직 진행 중이라 일반 실행으로 켭니다.", android.widget.Toast.LENGTH_LONG).show()
+                start(activity, rom, forceNormal = true)
+            } else {
+                // 처음: 안내 화면에서 고르게 한다(리컴파일만 / 하면서 게임 / 일반 실행)
+                activity.startActivity(
+                    Intent(activity, PrepareActivity::class.java)
+                        .setData(rom.uri)
+                        .putExtra("name", rom.fileName)
+                        .putExtra("ask", true)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         } else {
             start(activity, rom)
         }
     }
 
     fun buildInBackground(context: Context, rom: Rom) {
+        Library.markBuilding(context, rom, true)
         val build = Intent(context, Builder::class.java)
             .putStringArrayListExtra("roms", arrayListOf(rom.uri.toString()))
             .putStringArrayListExtra("names", arrayListOf(rom.fileName))
