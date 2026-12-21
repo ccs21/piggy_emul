@@ -32,6 +32,50 @@ index 6044172..44bea52 100644
                  if let Ok(mut env) = vm.attach_current_thread() {
                      let _ = env.call_method(listener.as_obj(), "compiled", "(II)V", &[JValue::Int(done as i32), JValue::Int(total as i32)]);
                  }
+diff --git a/recompiler/abi/recomp.h b/recompiler/abi/recomp.h
+index bf46d95..eee0caf 100644
+--- a/recompiler/abi/recomp.h
++++ b/recompiler/abi/recomp.h
+@@ -539,6 +539,18 @@ static inline uint32_t vfp_to_u32(double value) {
+     return (uint32_t)value;
+ }
+ 
++/* Piggy: optimize off(큰 함수)로 컴파일되면 clang이 __builtin_sqrt를 libm 호출로 남기는데,
++   기기에서 링크하는 라이브러리엔 libm이 없다. AArch64는 명령 하나로 직접. */
++#if defined(__aarch64__)
++static inline float recomp_sqrtf(float x) { float r; __asm__("fsqrt %s0, %s1" : "=w"(r) : "w"(x)); return r; }
++static inline double recomp_sqrt(double x) { double r; __asm__("fsqrt %d0, %d1" : "=w"(r) : "w"(x)); return r; }
++static inline double recomp_fabs(double x) { double r; __asm__("fabs %d0, %d1" : "=w"(r) : "w"(x)); return r; }
++#else
++#define recomp_sqrtf __builtin_sqrtf
++#define recomp_sqrt __builtin_sqrt
++#define recomp_fabs __builtin_fabs
++#endif
++
+ /* the arithmetic, numbered the way the code generator passes it, from the
+    multiply-accumulates to vsqrt, whose operand is b. */
+ static inline float vfp_apply_s(int op, float a, float b, float acc) {
+@@ -552,7 +564,7 @@ static inline float vfp_apply_s(int op, float a, float b, float acc) {
+     case 6: return a + b;
+     case 7: return a - b;
+     case 8: return a / b;
+-    default: return __builtin_sqrtf(b);
++    default: return recomp_sqrtf(b);
+     }
+ }
+ 
+@@ -568,9 +580,9 @@ static inline double vfp_apply_d(int op, double a, double b, double acc) {
+     case 7: return a - b;
+     case 8: return a / b;
+     case 9: return b;
+-    case 10: return __builtin_fabs(b);
++    case 10: return recomp_fabs(b);
+     case 11: return -b;
+-    default: return __builtin_sqrt(b);
++    default: return recomp_sqrt(b);
+     }
+ }
+ 
 diff --git a/recompiler/src/build.rs b/recompiler/src/build.rs
 index 38fae35..4e319d6 100644
 --- a/recompiler/src/build.rs
@@ -79,7 +123,7 @@ index 38fae35..4e319d6 100644
      events(Event::Generated { files: generated.len(), bytes, overrides: replaced.len() });
      Ok(Generated { title, dir, sources })
 diff --git a/recompiler/src/codegen/mod.rs b/recompiler/src/codegen/mod.rs
-index a0a7511..d009145 100644
+index a0a7511..a6d8628 100644
 --- a/recompiler/src/codegen/mod.rs
 +++ b/recompiler/src/codegen/mod.rs
 @@ -88,8 +88,23 @@ fn jump(out: &mut String, scope: &Scope, target: u32, thumb: bool) -> bool {
@@ -194,7 +238,7 @@ index a0a7511..d009145 100644
                  sources.push(std::mem::take(&mut source));
                  included.clear();
                  size = 0;
-@@ -421,14 +465,21 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+@@ -421,14 +465,36 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
          emit!(header, "\n/* the generated functions the overrides replace. */\n\n{originals}");
          files.push(("overrides.h".to_owned(), header));
      }
@@ -207,10 +251,25 @@ index a0a7511..d009145 100644
 +    );
      files.extend(sources.into_iter().enumerate().map(|(i, source)| (format!("code{i:03}.c"), source)));
      files.extend(assembly.into_iter().enumerate().map(|(i, text)| (format!("a64_{i:03}.S"), text)));
++    files.push(("piggy_rt.c".to_owned(), PIGGY_RT.to_owned()));
      files
  }
  
 -fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function) {
++/// Piggy: 최적화를 끈 파일에서 clang이 남길 수 있는 라이브러리 호출의 대체품. 기기에서 링크할 땐 libc/libm이 없다.
++const PIGGY_RT: &str = r#"#include <stddef.h>
++#define RT __attribute__((weak, visibility("hidden"), used))
++#if defined(__aarch64__)
++RT float sqrtf(float x) { float r; __asm__("fsqrt %s0, %s1" : "=w"(r) : "w"(x)); return r; }
++RT double sqrt(double x) { double r; __asm__("fsqrt %d0, %d1" : "=w"(r) : "w"(x)); return r; }
++RT double fabs(double x) { double r; __asm__("fabs %d0, %d1" : "=w"(r) : "w"(x)); return r; }
++RT float fabsf(float x) { float r; __asm__("fabs %s0, %s1" : "=w"(r) : "w"(x)); return r; }
++#endif
++RT void *memcpy(void *d, const void *s, size_t n) { unsigned char *a = d; const unsigned char *b = s; while (n--) { __asm__ volatile("" ::: "memory"); *a++ = *b++; } return d; }
++RT void *memmove(void *d, const void *s, size_t n) { unsigned char *a = d; const unsigned char *b = s; if (a < b) { while (n--) { __asm__ volatile("" ::: "memory"); *a++ = *b++; } } else { a += n; b += n; while (n--) { __asm__ volatile("" ::: "memory"); *--a = *--b; } } return d; }
++RT void *memset(void *d, int c, size_t n) { unsigned char *a = d; while (n--) { __asm__ volatile("" ::: "memory"); *a++ = (unsigned char)c; } return d; }
++"#;
++
 +fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function, skip: Option<(&BTreeSet<u32>, &str)>) {
      let mut body = String::new();
 -    write_body(&mut body, program, scope, entry, function);
@@ -218,7 +277,7 @@ index a0a7511..d009145 100644
      let head = format!("void {}(Context *ctx) {{\n    uint8_t *const view = ctx->fastmem;\n", name(scope.prefix, entry, function.mode == Mode::Thumb));
      match flags_in_locals(&body) {
          Some(body) => {
-@@ -478,7 +529,7 @@ fn flags_in_locals(body: &str) -> Option<String> {
+@@ -478,7 +544,7 @@ fn flags_in_locals(body: &str) -> Option<String> {
      used.then(|| out.replace("return;", "{ RECOMP_SYNC_OUT(); return; }"))
  }
  
@@ -227,7 +286,7 @@ index a0a7511..d009145 100644
      let thumb = function.mode == Mode::Thumb;
      let state = if thumb { "ctx->thumb" } else { "!ctx->thumb" };
      if scope.relative {
-@@ -499,7 +550,23 @@ fn write_body(out: &mut String, program: &Program, scope: &Scope, entry: u32, fu
+@@ -499,7 +565,23 @@ fn write_body(out: &mut String, program: &Program, scope: &Scope, entry: u32, fu
      emit!(out, "    return;");
  
      let instructions = &function.instructions;
@@ -251,3 +310,25 @@ index a0a7511..d009145 100644
          if function.labels.contains(&address) {
              let run = instructions[i + 1..].iter().take_while(|a| !function.labels.contains(a)).count() + 1;
              emit!(out, "L_{address:08X}:");
+diff --git a/recompiler/src/codegen/vfp.rs b/recompiler/src/codegen/vfp.rs
+index a0765d7..3c2e98a 100644
+--- a/recompiler/src/codegen/vfp.rs
++++ b/recompiler/src/codegen/vfp.rs
+@@ -112,7 +112,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
+                     (true, true) => String::new(),
+                 };
+                 if high.is_empty() {
+-                    format!("double v = {}; {}", get(true, rm), set(true, rd, "__builtin_sqrt(v)"))
++                    format!("double v = {}; {}", get(true, rm), set(true, rd, "recomp_sqrt(v)"))
+                 } else {
+                     format!("uint32_t low = ctx->vfp[{m}], high = {high}; ctx->vfp[{d}] = low; ctx->vfp[{}] = high;", d + 1)
+                 }
+@@ -121,7 +121,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
+                     (false, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}];"),
+                     (false, true) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] & 0x7FFFFFFFu;"),
+                     (true, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] ^ 0x80000000u;"),
+-                    (true, true) => set(false, rd, &format!("__builtin_sqrtf({})", get(false, rm))),
++                    (true, true) => set(false, rd, &format!("recomp_sqrtf({})", get(false, rm))),
+                 }
+             };
+             scalar(out, double, 9 + ((second as u32) << 1 | top as u32), (rd, rd, rm), &body)
