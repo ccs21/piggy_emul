@@ -387,6 +387,7 @@ public final class Builder extends Service {
 
     /** a line of the build's, for its log and the notification. */
     synchronized void note(String line) {
+        android.util.Log.i("PiggyBuild", line);
         try {
             if (log != null && logged < LOG_LIMIT) {
                 log.write(line + "\n");
