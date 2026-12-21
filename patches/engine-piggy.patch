@@ -1,0 +1,54 @@
+diff --git a/android/src/builder.rs b/android/src/builder.rs
+index 6044172..4ae963b 100644
+--- a/android/src/builder.rs
++++ b/android/src/builder.rs
+@@ -49,7 +49,9 @@ extern "system" fn Java_io_github_pocketnative_Builder_build<'a>(mut env: JNIEnv
+         std::env::set_var("RECOMP_LD", tools.join("bin/ld.lld"));
+         std::env::set_var("RECOMP_TARGET", "aarch64-linux-gnu");
+         std::env::set_var("RECOMP_A64", "1");
+-        std::env::set_var("RECOMP_CFLAGS", format!("-DRECOMP_FASTMEM -ffreestanding -nostdlibinc -isystem {}", tools.join("include").display()));
++        // Piggy: 최적화 수준은 앱이 PIGGY_OPT로 정한다(기본 -O1, 뒤에 오는 -O가 이김)
++        let opt = std::env::var("PIGGY_OPT").unwrap_or_else(|_| "-O1".to_owned());
++        std::env::set_var("RECOMP_CFLAGS", format!("-DRECOMP_FASTMEM -ffreestanding -nostdlibinc -isystem {} {opt}", tools.join("include").display()));
+         std::env::set_var("RECOMP_JOBS", jobs.max(1).to_string());
+         // Android has no /tmp, where clang puts an assembly file preprocessed
+         let tmp = Path::new(&work).join("tmp");
+diff --git a/recompiler/src/codegen/mod.rs b/recompiler/src/codegen/mod.rs
+index a0a7511..8b880a0 100644
+--- a/recompiler/src/codegen/mod.rs
++++ b/recompiler/src/codegen/mod.rs
+@@ -88,8 +88,14 @@ fn jump(out: &mut String, scope: &Scope, target: u32, thumb: bool) -> bool {
+     false
+ }
+ 
+-/// instructions per source file, so the files compile in parallel.
+-const FILE_SIZE: usize = 20_000;
++/// instructions per source file, so the files compile in parallel. RECOMP_FILE_SIZE
++/// (Piggy) makes them smaller, each compiler then needing less memory.
++static FILE_SIZE_CELL: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++fn file_size() -> usize {
++    *FILE_SIZE_CELL.get_or_init(|| {
++        std::env::var("RECOMP_FILE_SIZE").ok().and_then(|v| v.parse().ok()).filter(|&v: &usize| v >= 1000).unwrap_or(20_000)
++    })
++}
+ 
+ /// the most instructions a function becomes C with: Star Fox 64 3D's European
+ /// release had discovery run one to about 400,000, two million lines no C
+@@ -289,7 +295,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+             let mut c = true;
+             if translated.contains(&entry) {
+                 // a file for each unit: its local labels go by address
+-                if assembly.last().is_none_or(|_| written >= FILE_SIZE) || assembled != Some(index) {
++                if assembly.last().is_none_or(|_| written >= file_size()) || assembled != Some(index) {
+                     assembly.push(a64::prelude(relative));
+                     assembled = Some(index);
+                     written = 0;
+@@ -311,7 +317,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+                 write_function(&mut source, unit.program, &scope, entry, resumable);
+                 size += function.instructions.len();
+             }
+-            if size >= FILE_SIZE {
++            if size >= file_size() {
+                 sources.push(std::mem::take(&mut source));
+                 included.clear();
+                 size = 0;

@@ -247,7 +247,9 @@ public final class Builder extends Service {
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
             // 기기 리컴파일은 -O1(뒤에 오는 -O가 이김): -O2보다 컴파일이 훨씬 빠르고 clang 메모리도 적게 쓴다.
             try {
-                android.system.Os.setenv("RECOMP_CFLAGS", optFlags, true);
+                android.system.Os.setenv("PIGGY_OPT", optFlags, true);
+                // 파일당 명령어 수를 줄여 clang 하나의 메모리를 줄이고 동시에 더 많이 돌린다
+                android.system.Os.setenv("RECOMP_FILE_SIZE", "6000", true);
             } catch (Exception ignored) {
             }
             String error = build(paths, jobs, precache, this);

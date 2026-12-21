@@ -98,7 +98,10 @@ class PrepareActivity : Activity() {
     private fun startBuild() {
         Library.markBuilding(this, rom, true)
         val verdict = try { Builder.judgeText().split("\n", limit = 3) } catch (_: Throwable) { listOf("fine", "1", "") }
-        val jobs = verdict.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        // 리컴파일만 할 때는 코어를 다 쓴다: 남은 메모리 300MB당 하나, 코어 수까지(작은 파일·-O1이라 clang 하나가 가볍다)
+        val mem = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+        val byMemory = (mem.availMem / (300L shl 20)).toInt().coerceAtLeast(1)
+        val jobs = minOf(Runtime.getRuntime().availableProcessors(), byMemory).coerceAtLeast(verdict.getOrNull(1)?.toIntOrNull() ?: 1)
         if (verdict[0] == "blocked") {
             status.text = "이 기기는 리컴파일이 오래 걸릴 수 있습니다. (${verdict.getOrNull(2) ?: ""})"
         }

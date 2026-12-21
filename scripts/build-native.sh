@@ -11,6 +11,15 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android30-c
 export CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang"
 export AR_aarch64_linux_android="$bin/llvm-ar"
 target="${CARGO_TARGET_DIR:-$repo/engine/target}"
+# Piggy 쪽 엔진 수정(patches/engine-*.patch)을 서브모듈에 얹는다. 이미 얹혀 있으면 건너뜀.
+for p in "$repo"/patches/engine-*.patch; do
+    [ -f "$p" ] || continue
+    if git -C "$repo/engine" apply --check "$p" 2>/dev/null; then
+        git -C "$repo/engine" apply "$p"
+    elif ! git -C "$repo/engine" apply --reverse --check "$p" 2>/dev/null; then
+        echo "패치를 얹을 수 없음: $p" >&2; exit 1
+    fi
+done
 (cd "$repo/engine" && cargo build --release --locked --target aarch64-linux-android -p pocket-native-android)
 out="$repo/app/build/native/arm64-v8a"
 assets="$repo/app/build/native-assets"
