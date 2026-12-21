@@ -11,7 +11,7 @@ import java.io.File
 object AzConfig {
     fun userDir(context: Context): File = File(context.filesDir, "az").apply { mkdirs() }
 
-    fun write(context: Context, gameKey: String?, titleId: String?) {
+    fun write(context: Context, gameKey: String?, titleId: String?, secondScreen: Boolean) {
         val user = userDir(context)
         fun s(key: String, def: String) = Library.forGameStr(context, gameKey, key, def)
         fun b(key: String, def: Boolean) = if (Library.forGameKey(context, gameKey, key, def)) "1" else "0"
@@ -31,7 +31,8 @@ object AzConfig {
             appendLine("frame_limit = ${s("frame_limit", "100")}")
             appendLine("texture_filter = 0")
             appendLine("[Layout]")
-            appendLine("layout_option = 0")
+            // 화면이 두 개인 기기: 첫 화면엔 위 화면만(SingleScreen), 아래 화면은 두 번째 화면에.
+            appendLine("layout_option = ${if (secondScreen) 1 else 0}")
             appendLine("[Audio]")
             appendLine("enable_audio_stretching = ${b("audio_stretch", false)}")
             appendLine("enable_realtime_audio = ${b("realtime_audio", false)}")

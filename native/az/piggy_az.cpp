@@ -153,7 +153,7 @@ uint32_t CountVulkanDevices(PFN_vkGetInstanceProcAddr get_proc) {
     VkInstance instance{};
     VkResult r = create(&info, nullptr, &instance);
     if (r != VK_SUCCESS) {
-        __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "vkCreateInstance(1.1) failed: %d", r);
+        __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "vkCreateInstance(1.1) failed: %d", r);
         app.apiVersion = VK_API_VERSION_1_0;
         if (create(&info, nullptr, &instance) != VK_SUCCESS) {
             return 0;
@@ -165,7 +165,7 @@ uint32_t CountVulkanDevices(PFN_vkGetInstanceProcAddr get_proc) {
     uint32_t count = 0;
     if (enumerate) {
         r = enumerate(instance, &count, nullptr);
-        __android_log_print(ANDROID_LOG_INFO, "PiggyAz", "vkEnumeratePhysicalDevices: %d, %u devices",
+        __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "vkEnumeratePhysicalDevices: %d, %u devices",
                             r, count);
     }
     if (destroy) {
@@ -185,14 +185,14 @@ void EnsureWorkingRenderer() {
             "vkGetInstanceProcAddr")) > 0) {
         return;
     }
-    __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "no Vulkan GPU via driver hook, trying system libvulkan");
+    __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "no Vulkan GPU via driver hook, trying system libvulkan");
     void* system = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     if (system && CountVulkanDevices(reinterpret_cast<PFN_vkGetInstanceProcAddr>(
                       dlsym(system, "vkGetInstanceProcAddr"))) > 0) {
         vulkan_library = std::make_shared<Common::DynamicLibrary>(system);
         return;
     }
-    __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "no Vulkan GPU at all, using OpenGL ES");
+    __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "no Vulkan GPU at all, using OpenGL ES");
     Settings::values.graphics_api = Settings::GraphicsAPI::OpenGL;
 #endif
 }
@@ -355,7 +355,7 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
     Config{};
 }
 
-JNIEXPORT void JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,
+JNIEXPORT jboolean JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,
                                                    jstring custom_driver_dir,
                                                    jstring custom_driver_name) {
 #if defined(ENABLE_VULKAN) && CITRA_ARCH(arm64)
@@ -368,15 +368,22 @@ JNIEXPORT void JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring 
                                             hook.c_str(), dir.c_str(), name.c_str(), nullptr,
                                             nullptr);
         if (!handle) {
-            __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "custom driver %s failed: %s",
+            __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "custom driver %s failed: %s",
                                 name.c_str(), dlerror());
         }
     }
+    const bool custom = handle != nullptr;
     if (!handle) {
         handle = adrenotools_open_libvulkan(RTLD_NOW, 0, nullptr, hook.c_str(), nullptr, nullptr,
                                             nullptr, nullptr);
     }
+    // 릴리스 기기 로그는 Error만 남는 경우가 있어 드라이버 결과는 Error 레벨로 남긴다.
+    __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "GPU driver: %s (handle %p)",
+                        custom ? name.c_str() : "system", handle);
     vulkan_library = std::make_shared<Common::DynamicLibrary>(handle);
+    return custom ? JNI_TRUE : JNI_FALSE;
+#else
+    return JNI_FALSE;
 #endif
 }
 

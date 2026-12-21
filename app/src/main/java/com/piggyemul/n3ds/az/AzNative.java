@@ -25,7 +25,7 @@ public final class AzNative {
     }
 
     public static native void init();
-    public static native void initializeGpuDriver(String hookLibDir, String customDriverDir, String customDriverName);
+    public static native boolean initializeGpuDriver(String hookLibDir, String customDriverDir, String customDriverName);
     public static native boolean supportsCustomDriver();
     public static native void surfaceChanged(Surface surface);
     public static native void secondarySurfaceChanged(Surface surface);

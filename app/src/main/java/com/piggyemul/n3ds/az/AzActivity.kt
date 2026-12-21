@@ -36,6 +36,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private var emuThread: Thread? = null
     private var second: Presentation? = null
     private lateinit var status: TextView
+    private var driverLabel = ""
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -46,17 +47,22 @@ class AzActivity : Activity(), AzNative.Listener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val user = AzConfig.userDir(this)
-        AzConfig.write(this, intent.getStringExtra("key"), intent.getStringExtra("titleId"))
+        AzConfig.write(this, intent.getStringExtra("key"), intent.getStringExtra("titleId"), secondDisplay() != null)
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
         AzNative.load(user.absolutePath)
         AzNative.init()
         val driver = Drivers.selected(this, intent.getStringExtra("key"))
-        AzNative.initializeGpuDriver(
+        val custom = AzNative.initializeGpuDriver(
             applicationInfo.nativeLibraryDir + "/",
             driver?.parentFile?.absolutePath?.plus("/") ?: "",
             driver?.name ?: "",
         )
+        driverLabel = when {
+            driver == null -> "기기 기본 드라이버"
+            custom -> "드라이버: " + (driver.parentFile?.name ?: driver.name)
+            else -> "드라이버를 못 불러와 기기 기본으로 실행"
+        }
 
         val root = FrameLayout(this)
         val view = SurfaceView(this)
@@ -73,6 +79,8 @@ class AzActivity : Activity(), AzNative.Listener {
         }
         root.addView(status, FrameLayout.LayoutParams(-2, -2))
         setContentView(root)
+        status.text = driverLabel
+        status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
         hideBars()
         showSecondScreen()
 
@@ -99,10 +107,14 @@ class AzActivity : Activity(), AzNative.Listener {
         }
     }
 
-    private fun showSecondScreen() {
+    private fun secondDisplay(): Display? {
         val displays = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val own = display?.displayId ?: Display.DEFAULT_DISPLAY
-        val other = displays.displays.firstOrNull { it.displayId != own } ?: return
+        return displays.displays.firstOrNull { it.displayId != own }
+    }
+
+    private fun showSecondScreen() {
+        val other = secondDisplay() ?: return
         val p = Presentation(this, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val view = SurfaceView(p.context)
         view.holder.addCallback(object : SurfaceHolder.Callback {
