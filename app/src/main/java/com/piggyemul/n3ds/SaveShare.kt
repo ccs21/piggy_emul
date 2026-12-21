@@ -45,9 +45,48 @@ object SaveShare {
             zkBase.mkdirs()
             share(azDir, zkDir, directory = true)
             share(azMeta, zkMeta, directory = false)
+            shareExtdata(context, rom)
         } catch (e: Exception) {
             // 세이브 공유가 안 돼도 게임은 켜져야 한다
             note("save share failed for $tid: $e")
+        }
+    }
+
+    /**
+     * 확장 세이브(extdata). 몬헌처럼 본 세이브를 여기 두는 게임이 있다.
+     * - Azahar: az/sdmc/Nintendo 3DS/<0x32>/<0x32>/extdata/<HI8>/<LO8>/user/ 와 .../metadata
+     * - 포켓네이티브: games/<key>/data/user/extdata/<HI8LO8>/ 와 <HI8LO8>.format
+     * 게임마다 extdata ID를 알 수 없어서, 양쪽에 있는 것을 모두 맞춘다.
+     */
+    private fun shareExtdata(context: Context, rom: Rom) {
+        val az = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/extdata")
+        val zk = File(Library.gameDir(context, rom), "data/user/extdata")
+        zk.mkdirs()
+        note("extdata az=[${az.listFiles()?.flatMap { h -> h.list()?.map { h.name + "/" + it } ?: emptyList() }?.joinToString() ?: "없음"}] zk=[${zk.list()?.joinToString() ?: "없음"}]")
+        // 포켓네이티브에만 있는 확장 세이브는 Azahar 자리로 옮긴다
+        zk.listFiles()?.forEach { f ->
+            val id = f.name
+            if (id.length != 16 || !f.isDirectory || java.nio.file.Files.isSymbolicLink(f.toPath())) return@forEach
+            val home = File(az, id.substring(0, 8) + "/" + id.substring(8))
+            val user = File(home, "user")
+            if (!hasData(user) && hasData(f)) {
+                home.mkdirs()
+                if (user.exists()) user.deleteRecursively()
+                if (f.renameTo(user)) note("moved extdata ${f.path} -> ${user.path}")
+                val format = File(zk, "$id.format")
+                val meta = File(home, "metadata")
+                if (format.isFile && !java.nio.file.Files.isSymbolicLink(format.toPath()) && !meta.exists()) format.renameTo(meta)
+            }
+        }
+        // Azahar 쪽 확장 세이브마다 포켓네이티브 자리에 링크
+        az.listFiles()?.forEach { hi ->
+            hi.listFiles()?.forEach { lo ->
+                val user = File(lo, "user")
+                if (!user.isDirectory) return@forEach
+                val id = (hi.name + lo.name).uppercase()
+                share(user, File(zk, id), directory = true)
+                share(File(lo, "metadata"), File(zk, "$id.format"), directory = false)
+            }
         }
     }
 
