@@ -16,6 +16,29 @@ object Drivers {
 
     data class Driver(val id: String, val name: String, val library: File)
 
+    /** 앱에 같이 넣은 드라이버(assets/drivers 의 zip, Mesa Turnip, MIT). 처음 한 번 풀어 둔다. */
+    const val BUNDLED = "turnip-skull-v53"
+
+    fun ensureBundled(context: Context) {
+        val target = File(dir(context), BUNDLED)
+        val stamp = File(target, ".version")
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        if (stamp.isFile && stamp.readText() == version) return
+        target.deleteRecursively()
+        target.mkdirs()
+        context.assets.open("drivers/$BUNDLED.zip").use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    val name = File(e.name).name
+                    if (e.isDirectory || name.isEmpty()) continue
+                    File(target, name).outputStream().use { zip.copyTo(it) }
+                }
+            }
+        }
+        stamp.writeText(version)
+    }
+
     fun list(context: Context): List<Driver> =
         dir(context).listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
 
@@ -25,7 +48,7 @@ object Drivers {
             val j = JSONObject(meta.readText())
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
-            else Driver(folder.name, j.optString("name", folder.name) + " " + j.optString("driverVersion", ""), lib)
+            else Driver(folder.name, if (folder.name == BUNDLED) "Turnip (앱 기본 포함)" else j.optString("name", folder.name), lib)
         } catch (_: Exception) {
             null
         }
@@ -33,6 +56,7 @@ object Drivers {
 
     /** 이 게임(또는 전역)에 고른 드라이버의 .so. 없거나 기본이면 null. */
     fun selected(context: Context, gameKey: String?): File? {
+        try { ensureBundled(context) } catch (_: Exception) {}
         val id = Library.forGameStr(context, gameKey, "driver", "")
         if (id.isEmpty()) return null
         return load(File(dir(context), id))?.library

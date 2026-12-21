@@ -23,7 +23,8 @@ class SettingsActivity : RowsActivity() {
 
         section("일반 실행 (그래픽)")
         cycle("렌더러", "renderer", listOf("vulkan" to "Vulkan", "opengl" to "OpenGL ES"))
-        row("그래픽 드라이버", "Vulkan일 때 씁니다. Turnip 등 adrenotools 형식 zip.", { driverName() }) {
+        row("그래픽 드라이버", "Vulkan일 때 씁니다. Turnip이 앱에 기본으로 들어 있어요.", { driverName() }) {
+            Drivers.ensureBundled(this)
             val ids = listOf("") + Drivers.list(this).map { it.id }
             val i = ids.indexOf(Library.globalStr(this, "driver", ""))
             Library.setGlobalStr(this, "driver", ids[(i + 1) % ids.size])
