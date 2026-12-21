@@ -95,8 +95,9 @@ object SaveShare {
         val linkPath = link.toPath()
         val isLink = java.nio.file.Files.isSymbolicLink(linkPath)
         note("share real=${real.path} (${describe(real)}) link=${link.path} (${if (isLink) "link->" + Os.readlink(link.path) else describe(link)})")
-        // 앞 버전이 빈 폴더를 이기게 해서 진짜 세이브를 백업으로 치웠을 수 있다: 비어 있으면 가장 최근 백업을 되살린다
-        if (!hasData(real)) restoreBackup(real)
+        // 앞 버전(0.3.4~0.3.8)은 "최근 것"을 이기게 해서 일반 실행 세이브를 .backup-으로 치웠을 수 있다.
+        // 그런 백업이 있으면 한 번 되살린다(지금 것은 .zk-backup-으로).
+        restoreBackup(real)
         if (isLink) {
             if (Os.readlink(link.path) == real.path) return
             link.delete()
@@ -109,12 +110,12 @@ object SaveShare {
                     if (real.exists()) real.renameTo(File(real.path + ".empty-$stamp"))
                     if (!link.renameTo(real)) { note("could not move ${link.path}"); return }
                 }
-                // 둘 다 세이브가 있으면 최근 것, 다른 하나는 백업
-                newest(link) > newest(real) -> {
-                    real.renameTo(File(real.path + ".backup-$stamp"))
-                    link.renameTo(real)
+                // 둘 다 있으면 일반 실행(Azahar) 쪽이 이긴다. 리컴파일 모드는 게임을 켜기만 해도
+                // 새 확장 세이브를 만들어서 "최근 것"이 진짜 진행이 아니다. 다른 쪽은 지우지 않고 백업.
+                else -> {
+                    link.renameTo(File(link.path + ".zk-backup-$stamp"))
+                    note("both had data: kept ${real.path}, moved ${link.path} aside")
                 }
-                else -> link.renameTo(File(link.path + ".backup-$stamp"))
             }
         }
         if (directory) real.mkdirs()
@@ -138,7 +139,7 @@ object SaveShare {
         val parent = real.parentFile ?: return
         val backup = parent.listFiles { f -> f.name.startsWith(real.name + ".backup-") && hasData(f) }
             ?.maxByOrNull { it.name.substringAfterLast('-').toLongOrNull() ?: 0L } ?: return
-        if (real.exists()) real.renameTo(File(real.path + ".empty-" + System.currentTimeMillis()))
+        if (real.exists()) real.renameTo(File(real.path + ".zk-backup-" + System.currentTimeMillis()))
         if (backup.renameTo(real)) note("restored ${backup.path} -> ${real.path}")
     }
 
