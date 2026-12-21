@@ -1,0 +1,28 @@
+#!/bin/bash
+# scripts/build-native.sh: 엔진(engine/ = 포켓네이티브 서브모듈)을 안드로이드용으로 빌드해
+# app/build/native(.so)와 app/build/native-assets(게임 프로필, 리컴파일러용 LLVM)에 둔다.
+# 필요: Rust(aarch64-linux-android 타깃), Android NDK r27c (ANDROID_NDK_HOME).
+# LLVM_ZIP: engine/kit/build-llvm.sh android 가 만든 llvm-18.1.8-android.zip (기기에서 리컴파일할 때 씀).
+set -euo pipefail
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME에 NDK 경로}"
+bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android30-clang"
+export CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang"
+export AR_aarch64_linux_android="$bin/llvm-ar"
+target="${CARGO_TARGET_DIR:-$repo/engine/target}"
+(cd "$repo/engine" && cargo build --release --locked --target aarch64-linux-android -p pocket-native-android)
+out="$repo/app/build/native/arm64-v8a"
+assets="$repo/app/build/native-assets"
+mkdir -p "$out"
+rm -rf "$assets" && mkdir -p "$assets"
+"$bin/llvm-strip" -o "$out/libpocketnative.so" "$target/aarch64-linux-android/release/libpocketnative.so"
+cp -r "$repo/engine/titles" "$assets/"
+cp "$repo/engine/LICENSE" "$assets/POCKET-NATIVE-LICENSE.txt"
+if [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ]; then
+    cp "$LLVM_ZIP" "$assets/llvm-18.1.8-android.zip"
+    sha256sum "$LLVM_ZIP" | cut -c1-64 > "$assets/llvm.sha256"
+else
+    echo "경고: LLVM_ZIP 없음 - 이 APK는 기기에서 리컴파일할 수 없습니다"
+fi
+ls -l "$out"

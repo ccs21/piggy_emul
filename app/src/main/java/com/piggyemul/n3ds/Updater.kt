@@ -1,0 +1,202 @@
+package com.piggyemul.n3ds
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.widget.ProgressBar
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import kotlin.concurrent.thread
+
+/**
+ * GitHub 릴리스(ccs21/piggy_emul)로 업데이트. Play 스토어는 쓰지 않는다.
+ * 릴리스 규칙: 태그 vX.Y.Z, APK 자산 하나(.apk), 같은 이름 + ".sha256" 자산이 있으면 해시를 확인.
+ * 받은 APK는 지금 앱과 같은 서명이어야 설치한다.
+ */
+object Updater {
+    private const val LATEST = "https://api.github.com/repos/ccs21/piggy_emul/releases/latest"
+    private const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+
+    data class Release(val version: String, val notes: String, val apkUrl: String, val apkName: String, val size: Long, val sha256Url: String?)
+
+    fun checkQuietly(activity: Activity) {
+        if (Library.global(activity, "autoUpdate", true)) check(activity, force = false, then = null)
+    }
+
+    /**
+     * 새 버전이 있으면 물어보고 업데이트한다. then은 업데이트하지 않을 때(없음, 오프라인, "그냥 실행") 불린다.
+     * force가 아니면 6시간에 한 번만, 응답은 2초까지만 기다린다.
+     */
+    fun check(activity: Activity, force: Boolean, then: (() -> Unit)?) {
+        val prefs = Library.prefs(activity)
+        val now = System.currentTimeMillis()
+        if (!force && now - prefs.getLong("updateChecked", 0) < CHECK_EVERY_MS) {
+            then?.invoke(); return
+        }
+        val main = Handler(Looper.getMainLooper())
+        var answered = false
+        // 2초 안에 답이 없으면 그냥 진행
+        if (!force) main.postDelayed({ if (!answered) { answered = true; then?.invoke() } }, 2000)
+        thread {
+            val release = try { fetch(if (force) 10000 else 2000) } catch (_: Exception) { null }
+            main.post {
+                if (answered) return@post
+                answered = true
+                prefs.edit().putLong("updateChecked", now).apply()
+                val current = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "0"
+                if (release == null || !newer(release.version, current)) {
+                    if (force) Toast.makeText(activity, if (release == null) "업데이트를 확인할 수 없습니다" else "최신 버전입니다 ($current)", Toast.LENGTH_SHORT).show()
+                    then?.invoke()
+                    return@post
+                }
+                AlertDialog.Builder(activity)
+                    .setTitle("새 버전 ${release.version}")
+                    .setMessage(release.notes.take(1200) + "\n\n받을 크기: ${release.size / 1048576} MB")
+                    .setPositiveButton(if (then != null) "업데이트 후 실행" else "업데이트") { _, _ -> download(activity, release, then) }
+                    .setNegativeButton(if (then != null) "이번엔 그냥 실행" else "나중에") { _, _ -> then?.invoke() }
+                    .setOnCancelListener { then?.invoke() }
+                    .show()
+            }
+        }
+    }
+
+    private fun fetch(timeout: Int): Release? {
+        val c = URL(LATEST).openConnection() as HttpURLConnection
+        c.connectTimeout = timeout
+        c.readTimeout = timeout
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        try {
+            if (c.responseCode != 200) return null
+            val json = JSONObject(c.inputStream.bufferedReader().readText())
+            val assets = json.getJSONArray("assets")
+            var apk: JSONObject? = null
+            var sum: String? = null
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.getString("name").endsWith(".apk")) apk = a
+            }
+            apk ?: return null
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.getString("name") == apk.getString("name") + ".sha256") sum = a.getString("browser_download_url")
+            }
+            return Release(
+                json.getString("tag_name").removePrefix("v"),
+                json.optString("body", ""),
+                apk.getString("browser_download_url"),
+                apk.getString("name"),
+                apk.optLong("size"),
+                sum,
+            )
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun newer(a: String, b: String): Boolean {
+        val x = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val p = x.getOrElse(i) { 0 }; val q = y.getOrElse(i) { 0 }
+            if (p != q) return p > q
+        }
+        return false
+    }
+
+    private fun download(activity: Activity, release: Release, then: (() -> Unit)?) {
+        val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val dialog = AlertDialog.Builder(activity).setTitle("${release.version} 받는 중").setView(bar).setCancelable(false).show()
+        val main = Handler(Looper.getMainLooper())
+        thread {
+            val error = try {
+                val apk = File(activity.cacheDir, "update.apk")
+                get(release.apkUrl, apk) { p -> main.post { bar.progress = p } }
+                release.sha256Url?.let { url ->
+                    val expected = URL(url).readText().trim().split(Regex("\\s+"))[0].lowercase()
+                    if (sha256(apk) != expected) throw Exception("받은 파일의 해시가 맞지 않습니다")
+                }
+                if (!sameSigner(activity, apk)) throw Exception("서명이 지금 앱과 다릅니다")
+                install(activity, apk)
+                null
+            } catch (e: Exception) {
+                e.message ?: e.toString()
+            }
+            main.post {
+                dialog.dismiss()
+                if (error != null) {
+                    Toast.makeText(activity, "업데이트 실패: $error", Toast.LENGTH_LONG).show()
+                    then?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun get(url: String, to: File, progress: (Int) -> Unit) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.instanceFollowRedirects = true
+        try {
+            val total = c.contentLengthLong
+            c.inputStream.use { input ->
+                to.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    var done = 0L
+                    var r: Int
+                    while (input.read(buf).also { r = it } > 0) {
+                        out.write(buf, 0, r)
+                        done += r
+                        if (total > 0) progress((done * 100 / total).toInt())
+                    }
+                }
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val d = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            var r: Int
+            while (input.read(buf).also { r = it } > 0) d.update(buf, 0, r)
+        }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sameSigner(activity: Activity, apk: File): Boolean {
+        val pm = activity.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val theirs = pm.getPackageArchiveInfo(apk.path, flags)?.signingInfo?.apkContentsSigners ?: return false
+        val ours = pm.getPackageInfo(activity.packageName, flags).signingInfo?.apkContentsSigners ?: return false
+        return theirs.map { it.toCharsString() }.toSet() == ours.map { it.toCharsString() }.toSet()
+    }
+
+    private fun install(activity: Activity, apk: File) {
+        val installer = activity.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(activity.packageName)
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            session.openWrite("piggy.apk", 0, apk.length()).use { out ->
+                apk.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
+            }
+            val pending = PendingIntent.getBroadcast(
+                activity, id, Intent(activity, UpdateReceiver::class.java),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            session.commit(pending.intentSender)
+        }
+    }
+}

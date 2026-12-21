@@ -1,0 +1,201 @@
+package com.piggyemul.n3ds
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.DocumentsContract
+import io.github.pocketnative.Files
+import java.io.File
+
+/**
+ * Piggy가 게임을 두는 곳과 게임별 설정.
+ *
+ * - 롬: SD카드 그대로(복사하지 않음). 사용자가 고른 롬 폴더(SAF 트리)를 기억한다.
+ * - 게임 폴더: 외부 앱 전용 저장소 games/<title id>/ (세이브, 엔진 설정, 셰이더 기록, 로그).
+ *   PC에서 USB로 꺼낼 수 있는 곳.
+ * - 리컴파일 결과: 내장 앱 저장소 code/<title id>.so (안드로이드가 코드를 읽는 유일한 곳).
+ */
+object Library {
+    fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("piggy", Context.MODE_PRIVATE)
+
+    fun gamesDir(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "games")
+    fun gameDir(context: Context, rom: Rom): File = File(gamesDir(context), rom.key)
+    fun codeFile(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so")
+    private fun codeOff(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so.off")
+    fun keysFile(context: Context): File = File(context.filesDir, "aes_keys.txt")
+
+    // ── 게임별 설정 (전역 값 + 게임별 값, 게임별 값이 우선) ──
+    fun global(context: Context, key: String, default: Boolean) = prefs(context).getBoolean("global.$key", default)
+    fun setGlobal(context: Context, key: String, value: Boolean) = prefs(context).edit().putBoolean("global.$key", value).apply()
+    fun forGame(context: Context, rom: Rom, key: String, default: Boolean): Boolean {
+        val p = prefs(context)
+        val own = "game.${rom.key}.$key"
+        return if (p.contains(own)) p.getBoolean(own, default) else global(context, key, default)
+    }
+    fun hasOwn(context: Context, rom: Rom, key: String) = prefs(context).contains("game.${rom.key}.$key")
+    fun setForGame(context: Context, rom: Rom, key: String, value: Boolean?) {
+        val e = prefs(context).edit()
+        if (value == null) e.remove("game.${rom.key}.$key") else e.putBoolean("game.${rom.key}.$key", value)
+        e.apply()
+    }
+    fun orientation(context: Context): String = prefs(context).getString("orientation", "auto") ?: "auto"
+
+    /** 실행 모드: 리컴파일 실행(처음 한 번 기기에서 리컴파일) 또는 일반 실행. 기본값은 설정의 전역 값(처음엔 일반). */
+    fun recompile(context: Context, rom: Rom) = forGame(context, rom, "recompile", false)
+    fun isBuilt(context: Context, rom: Rom) = codeFile(context, rom).isFile || codeOff(context, rom).isFile
+
+    /** 리컴파일 모드를 끄면 코드를 잠시 치워 두고(엔진은 code/<id>.so가 있으면 쓴다), 켜면 되돌린다. */
+    fun applyMode(context: Context, rom: Rom) {
+        val on = codeFile(context, rom)
+        val off = codeOff(context, rom)
+        if (recompile(context, rom)) {
+            if (!on.isFile && off.isFile) off.renameTo(on)
+        } else {
+            if (on.isFile) { off.delete(); on.renameTo(off) }
+        }
+    }
+
+    fun deleteBuild(context: Context, rom: Rom) {
+        codeFile(context, rom).delete()
+        codeOff(context, rom).delete()
+        File(gameDir(context, rom), "built.txt").delete()
+    }
+
+    /**
+     * Builder가 남긴 games/.built-<id>를 받아 들인다: 코드는 내장 저장소로, 세이브·설정은 그대로.
+     * 롬이 암호화돼 있지 않으면 빌드가 만든 롬 사본은 버리고 SD카드의 롬을 그대로 쓴다.
+     */
+    fun settle(context: Context, rom: Rom): Boolean {
+        val built = gamesDir(context).listFiles { f -> f.name.startsWith(".built-") } ?: return false
+        var any = false
+        for (folder in built) {
+            val id = folder.name.removePrefix(".built-")
+            val target = File(gamesDir(context), id)
+            target.mkdirs()
+            val code = File(File(context.filesDir, "code"), "$id.so")
+            code.parentFile?.mkdirs()
+            val so = File(folder, "title.so")
+            if (so.isFile) {
+                val part = File(code.path + ".part")
+                part.delete()
+                so.inputStream().use { Files.copyFile(it, part) }
+                part.setReadOnly()
+                code.delete()
+                part.renameTo(code)
+                so.delete()
+            }
+            val copy = File(folder, "game.3ds")
+            if (copy.exists() && rom.key == id && !rom.encrypted) copy.delete()
+            // 빌드 결과(시스템 데이터, 아이콘, 이름, 셰이더 목록 등)를 게임 폴더로. 세이브(data/)는 유지.
+            folder.listFiles()?.forEach { f ->
+                val to = File(target, f.name)
+                if (f.name == "data" && to.exists()) {
+                    f.listFiles()?.forEach { inner ->
+                        val dest = File(to, inner.name)
+                        if (!dest.exists()) inner.renameTo(dest)
+                    }
+                } else {
+                    Files.deleteAll(to)
+                    f.renameTo(to)
+                }
+            }
+            Files.deleteAll(folder)
+            any = true
+        }
+        return any
+    }
+
+    // ── 롬 폴더 ──
+    fun romFolders(context: Context): List<Uri> =
+        prefs(context).getStringSet("folders", emptySet())!!.map(Uri::parse)
+
+    fun addRomFolder(context: Context, tree: Uri) {
+        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val set = prefs(context).getStringSet("folders", emptySet())!!.toMutableSet()
+        set.add(tree.toString())
+        prefs(context).edit().putStringSet("folders", set).apply()
+    }
+
+    fun removeRomFolder(context: Context, tree: Uri) {
+        val set = prefs(context).getStringSet("folders", emptySet())!!.toMutableSet()
+        set.remove(tree.toString())
+        prefs(context).edit().putStringSet("folders", set).apply()
+    }
+
+    /** 롬 폴더를 훑어 롬을 찾는다(하위 폴더 2단계까지). 타이틀 ID는 캐시해 둔다. */
+    fun scan(context: Context): List<Rom> {
+        val found = ArrayList<Rom>()
+        val cache = context.getSharedPreferences("romcache", Context.MODE_PRIVATE)
+        val edit = cache.edit()
+        for (tree in romFolders(context)) {
+            try {
+                walk(context, tree, DocumentsContract.getTreeDocumentId(tree), 0) { uri, name, size ->
+                    val stamp = "$size"
+                    val cached = cache.getString(uri.toString(), null)?.split('|')
+                    val rom = if (cached != null && cached.size == 3 && cached[0] == stamp) {
+                        Rom(uri, name, cached[1].ifEmpty { null }, cached[2] == "1")
+                    } else {
+                        Rom.read(context, uri, name).also {
+                            edit.putString(uri.toString(), "$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}")
+                        }
+                    }
+                    found.add(rom)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        edit.apply()
+        return found.sortedBy { it.displayName.lowercase() }
+    }
+
+    private fun walk(context: Context, tree: Uri, doc: String, depth: Int, each: (Uri, String, Long) -> Unit) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, doc)
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        context.contentResolver.query(children, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val name = c.getString(1) ?: continue
+                if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    if (depth < 2) walk(context, tree, id, depth + 1, each)
+                } else if (Rom.isRom(name)) {
+                    each(DocumentsContract.buildDocumentUriUsingTree(tree, id), name, c.getLong(3))
+                }
+            }
+        }
+    }
+
+    fun lastPlayed(context: Context, rom: Rom): Long = prefs(context).getLong("played.${rom.key}", 0)
+    fun markPlayed(context: Context, rom: Rom) = prefs(context).edit().putLong("played.${rom.key}", System.currentTimeMillis()).apply()
+}
+
+/** 앱에 든 게임 프로필(engine/titles)을 버전마다 한 번 내장 저장소 titles/로 푼다. 엔진과 리컴파일러가 읽는다. */
+object Titles {
+    fun ensure(context: Context) {
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName}-${it.longVersionCode}" }
+        val dir = File(context.filesDir, "titles")
+        val p = Library.prefs(context)
+        if (p.getString("titles", "") == version && dir.isDirectory) return
+        Files.deleteAll(dir)
+        try {
+            copy(context, "titles", dir)
+            p.edit().putString("titles", version).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun copy(context: Context, path: String, to: File) {
+        val names = context.assets.list(path) ?: return
+        if (names.isEmpty()) {
+            context.assets.open(path).use { Files.copyFile(it, to) }
+            return
+        }
+        to.mkdirs()
+        for (n in names) copy(context, "$path/$n", File(to, n))
+    }
+}
