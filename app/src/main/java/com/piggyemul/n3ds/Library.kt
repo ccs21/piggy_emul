@@ -85,7 +85,13 @@ object Library {
     /** 리컴파일이 돌고 있는지(빌드 시작 때 기록, 결과를 받아 들이면 지움). 12시간 지나면 멈춘 것으로 본다. */
     fun isBuilding(context: Context, rom: Rom): Boolean {
         val at = prefs(context).getLong("building.${rom.key}", 0L)
-        return at != 0L && System.currentTimeMillis() - at < 12 * 60 * 60 * 1000L && !isBuilt(context, rom)
+        return at != 0L && System.currentTimeMillis() - at < 12 * 60 * 60 * 1000L && !isBuilt(context, rom) && builderAlive(context)
+    }
+    /** 리컴파일 프로세스(:builder)가 실제로 살아 있는지. 강제 종료·크래시 뒤 남은 표시를 무시하려고. */
+    private fun builderAlive(context: Context): Boolean {
+        val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return true
+        val name = context.packageName + ":builder"
+        return am.runningAppProcesses?.any { it.processName == name } ?: false
     }
     fun markBuilding(context: Context, rom: Rom, on: Boolean) {
         val e = prefs(context).edit()
