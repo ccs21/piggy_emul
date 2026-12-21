@@ -45,32 +45,52 @@ object SaveShare {
     private fun share(real: File, link: File, directory: Boolean) {
         val linkPath = link.toPath()
         val isLink = java.nio.file.Files.isSymbolicLink(linkPath)
+        Log.i(TAG, "share real=${real.path} (${describe(real)}) link=${link.path} (${if (isLink) "link->" + Os.readlink(link.path) else describe(link)})")
+        // 앞 버전이 빈 폴더를 이기게 해서 진짜 세이브를 백업으로 치웠을 수 있다: 비어 있으면 가장 최근 백업을 되살린다
+        if (!hasData(real)) restoreBackup(real)
         if (isLink) {
             if (Os.readlink(link.path) == real.path) return
             link.delete()
         } else if (link.exists()) {
-            // 포켓네이티브 쪽에 진짜 세이브가 있다
-            if (!real.exists()) {
-                if (!link.renameTo(real)) {
-                    Log.e(TAG, "could not move ${link.path} to ${real.path}")
-                    return
+            val stamp = System.currentTimeMillis()
+            when {
+                // 포켓네이티브 쪽이 비어 있으면 그냥 치운다(빈 쪽은 절대 이기지 않음)
+                !hasData(link) -> if (link.isDirectory) link.deleteRecursively() else link.delete()
+                !hasData(real) -> {
+                    if (real.exists()) real.renameTo(File(real.path + ".empty-$stamp"))
+                    if (!link.renameTo(real)) { Log.e(TAG, "could not move ${link.path}"); return }
                 }
-            } else {
-                // 양쪽 모두 있음: 최근 것을 남기고 다른 하나는 백업
-                val stamp = System.currentTimeMillis()
-                if (newest(link) > newest(real)) {
+                // 둘 다 세이브가 있으면 최근 것, 다른 하나는 백업
+                newest(link) > newest(real) -> {
                     real.renameTo(File(real.path + ".backup-$stamp"))
                     link.renameTo(real)
-                } else {
-                    link.renameTo(File(link.path + ".backup-$stamp"))
                 }
+                else -> link.renameTo(File(link.path + ".backup-$stamp"))
             }
         }
         if (directory) real.mkdirs()
         if (!directory && !real.exists()) return // 포맷 정보는 게임이 처음 저장할 때 생긴다
         if (!java.nio.file.Files.exists(linkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             Os.symlink(real.path, link.path)
+            Log.i(TAG, "linked ${link.path} -> ${real.path}")
         }
+    }
+
+    private fun hasData(file: File): Boolean =
+        if (file.isDirectory) file.walkTopDown().any { it.isFile && it.length() > 0 } else file.isFile && file.length() > 0
+
+    private fun describe(file: File): String = when {
+        !file.exists() -> "없음"
+        file.isDirectory -> "폴더, 파일 ${file.walkTopDown().count { it.isFile }}개"
+        else -> "파일 ${file.length()}B"
+    }
+
+    private fun restoreBackup(real: File) {
+        val parent = real.parentFile ?: return
+        val backup = parent.listFiles { f -> f.name.startsWith(real.name + ".backup-") && hasData(f) }
+            ?.maxByOrNull { it.name.substringAfterLast('-').toLongOrNull() ?: 0L } ?: return
+        if (real.exists()) real.renameTo(File(real.path + ".empty-" + System.currentTimeMillis()))
+        if (backup.renameTo(real)) Log.i(TAG, "restored ${backup.path} -> ${real.path}")
     }
 
     private fun newest(file: File): Long {
