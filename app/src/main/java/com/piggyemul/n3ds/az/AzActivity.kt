@@ -139,7 +139,24 @@ class AzActivity : Activity(), AzNative.Listener {
         return true
     }
 
+    private var selectHeld = false
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        // 메뉴: 뒤로 키 또는 SELECT+START
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (down && event.repeatCount == 0) showMenu()
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selectHeld = down
+        if (selectHeld && down && event.repeatCount == 0) {
+            when (event.keyCode) {
+                // 빠른 저장/불러오기: SELECT+L = 슬롯 1 저장, SELECT+R = 슬롯 1 불러오기
+                KeyEvent.KEYCODE_BUTTON_L1 -> { quickSave(1); return true }
+                KeyEvent.KEYCODE_BUTTON_R1 -> { quickLoad(1); return true }
+                KeyEvent.KEYCODE_BUTTON_START -> { showMenu(); return true }
+            }
+        }
         val button = BUTTONS[event.keyCode] ?: return super.dispatchKeyEvent(event)
         if (event.repeatCount > 0) return true
         when (event.action) {
@@ -163,6 +180,49 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun hat(v: Float, neg: Int, pos: Int) {
         AzNative.button(neg, v < -0.5f)
         AzNative.button(pos, v > 0.5f)
+    }
+
+    private fun toast(text: String) {
+        status.text = text
+        status.visibility = View.VISIBLE
+        status.removeCallbacks(hideStatus)
+        status.postDelayed(hideStatus, 2000)
+    }
+
+    private val hideStatus = Runnable { status.visibility = View.GONE }
+
+    private fun quickSave(slot: Int) {
+        AzNative.saveState(slot)
+        toast("상태 저장: 슬롯 $slot")
+    }
+
+    private fun quickLoad(slot: Int) {
+        val times = AzNative.saveStateTimes(SLOTS)
+        if (times.getOrElse(slot - 1) { 0L } == 0L) {
+            toast("슬롯 $slot 은 비어 있어요")
+            return
+        }
+        AzNative.loadState(slot)
+        toast("상태 불러오기: 슬롯 $slot")
+    }
+
+    /** 게임 메뉴: 상태 저장·불러오기(슬롯 1~5), 게임 끝내기. 열려 있는 동안 게임은 멈춘다. */
+    private fun showMenu() {
+        AzNative.pause(true)
+        val times = AzNative.saveStateTimes(SLOTS)
+        val fmt = java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA)
+        fun label(i: Int) = if (times[i] == 0L) "비어 있음" else fmt.format(java.util.Date(times[i] * 1000))
+        val items = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        items.add("계속하기"); actions.add {}
+        for (i in 0 until SLOTS) { items.add("상태 저장  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickSave(i + 1) } }
+        for (i in 0 until SLOTS) if (times[i] != 0L) { items.add("상태 불러오기  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickLoad(i + 1) } }
+        items.add("게임 끝내기"); actions.add { finish() }
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("게임 메뉴")
+            .setItems(items.toTypedArray()) { _, which -> actions[which]() }
+            .setOnDismissListener { AzNative.pause(false); hideBars() }
+            .show()
     }
 
     override fun onPause() {
@@ -212,6 +272,7 @@ class AzActivity : Activity(), AzNative.Listener {
 
     companion object {
         private const val TAG = "PiggyAz"
+        const val SLOTS = 5
         // Azahar 버튼 번호 (NativeLibrary.ButtonType)
         const val A = 700; const val B = 701; const val X = 702; const val Y = 703
         const val START = 704; const val SELECT = 705; const val HOME = 706

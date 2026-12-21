@@ -39,6 +39,9 @@ public final class AzNative {
     /** action: 0 누름, 1 뗌, 2 이동 */
     public static native boolean touch(boolean secondary, float x, float y, int action);
     public static native double[] perfStats();
+    public static native void saveState(int slot);
+    public static native void loadState(int slot);
+    public static native long[] saveStateTimes(int count);
 
     // ---- 네이티브에서 부르는 콜백 ----
     static void onExit(int result) {

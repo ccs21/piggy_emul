@@ -28,6 +28,8 @@
 #include "core/core.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/loader/loader.h"
+#include "core/movie.h"
+#include "core/savestate.h"
 #include "jni/android_common/android_common.h"
 #include "jni/config.h"
 #include "jni/input_manager.h"
@@ -497,6 +499,36 @@ JNIEXPORT jdoubleArray JNICALL JNI_FN(perfStats)(JNIEnv* env, jclass) {
         double s[3] = {r.system_fps, r.game_fps, r.emulation_speed};
         env->SetDoubleArrayRegion(out, 0, 3, s);
     }
+    return out;
+}
+
+// ---- 세이브스테이트 (슬롯 1~N). 실제 저장/불러오기는 에뮬 스레드가 다음 프레임에 처리한다. ----
+JNIEXPORT void JNICALL JNI_FN(saveState)(JNIEnv*, jclass, jint slot) {
+    Core::System::GetInstance().SendSignal(Core::System::Signal::Save, static_cast<u32>(slot));
+}
+
+JNIEXPORT void JNICALL JNI_FN(loadState)(JNIEnv*, jclass, jint slot) {
+    Core::System::GetInstance().SendSignal(Core::System::Signal::Load, static_cast<u32>(slot));
+}
+
+/** 슬롯 1..count 각각 저장 시각(유닉스 초), 비어 있으면 0. */
+JNIEXPORT jlongArray JNICALL JNI_FN(saveStateTimes)(JNIEnv* env, jclass, jint count) {
+    jlongArray out = env->NewLongArray(count);
+    auto& system = Core::System::GetInstance();
+    if (!system.IsPoweredOn()) {
+        return out;
+    }
+    u64 title_id{};
+    if (system.GetAppLoader().ReadProgramId(title_id) != Loader::ResultStatus::Success) {
+        return out;
+    }
+    std::vector<jlong> times(count, 0);
+    for (const auto& info : Core::ListSaveStates(title_id, system.Movie().GetCurrentMovieID())) {
+        if (info.slot >= 1 && info.slot <= static_cast<u32>(count)) {
+            times[info.slot - 1] = static_cast<jlong>(info.time);
+        }
+    }
+    env->SetLongArrayRegion(out, 0, count, times.data());
     return out;
 }
 
