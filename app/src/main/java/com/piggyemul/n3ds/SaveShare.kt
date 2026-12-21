@@ -11,7 +11,7 @@ import java.io.File
  *
  * 두 엔진 모두 세이브를 "파일들이 든 폴더 + 16바이트 포맷 정보" 로 같은 모양으로 둔다. 위치만 다르다.
  * - Azahar: az/sdmc/Nintendo 3DS/<0x32>/<0x32>/title/<hi>/<lo>/data/00000001/ 와 00000001.metadata
- * - 포켓네이티브: games/<key>/user/savedata/<TID>/ 와 <TID>.format
+ * - 포켓네이티브: games/<key>/data/user/savedata/<TID>/ 와 <TID>.format
  * 진짜 데이터는 Azahar 쪽에 두고, 포켓네이티브 쪽은 거기를 가리키는 심볼릭 링크로 만든다.
  * 양쪽에 따로 세이브가 이미 있으면 더 최근 것을 쓰고, 나머지는 지우지 않고 옆에 백업해 둔다.
  */
@@ -28,7 +28,7 @@ object SaveShare {
             val azData = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/title/$hi/$lo/data")
             val azDir = File(azData, "00000001")
             val azMeta = File(azData, "00000001.metadata")
-            val zkBase = File(Library.gameDir(context, rom), "user/savedata")
+            val zkBase = File(Library.gameDir(context, rom), "data/user/savedata")
             val zkDir = File(zkBase, tid.uppercase())
             val zkMeta = File(zkBase, tid.uppercase() + ".format")
             azData.mkdirs()
