@@ -34,6 +34,7 @@ class SettingsActivity : RowsActivity() {
         }
         cycle("내부 해상도", "resolution", listOf("1" to "1배 (가장 가벼움)", "2" to "2배", "3" to "3배"))
         toggle("비동기 셰이더 컴파일", "처음 보는 장면에서 멈추는 대신 잠깐 덜 그려집니다.", "async_shaders", true)
+        toggle("FPS 표시", "게임 화면 오른쪽 위에 초당 프레임과 속도를 표시합니다. 게임 메뉴에서도 켜고 끌 수 있어요.", "show_fps", false)
         toggle("셰이더 캐시", "한 번 만든 셰이더를 저장해 다음 실행부터 바로 씁니다.", "shader_cache", true)
 
         section("파일")

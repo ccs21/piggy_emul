@@ -36,6 +36,14 @@ class AzActivity : Activity(), AzNative.Listener {
     private var emuThread: Thread? = null
     private var second: Presentation? = null
     private lateinit var status: TextView
+    private lateinit var fps: TextView
+    private val fpsTick = object : Runnable {
+        override fun run() {
+            val r = AzNative.perfStats()
+            if (r.size >= 3) fps.text = String.format("%.1f FPS  %d%%", r[1], (r[2] * 100).toInt())
+            fps.postDelayed(this, 1000)
+        }
+    }
     private var driverLabel = ""
 
     override fun onCreate(state: Bundle?) {
@@ -78,7 +86,13 @@ class AzActivity : Activity(), AzNative.Listener {
             setBackgroundColor(0x99000000.toInt())
         }
         root.addView(status, FrameLayout.LayoutParams(-2, -2))
+        fps = TextView(this).apply {
+            setTextColor(0xFF7CFF7C.toInt()); textSize = 13f; setPadding(16, 8, 16, 8)
+            setBackgroundColor(0x88000000.toInt()); visibility = View.GONE
+        }
+        root.addView(fps, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END))
         setContentView(root)
+        setFps(Library.global(this, "show_fps", false))
         status.text = driverLabel
         status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
         hideBars()
@@ -224,6 +238,8 @@ class AzActivity : Activity(), AzNative.Listener {
         items.add("계속하기"); actions.add {}
         for (i in 0 until SLOTS) { items.add("상태 저장  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickSave(i + 1) } }
         for (i in 0 until SLOTS) if (times[i] != 0L) { items.add("상태 불러오기  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickLoad(i + 1) } }
+        val fpsOn = fps.visibility == View.VISIBLE
+        items.add(if (fpsOn) "FPS 표시 끄기" else "FPS 표시 켜기"); actions.add { Library.setGlobal(this, "show_fps", !fpsOn); setFps(!fpsOn) }
         items.add("리컴파일하기 (게임 종료)"); actions.add { confirmRecompile() }
         items.add("게임 끝내기"); actions.add { finish() }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -255,6 +271,12 @@ class AzActivity : Activity(), AzNative.Listener {
             .setNegativeButton("취소", null)
             .setOnDismissListener { AzNative.pause(false); hideBars() }
             .show()
+    }
+
+    private fun setFps(on: Boolean) {
+        fps.removeCallbacks(fpsTick)
+        fps.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { fps.text = "-- FPS"; AzNative.perfStats(); fps.postDelayed(fpsTick, 1000) }
     }
 
     override fun onPause() {
