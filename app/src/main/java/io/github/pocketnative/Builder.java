@@ -84,7 +84,7 @@ public final class Builder extends Service {
         count = roms.size();
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "게임 최적화", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent().setClassName(this, "com.piggyemul.n3ds.PrepareActivity"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent().setClassName(this, "com.piggyemul.n3ds.MainActivity"), PendingIntent.FLAG_IMMUTABLE);
         shown = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("게임 최적화 중")
@@ -99,7 +99,13 @@ public final class Builder extends Service {
         // without it the phone sleeps with its screen off and the build with it
         PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "piggy:build");
         awake.acquire(12 * 60 * 60 * 1000L);
+        final boolean background = intent.getBooleanExtra("background", false);
+        optFlags = intent.getStringExtra("opt") == null ? "-O1" : intent.getStringExtra("opt");
         new Thread(() -> {
+            // 게임과 같이 돌 때는 가장 낮은 우선순위로: 컴파일러 스레드들도 이 값을 물려받는다.
+            if (background) {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST);
+            }
             int built = 0;
             StringBuilder failed = new StringBuilder();
             try {
@@ -160,6 +166,7 @@ public final class Builder extends Service {
     /** what the launcher's build page hears: the game, of how many, and how it goes. */
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
     private ResultReceiver receiver;
+    private static String optFlags = "-O1";
     /** the shaders a game's models need listed, for it to build them when it first starts. */
     private boolean precache = true;
     private volatile int index, count;
@@ -238,6 +245,11 @@ public final class Builder extends Service {
                 }
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
+            // 기기 리컴파일은 -O1(뒤에 오는 -O가 이김): -O2보다 컴파일이 훨씬 빠르고 clang 메모리도 적게 쓴다.
+            try {
+                android.system.Os.setenv("RECOMP_CFLAGS", optFlags, true);
+            } catch (Exception ignored) {
+            }
             String error = build(paths, jobs, precache, this);
             if (error != null) {
                 note(error);

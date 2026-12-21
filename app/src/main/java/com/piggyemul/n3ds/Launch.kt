@@ -11,19 +11,35 @@ import io.github.pocketnative.Game
 
 /** 게임 하나를 켜는 흐름: 리컴파일이 필요하면 최적화 화면을 거치고, 아니면 바로 실행. */
 object Launch {
+    /**
+     * 리컴파일 모드인데 아직 리컴파일 전이면 기다리게 하지 않는다: 일반 실행(JIT)으로 바로 켜고,
+     * 리컴파일은 뒤에서(가장 낮은 우선순위) 돌린다. 끝나면 다음 실행부터 리컴파일 엔진으로 켜진다.
+     */
     fun play(activity: Activity, rom: Rom) {
         Titles.ensure(activity)
+        Library.settle(activity, rom)
         Library.applyMode(activity, rom)
         if (Library.recompile(activity, rom) && !Library.isBuilt(activity, rom)) {
-            activity.startActivity(
-                Intent(activity, PrepareActivity::class.java)
-                    .setData(rom.uri)
-                    .putExtra("name", rom.fileName)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            )
+            buildInBackground(activity, rom)
+            android.widget.Toast.makeText(activity, "리컴파일은 뒤에서 진행돼요. 끝나면 다음 실행부터 적용돼요.", android.widget.Toast.LENGTH_LONG).show()
+            start(activity, rom, forceNormal = true)
         } else {
             start(activity, rom)
         }
+    }
+
+    fun buildInBackground(context: Context, rom: Rom) {
+        val build = Intent(context, io.github.pocketnative.Builder::class.java)
+            .putStringArrayListExtra("roms", arrayListOf(rom.uri.toString()))
+            .putStringArrayListExtra("names", arrayListOf(rom.fileName))
+            .putExtra("jobs", 2)
+            .putExtra("background", true)
+            .putExtra("precache", true)
+            .putExtra("games", Library.gamesDir(context).path)
+            .putExtra("keys", Library.keysFile(context).takeIf { it.isFile }?.path)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (rom.uri.scheme == "content") build.clipData = ClipData.newRawUri("rom", rom.uri)
+        context.startForegroundService(build)
     }
 
     /** 리컴파일 모드면 리컴파일 엔진(Zakuro), 아니면 일반 실행 엔진(Azahar 코어, JIT). */

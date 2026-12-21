@@ -25,8 +25,8 @@ class SettingsActivity : RowsActivity() {
         cycle("렌더러", "renderer", listOf("vulkan" to "Vulkan", "opengl" to "OpenGL ES"))
         row("그래픽 드라이버", "Vulkan일 때 씁니다. Turnip이 앱에 기본으로 들어 있어요.", { driverName() }) {
             Drivers.ensureBundled(this)
-            val ids = listOf("") + Drivers.list(this).map { it.id }
-            val i = ids.indexOf(Library.globalStr(this, "driver", ""))
+            val ids = listOf("system") + Drivers.list(this).map { it.id }
+            val i = ids.indexOf(Library.globalStr(this, "driver", Drivers.BUNDLED))
             Library.setGlobalStr(this, "driver", ids[(i + 1) % ids.size])
         }
         row("드라이버 추가", "드라이버 zip 파일을 고릅니다.") {
@@ -52,8 +52,8 @@ class SettingsActivity : RowsActivity() {
     }
 
     private fun driverName(): String {
-        val id = Library.globalStr(this, "driver", "")
-        if (id.isEmpty()) return "기기 기본"
+        val id = Library.globalStr(this, "driver", Drivers.BUNDLED)
+        if (id == "system" || id.isEmpty()) return "기기 기본"
         return Drivers.list(this).firstOrNull { it.id == id }?.name ?: "기기 기본"
     }
 

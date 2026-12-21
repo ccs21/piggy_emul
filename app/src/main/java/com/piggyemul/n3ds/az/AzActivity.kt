@@ -196,7 +196,14 @@ class AzActivity : Activity(), AzNative.Listener {
         toast("상태 저장: 슬롯 $slot")
     }
 
+    /** 게임이 막 켜졌을 때 불러오면 화면 연결과 겹쳐 튕길 수 있어서, 첫 화면이 그려지고 몇 초 뒤부터 허용. */
+    private var readyAt = Long.MAX_VALUE
+
     private fun quickLoad(slot: Int) {
+        if (android.os.SystemClock.uptimeMillis() < readyAt) {
+            toast("게임이 다 켜진 뒤에 불러올 수 있어요")
+            return
+        }
         val times = AzNative.saveStateTimes(SLOTS)
         if (times.getOrElse(slot - 1) { 0L } == 0L) {
             toast("슬롯 $slot 은 비어 있어요")
@@ -254,6 +261,7 @@ class AzActivity : Activity(), AzNative.Listener {
     override fun onProgress(stage: Int, value: Int, max: Int) {
         runOnUiThread {
             // 0 준비, 1 불러오기, 2 빌드(셰이더), 3 완료 (VideoCore::LoadCallbackStage)
+            if (stage >= 3) readyAt = android.os.SystemClock.uptimeMillis() + 8000
             if (stage >= 3 || max <= 0) {
                 status.visibility = View.GONE
             } else {
