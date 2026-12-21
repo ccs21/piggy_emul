@@ -18,6 +18,19 @@
   "recompiling the game for the handheld"에서 5분 넘게 멈춤). 이 단계 시간과 piggy-stats를 먼저 받아야 함.
   이 단계도 20분 예산에 들어가므로 Cranelift와 별도로 줄여야 할 수 있음.
 
+### 기기 통계 (MHXX, 듀오 라이트, 0.2.8)
+```
+wrote 1217 files, 1314 MiB of C
+piggy-stats functions=102377 instr=5283908 asm_only=2863004(54%) asm+c=1807937(34%) arm_c=157826(2%) thumb_c=136491(2%) module_c=318650(6%) c_files=323 asm_files=782
+compiling 1106 files, 8 at a time
+```
+- clang이 받는 C 약 242만 명령 중 **75%(181만)가 "asm+c"**: 이미 어셈블리로 번역된 함수의
+  나머지 블록용 대비 C인데, 함수 전체를 C로 다시 씀. → 번역 안 된 블록만 C로 쓰면 clang 일이 약 1/4로 줆.
+  Cranelift 전에 먼저 해볼 만한 가장 싼 개선.
+- 진짜 C만 필요한 건 약 61만 명령(ARM 2%, Thumb 2%, 모듈 6%). 이 부분이 Cranelift 대상.
+- C가 1.3GB나 됨: 생성·디스크 쓰기 자체도 수 분 걸림(코드 생성 단계 5분+의 원인 후보).
+- 어셈블리 파일 782개도 컴파일 대상(clang 어셈블러). 이건 빠른 편이나 시간 확인 필요.
+
 ### 다음 순서
 1. 기기에서 build.log의 piggy-stats와 코드 생성 시간 확인(최대 15분, 끝나면 force-stop).
 2. codegen의 C 경로(arm.rs/thumb.rs/vfp.rs 대응)를 Cranelift IR 생성으로 옮김. 함수 ABI는 C와 같게
