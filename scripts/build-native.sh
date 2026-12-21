@@ -30,7 +30,18 @@ cp -r "$repo/engine/titles" "$assets/"
 # 엔진 0.7의 Vulkan 렌더러가 Turnip을 쓰도록: 앱에 든 Turnip과 adrenotools 훅을 엔진이 찾는 자리에
 rm -rf "$assets/drivers" "$assets/adrenotools" && mkdir -p "$assets/drivers/turnip" "$assets/adrenotools"
 unzip -q -o "$repo/app/src/main/assets/drivers/turnip-skull-v53.zip" meta.json libvulkan_freedreno.so -d "$assets/drivers/turnip"
-for h in libhook_impl.so libmain_hook.so; do
+# 엔진은 libadrenotools.so를 dlopen 한다(없으면 Turnip이 libhardware.so를 못 찾아 기기 드라이버로 넘어감 → 검은 화면).
+# Azahar 빌드의 정적 라이브러리를 공유 라이브러리로 묶어 앱에 넣는다.
+azb="${AZ_BUILD:-$HOME/android/azbuild}/externals/libadrenotools"
+if [ -f "$azb/libadrenotools.a" ]; then
+    "$bin/aarch64-linux-android30-clang++" -shared -o "$out/libadrenotools.so" -Wl,-soname,libadrenotools.so \
+        -Wl,--whole-archive "$azb/libadrenotools.a" -Wl,--no-whole-archive "$azb/lib/linkernsbypass/liblinkernsbypass.a" \
+        -static-libstdc++ -ldl -llog -landroid
+    "$bin/llvm-strip" --strip-unneeded "$out/libadrenotools.so"
+else
+    echo "경고: libadrenotools.a 없음 - 리컴파일 모드 Turnip 불가"
+fi
+for h in libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so; do
     if [ -f "$out/$h" ]; then cp "$out/$h" "$assets/adrenotools/"; else echo "경고: $h 없음 - 리컴파일 모드 Turnip 불가"; fi
 done
 cp "$repo/engine/LICENSE" "$assets/POCKET-NATIVE-LICENSE.txt"
