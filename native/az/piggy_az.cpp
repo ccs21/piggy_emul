@@ -14,6 +14,7 @@
 
 #include <android/log.h>
 #include <android/native_window_jni.h>
+#include <vulkan/vulkan_core.h>
 
 #include "audio_core/dsp_interface.h"
 #include "common/android_utils.h"
@@ -133,6 +134,69 @@ void TryShutdown() {
     InputManager::Shutdown();
 }
 
+// Vulkan으로 실제 GPU가 잡히는지 미리 본다. 0개면(드라이버 훅 실패, 구형 드라이버 등) 크래시 대신
+// 시스템 드라이버로 다시 시도하고, 그래도 없으면 OpenGL ES로 바꾼다.
+#if defined(ENABLE_VULKAN)
+uint32_t CountVulkanDevices(PFN_vkGetInstanceProcAddr get_proc) {
+    if (!get_proc) {
+        return 0;
+    }
+    auto create = reinterpret_cast<PFN_vkCreateInstance>(get_proc(nullptr, "vkCreateInstance"));
+    if (!create) {
+        return 0;
+    }
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.pApplicationName = "Piggy";
+    app.apiVersion = VK_API_VERSION_1_1;
+    VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    info.pApplicationInfo = &app;
+    VkInstance instance{};
+    VkResult r = create(&info, nullptr, &instance);
+    if (r != VK_SUCCESS) {
+        __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "vkCreateInstance(1.1) failed: %d", r);
+        app.apiVersion = VK_API_VERSION_1_0;
+        if (create(&info, nullptr, &instance) != VK_SUCCESS) {
+            return 0;
+        }
+    }
+    auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
+        get_proc(instance, "vkEnumeratePhysicalDevices"));
+    auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(get_proc(instance, "vkDestroyInstance"));
+    uint32_t count = 0;
+    if (enumerate) {
+        r = enumerate(instance, &count, nullptr);
+        __android_log_print(ANDROID_LOG_INFO, "PiggyAz", "vkEnumeratePhysicalDevices: %d, %u devices",
+                            r, count);
+    }
+    if (destroy) {
+        destroy(instance, nullptr);
+    }
+    return count;
+}
+#endif
+
+void EnsureWorkingRenderer() {
+#if defined(ENABLE_VULKAN)
+    if (Settings::values.graphics_api.GetValue() != Settings::GraphicsAPI::Vulkan) {
+        return;
+    }
+    if (vulkan_library && vulkan_library->IsLoaded() &&
+        CountVulkanDevices(vulkan_library->GetSymbol<PFN_vkGetInstanceProcAddr>(
+            "vkGetInstanceProcAddr")) > 0) {
+        return;
+    }
+    __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "no Vulkan GPU via driver hook, trying system libvulkan");
+    void* system = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    if (system && CountVulkanDevices(reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+                      dlsym(system, "vkGetInstanceProcAddr"))) > 0) {
+        vulkan_library = std::make_shared<Common::DynamicLibrary>(system);
+        return;
+    }
+    __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "no Vulkan GPU at all, using OpenGL ES");
+    Settings::values.graphics_api = Settings::GraphicsAPI::OpenGL;
+#endif
+}
+
 Core::System::ResultStatus Run(const std::string& filepath) {
     std::scoped_lock lock(running_mutex);
     LOG_INFO(Frontend, "Piggy (Azahar core) starting: {}", filepath);
@@ -167,6 +231,7 @@ Core::System::ResultStatus Run(const std::string& filepath) {
     }
 
     Config game_config(program_id);
+    EnsureWorkingRenderer();
     system.ApplySettings();
     Settings::LogSettings();
 
