@@ -132,20 +132,22 @@ object Library {
             try {
                 walk(context, tree, DocumentsContract.getTreeDocumentId(tree), 0) { uri, name, size ->
                     val stamp = "$size"
-                    val cached = cache.getString(uri.toString(), null)?.split('|')
-                    val rom = if (cached != null && cached.size == 3 && cached[0] == stamp) {
-                        Rom(uri, name, cached[1].ifEmpty { null }, cached[2] == "1")
+                    val cached = cache.getString(uri.toString(), null)?.split('|', limit = 5)
+                    val rom = if (cached != null && cached.size == 5 && cached[0] == "v2" && cached[1] == stamp) {
+                        Rom(uri, name, cached[2].ifEmpty { null }, cached[3] == "1", cached[4].ifEmpty { null })
                     } else {
                         Rom.read(context, uri, name).also {
-                            edit.putString(uri.toString(), "$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}")
+                            edit.putString(uri.toString(), "v2|$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}|${(it.title ?: "").replace('|', ' ')}")
                         }
                     }
                     found.add(rom)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("Piggy", "롬 폴더를 읽을 수 없음: $tree", e)
             }
         }
         edit.apply()
+        android.util.Log.i("Piggy", "롬 ${found.size}개 찾음")
         return found.sortedBy { it.displayName.lowercase() }
     }
 

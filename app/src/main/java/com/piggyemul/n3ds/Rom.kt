@@ -6,10 +6,10 @@ import android.provider.OpenableColumns
 import java.io.InputStream
 
 /** 롬 파일 하나: 어디 있는지, 3DS 타이틀 ID, 암호화 여부. 헤더만 읽는다. */
-data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val encrypted: Boolean) {
+data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val encrypted: Boolean, val title: String? = null) {
     /** 게임 폴더 이름: 타이틀 ID(엔진이 code/<id>.so를 찾는 열쇠), 모르면 파일 이름에서 만든 값. */
     val key: String get() = titleId ?: ("x" + Integer.toHexString(fileName.lowercase().hashCode()).padStart(8, '0').uppercase())
-    val displayName: String get() = fileName.substringBeforeLast('.').replace('_', ' ')
+    val displayName: String get() = title ?: fileName.substringBeforeLast('.').replace('_', ' ')
 
     companion object {
         val EXTENSIONS = setOf("3ds", "cci", "cxi", "cia", "app")
@@ -20,16 +20,20 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             val name = knownName ?: nameOf(context, uri)
             var id: String? = null
             var encrypted = false
+            var title: String? = null
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     val header = Header(input)
                     header.parse()
                     id = header.titleId
                     encrypted = header.encrypted
+                    title = header.title
+                    header.icon?.let { Icons.save(context, id ?: return@let, it) }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("Piggy", "헤더를 읽을 수 없음: $name", e)
             }
-            return Rom(uri, name, id, encrypted)
+            return Rom(uri, name, id, encrypted, title)
         }
 
         fun nameOf(context: Context, uri: Uri): String {
@@ -48,6 +52,8 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
     private class Header(private val input: InputStream) {
         var titleId: String? = null
         var encrypted = false
+        var title: String? = null
+        var icon: ByteArray? = null
         private var pos = 0L
 
         private fun readAt(offset: Long, size: Int): ByteArray? {
@@ -91,6 +97,37 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             titleId = String.format("%016X", id)
             // 플래그 +0x188..: [7]의 0x04 = NoCrypto
             encrypted = (ncch[0x188 + 7].toInt() and 0x04) == 0
+            if (encrypted) return
+            // ExeFS의 "icon"(SMDH): 게임 제목과 48x48 아이콘
+            val ncchOffset = if (magic == "NCSD") le32(first, 0x120) * 0x200 else 0L
+            val exefs = ncchOffset + le32(ncch, 0x1A0) * 0x200
+            if (exefs == ncchOffset) return
+            val head = readAt(exefs, 0x200) ?: return
+            for (i in 0 until 10) {
+                val fname = String(head, i * 16, 8, Charsets.US_ASCII).trimEnd('\u0000')
+                if (fname == "icon") {
+                    val off = le32(head, i * 16 + 8)
+                    val smdh = readAt(exefs + 0x200 + off, 0x36C0) ?: return
+                    if (String(smdh, 0, 4, Charsets.US_ASCII) != "SMDH") return
+                    title = smdhTitle(smdh)
+                    icon = smdh.copyOfRange(0x24C0, 0x24C0 + 48 * 48 * 2)
+                    return
+                }
+            }
+        }
+
+        /** 기기 언어에 맞는 긴 제목(없으면 영어, 일본어 순). 줄바꿈은 공백으로. */
+        private fun smdhTitle(smdh: ByteArray): String? {
+            val lang = java.util.Locale.getDefault().language
+            val order = when (lang) { "ko" -> listOf(7, 1, 0); "ja" -> listOf(0, 1); "zh" -> listOf(6, 1, 0); else -> listOf(1, 0) }
+            for (l in order) {
+                val base = 0x8 + l * 0x200
+                val long = String(smdh, base + 0x80, 0x100, Charsets.UTF_16LE).trimEnd('\u0000').trim()
+                val short = String(smdh, base, 0x80, Charsets.UTF_16LE).trimEnd('\u0000').trim()
+                val t = long.ifEmpty { short }
+                if (t.isNotEmpty()) return t.replace('\n', ' ')
+            }
+            return null
         }
     }
 }

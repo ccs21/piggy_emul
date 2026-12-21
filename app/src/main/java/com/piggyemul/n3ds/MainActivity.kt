@@ -49,7 +49,7 @@ class MainActivity : Activity() {
 
         grid = GridView(this).apply {
             numColumns = GridView.AUTO_FIT
-            columnWidth = Ui.dp(this@MainActivity, 220)
+            columnWidth = Ui.dp(this@MainActivity, 280)
             horizontalSpacing = gap * 2
             verticalSpacing = gap * 2
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
@@ -135,19 +135,37 @@ class MainActivity : Activity() {
         override fun getItemId(i: Int) = i.toLong()
         override fun getView(i: Int, convert: View?, parent: ViewGroup): View {
             val rom = roms[i]
-            val card = (convert as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                background = Ui.cardBackground(this@MainActivity)
-                val p = Ui.dp(this@MainActivity, 14)
+            val ctx = this@MainActivity
+            val card = (convert as? LinearLayout) ?: LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = Ui.cardBackground(ctx)
+                val p = Ui.dp(ctx, 12)
                 setPadding(p, p, p, p)
-                minimumHeight = Ui.dp(this@MainActivity, 110)
-                addView(Ui.text(this@MainActivity, "", 16f, Ui.TEXT, bold = true).apply { maxLines = 2 })
-                addView(Ui.text(this@MainActivity, "", 12f, Ui.MUTED))
-                addView(LinearLayout(this@MainActivity))
+                // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 112))
+                addView(android.widget.ImageView(ctx).apply {
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(Ui.dp(ctx, 72), Ui.dp(ctx, 72)).apply { marginEnd = Ui.dp(ctx, 12); gravity = Gravity.CENTER_VERTICAL })
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(Ui.text(ctx, "", 15f, Ui.TEXT, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    addView(Ui.text(ctx, "", 11f, Ui.MUTED).apply { maxLines = 1 })
+                    addView(LinearLayout(ctx))
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
             }
-            (card.getChildAt(0) as TextView).text = rom.displayName
-            (card.getChildAt(1) as TextView).text = rom.titleId ?: rom.fileName
-            val chips = card.getChildAt(2) as LinearLayout
+            val icon = card.getChildAt(0) as android.widget.ImageView
+            val bmp = Icons.load(ctx, rom.titleId)
+            if (bmp != null) {
+                icon.setImageBitmap(bmp)
+            } else {
+                icon.setImageDrawable(null)
+            }
+            val info = card.getChildAt(1) as LinearLayout
+            (info.getChildAt(0) as TextView).text = rom.displayName
+            (info.getChildAt(1) as TextView).text = rom.titleId ?: rom.fileName
+            val chips = info.getChildAt(2) as LinearLayout
             chips.removeAllViews()
             val recompile = Library.recompile(this@MainActivity, rom)
             chips.addView(
