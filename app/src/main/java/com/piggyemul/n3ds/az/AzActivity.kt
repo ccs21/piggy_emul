@@ -224,10 +224,35 @@ class AzActivity : Activity(), AzNative.Listener {
         items.add("계속하기"); actions.add {}
         for (i in 0 until SLOTS) { items.add("상태 저장  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickSave(i + 1) } }
         for (i in 0 until SLOTS) if (times[i] != 0L) { items.add("상태 불러오기  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickLoad(i + 1) } }
+        items.add("리컴파일하기 (게임 종료)"); actions.add { confirmRecompile() }
         items.add("게임 끝내기"); actions.add { finish() }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("게임 메뉴")
             .setItems(items.toTypedArray()) { _, which -> actions[which]() }
+            .setOnDismissListener { AzNative.pause(false); hideBars() }
+            .show()
+    }
+
+    /** 게임 중 "느리다, 리컴파일하자": 확인 후 게임을 끝내고 이 게임을 리컴파일 모드로 바꿔 바로 리컴파일한다. */
+    private fun confirmRecompile() {
+        AzNative.pause(true)
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("리컴파일하기")
+            .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?")
+            .setPositiveButton("계속") { _, _ ->
+                val source = intent.getStringExtra("rom")
+                if (source != null) {
+                    val uri = Uri.parse(source)
+                    val prepare = Intent(this, com.piggyemul.n3ds.PrepareActivity::class.java)
+                        .setData(uri)
+                        .putExtra("switchToRecompile", true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (uri.scheme == "content") prepare.clipData = android.content.ClipData.newRawUri("rom", uri)
+                    startActivity(prepare, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle())
+                }
+                finish()
+            }
+            .setNegativeButton("취소", null)
             .setOnDismissListener { AzNative.pause(false); hideBars() }
             .show()
     }

@@ -54,6 +54,18 @@ class PrepareActivity : Activity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         if (state != null) return
+        if (intent.getBooleanExtra("switchToRecompile", false)) {
+            // 게임 메뉴의 "리컴파일하기": 이 게임을 리컴파일 모드로 바꾸고 바로 리컴파일만
+            Library.setForGame(this, rom, "recompile", true)
+            if (Library.isBuilt(this, rom)) {
+                android.widget.Toast.makeText(this, "이미 리컴파일되어 있어요. 다음 실행부터 리컴파일 모드로 켜집니다.", android.widget.Toast.LENGTH_LONG).show()
+                return finish()
+            }
+            if (Library.isBuilding(this, rom)) {
+                android.widget.Toast.makeText(this, "이미 리컴파일 중이에요.", android.widget.Toast.LENGTH_LONG).show()
+                return finish()
+            }
+        }
         if (intent.getBooleanExtra("ask", false)) ask(root) else startBuild()
     }
 
