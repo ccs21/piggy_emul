@@ -12,14 +12,15 @@ import java.io.File
  * Piggy가 게임을 두는 곳과 게임별 설정.
  *
  * - 롬: SD카드 그대로(복사하지 않음). 사용자가 고른 롬 폴더(SAF 트리)를 기억한다.
- * - 게임 폴더: 외부 앱 전용 저장소 games/<title id>/ (세이브, 엔진 설정, 셰이더 기록, 로그).
- *   PC에서 USB로 꺼낼 수 있는 곳.
+ * - 게임 폴더(리컴파일 엔진): 내장 앱 저장소 games/<title id>/ (세이브, 엔진 설정, 셰이더 기록, 로그).
+ *   game.3ds를 롬 fd로 잇는 심볼릭 링크가 필요해서 내장 저장소에 둔다(외부 저장소는 링크 불가).
+ * - 일반 실행 엔진(Azahar 코어) 폴더: 내장 앱 저장소 az/ (config, sdmc, nand, sysdata, 셰이더).
  * - 리컴파일 결과: 내장 앱 저장소 code/<title id>.so (안드로이드가 코드를 읽는 유일한 곳).
  */
 object Library {
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("piggy", Context.MODE_PRIVATE)
 
-    fun gamesDir(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "games")
+    fun gamesDir(context: Context): File = File(context.filesDir, "games")
     fun gameDir(context: Context, rom: Rom): File = File(gamesDir(context), rom.key)
     fun codeFile(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so")
     private fun codeOff(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so.off")
@@ -39,6 +40,21 @@ object Library {
         if (value == null) e.remove("game.${rom.key}.$key") else e.putBoolean("game.${rom.key}.$key", value)
         e.apply()
     }
+    fun globalStr(context: Context, key: String, default: String): String =
+        prefs(context).getString("global.$key", default) ?: default
+    fun setGlobalStr(context: Context, key: String, value: String) = prefs(context).edit().putString("global.$key", value).apply()
+    /** 게임별 문자열 설정: key가 null(게임을 모를 때)이면 전역 값. */
+    fun forGameStr(context: Context, gameKey: String?, key: String, default: String): String {
+        val p = prefs(context)
+        val own = "game.$gameKey.$key"
+        return if (gameKey != null && p.contains(own)) p.getString(own, default) ?: default else globalStr(context, key, default)
+    }
+    fun forGameKey(context: Context, gameKey: String?, key: String, default: Boolean): Boolean {
+        val p = prefs(context)
+        val own = "game.$gameKey.$key"
+        return if (gameKey != null && p.contains(own)) p.getBoolean(own, default) else global(context, key, default)
+    }
+
     fun orientation(context: Context): String = prefs(context).getString("orientation", "auto") ?: "auto"
 
     /** 실행 모드: 리컴파일 실행(처음 한 번 기기에서 리컴파일) 또는 일반 실행. 기본값은 설정의 전역 값(처음엔 일반). */

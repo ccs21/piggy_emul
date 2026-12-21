@@ -14,7 +14,7 @@ class GameSettingsActivity : RowsActivity() {
         page(rom.displayName, rom.titleId ?: rom.fileName)
 
         section("실행 모드")
-        row("실행 모드", "리컴파일 실행: 처음 한 번 이 기기에서 리컴파일하고, 이후 빠르게 실행.\n일반 실행: 리컴파일 없이 바로 실행.", { modeLabel() }) {
+        row("실행 모드", "리컴파일 실행: 처음 한 번 이 기기에서 리컴파일하고, 이후 빠르게 실행.\n일반 실행: 리컴파일 없이 JIT 엔진으로 바로 실행.", { modeLabel() }) {
             // 전역 따름 → 리컴파일 → 일반 → 전역 따름
             val next: Boolean? = when {
                 !Library.hasOwn(this, rom, "recompile") -> true

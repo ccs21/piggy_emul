@@ -95,7 +95,7 @@ class PrepareActivity : Activity() {
                 if (error != null) {
                     finished = true
                     title.text = "${rom.displayName}\n리컴파일 실패"
-                    status.text = "$error\n\nA: 리컴파일 없이 실행   B: 돌아가기"
+                    status.text = "$error\n\nA: 일반 실행으로 실행   B: 돌아가기"
                     bar.isIndeterminate = false
                     bar.progress = 0
                     failed = true
@@ -116,7 +116,7 @@ class PrepareActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (failed && (keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER)) {
-            Launch.start(this, rom)
+            Launch.start(this, rom, forceNormal = true)
             finish()
             return true
         }

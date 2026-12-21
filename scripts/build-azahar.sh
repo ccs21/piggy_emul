@@ -1,0 +1,35 @@
+#!/bin/bash
+# scripts/build-azahar.sh: "일반 실행" 엔진(Azahar 코어 + native/az 글루)을 libpiggyaz.so로 빌드해
+# app/build/native/arm64-v8a 에 둔다. 커스텀 GPU 드라이버용 adrenotools 훅 .so도 같이 복사.
+# 필요: Android NDK r27c (ANDROID_NDK_HOME), cmake, ninja.
+# AZAHAR_DIR: Azahar 소스(기본 engine-az 서브모듈, 하위 서브모듈까지 받아 둘 것).
+# AZ_BUILD: 빌드 폴더(기본 build/az).
+set -euo pipefail
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME에 NDK 경로}"
+az="${AZAHAR_DIR:-$repo/engine-az}"
+build="${AZ_BUILD:-$repo/build/az}"
+jni="$az/src/android/app/src/main/jni/CMakeLists.txt"
+hook="# piggy-az"
+if ! grep -q "$hook" "$jni"; then
+    printf '\n%s\nif (DEFINED PIGGY_AZ_DIR)\n    add_subdirectory(${PIGGY_AZ_DIR} piggy_az)\nendif()\n' "$hook" >> "$jni"
+fi
+cmake -S "$az" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_ARM_NEON=true \
+    -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+    -DENABLE_QT=0 -DENABLE_SDL2=0 -DENABLE_GDBSTUB=OFF -DENABLE_WEB_SERVICE=OFF \
+    -DENABLE_SCRIPTING=OFF -DENABLE_OPENAL=OFF -DENABLE_TESTS=OFF -DENABLE_ROOM=OFF \
+    -DENABLE_BUILTIN_KEYBLOB=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF -DENABLE_LTO=ON \
+    -DPIGGY_AZ_DIR="$repo/native/az"
+ninja -C "$build" -j "${JOBS:-$(nproc)}" piggyaz hook_impl main_hook file_redirect_hook gsl_alloc_hook
+out="$repo/app/build/native/arm64-v8a"
+mkdir -p "$out"
+strip="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+"$strip" -o "$out/libpiggyaz.so" "$(find "$build" -name libpiggyaz.so | head -1)"
+for h in hook_impl main_hook file_redirect_hook gsl_alloc_hook; do
+    "$strip" -o "$out/lib$h.so" "$(find "$build" -name "lib$h.so" | head -1)"
+done
+mkdir -p "$repo/app/build/native-assets"
+cp "$az/LICENSE.txt" "$repo/app/build/native-assets/AZAHAR-LICENSE.txt"
+ls -l "$out"

@@ -1,3 +1,6 @@
 [submodule "engine"]
 	path = engine
 	url = https://github.com/ccs21/pocket-native-w-dlc.git
+[submodule "engine-az"]
+	path = engine-az
+	url = https://github.com/azahar-emu/azahar.git

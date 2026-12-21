@@ -48,7 +48,7 @@ android {
     sourceSets["main"].jniLibs.srcDirs("build/native")
     sourceSets["main"].assets.srcDirs("build/native-assets")
 
-    packaging { jniLibs.useLegacyPackaging = false }
+    packaging { jniLibs.useLegacyPackaging = true } // adrenotools 훅 .so가 파일로 있어야 함
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

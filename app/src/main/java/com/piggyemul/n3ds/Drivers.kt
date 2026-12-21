@@ -1,0 +1,65 @@
+package com.piggyemul.n3ds
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * 커스텀 GPU 드라이버(Turnip 등, adrenotools 형식 zip) 관리. 일반 실행(Azahar 코어, Vulkan)에서 쓴다.
+ * zip 안의 meta.json "libraryName"이 드라이버 .so 이름. 풀어서 drivers/<이름>/ 에 둔다.
+ * 설정 키 "driver": "" = 기기 기본 드라이버, 아니면 drivers/ 아래 폴더 이름. 전역 + 게임별.
+ */
+object Drivers {
+    fun dir(context: Context): File = File(context.filesDir, "drivers").apply { mkdirs() }
+
+    data class Driver(val id: String, val name: String, val library: File)
+
+    fun list(context: Context): List<Driver> =
+        dir(context).listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
+
+    private fun load(folder: File): Driver? {
+        val meta = File(folder, "meta.json")
+        return try {
+            val j = JSONObject(meta.readText())
+            val lib = File(folder, j.getString("libraryName"))
+            if (!lib.isFile) null
+            else Driver(folder.name, j.optString("name", folder.name) + " " + j.optString("driverVersion", ""), lib)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 이 게임(또는 전역)에 고른 드라이버의 .so. 없거나 기본이면 null. */
+    fun selected(context: Context, gameKey: String?): File? {
+        val id = Library.forGameStr(context, gameKey, "driver", "")
+        if (id.isEmpty()) return null
+        return load(File(dir(context), id))?.library
+    }
+
+    /** SAF로 고른 드라이버 zip을 풀어 넣는다. 성공하면 드라이버 id. */
+    fun import(context: Context, uri: Uri): String? {
+        val tmp = File(context.cacheDir, "driver-import").apply { deleteRecursively(); mkdirs() }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    val name = File(e.name).name // 폴더 구조는 버림(경로 탈출 방지)
+                    if (e.isDirectory || name.isEmpty()) continue
+                    File(tmp, name).outputStream().use { zip.copyTo(it) }
+                }
+            }
+        } ?: return null
+        val driver = load(tmp) ?: run { tmp.deleteRecursively(); return null }
+        val id = driver.name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "_").ifEmpty { "driver" }
+        val target = File(dir(context), id)
+        target.deleteRecursively()
+        if (!tmp.renameTo(target)) return null
+        return id
+    }
+
+    fun delete(context: Context, id: String) {
+        File(dir(context), id).deleteRecursively()
+    }
+}

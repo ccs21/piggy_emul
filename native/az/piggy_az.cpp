@@ -1,0 +1,431 @@
+// Piggy 3DS "일반 실행" 엔진 글루.
+// Azahar 안드로이드 프론트엔드(src/android/app/src/main/jni/native.cpp)에서 필요한 부분만 남긴 경량판.
+// Copyright 2019-2026 Citra Emulator Project / Azahar Emulator Project
+// Copyright 2026 Piggy Emul
+// Licensed under GPLv3 or any later version. Refer to the LICENSE file included.
+//
+// 빠진 것: 넷플레이, 카메라, 치트, CIA 설치/압축, 아미보, 세이브스테이트 UI, 플레이타임, 미 선택기/키보드 애플릿(기본 애플릿 사용).
+
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <dlfcn.h>
+
+#include <android/log.h>
+#include <android/native_window_jni.h>
+
+#include "audio_core/dsp_interface.h"
+#include "common/android_utils.h"
+#include "common/arch.h"
+#include "common/dynamic_library.h"
+#include "common/file_util.h"
+#include "common/logging/backend.h"
+#include "common/logging/log.h"
+#include "common/scope_exit.h"
+#include "common/settings.h"
+#include "core/core.h"
+#include "core/frontend/applets/default_applets.h"
+#include "core/loader/loader.h"
+#include "jni/android_common/android_common.h"
+#include "jni/config.h"
+#include "jni/input_manager.h"
+#include "video_core/gpu.h"
+#include "video_core/renderer_base.h"
+
+#ifdef ENABLE_OPENGL
+#include "jni/emu_window/emu_window_gl.h"
+#endif
+#ifdef ENABLE_VULKAN
+#include "jni/emu_window/emu_window_vk.h"
+#if CITRA_ARCH(arm64)
+#include <adrenotools/driver.h>
+#endif
+#endif
+
+#define JNI_FN(name) Java_com_piggyemul_n3ds_az_AzNative_##name
+
+namespace {
+
+JavaVM* s_vm{};
+jclass s_class{};
+jmethodID s_on_exit{};
+jmethodID s_on_progress{};
+
+ANativeWindow* s_surface{};
+ANativeWindow* s_secondary_surface{};
+
+std::shared_ptr<Common::DynamicLibrary> vulkan_library{};
+std::unique_ptr<EmuWindow_Android> window;
+std::unique_ptr<EmuWindow_Android> secondary_window;
+
+std::atomic<bool> stop_run{true};
+std::atomic<bool> pause_emulation{false};
+
+std::mutex paused_mutex;
+std::mutex running_mutex;
+std::condition_variable running_cv;
+std::recursive_mutex surface_mutex;
+std::condition_variable_any surface_cv;
+
+std::jthread present_thread;
+
+JNIEnv* Env() {
+    thread_local struct Owned {
+        Owned() {
+            status = s_vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+            if (status == JNI_EDETACHED)
+                s_vm->AttachCurrentThread(&env, nullptr);
+        }
+        ~Owned() {
+            if (status == JNI_EDETACHED)
+                s_vm->DetachCurrentThread();
+        }
+        int status{};
+        JNIEnv* env{};
+    } owned;
+    return owned.env;
+}
+
+void Progress(VideoCore::LoadCallbackStage stage, int value, int max, const std::string&) {
+    Env()->CallStaticVoidMethod(s_class, s_on_progress, static_cast<jint>(stage),
+                                static_cast<jint>(value), static_cast<jint>(max));
+}
+
+void PresentLoop(std::stop_token stop_token) {
+    Common::SetCurrentThreadName("GLPresent");
+    while (!stop_token.stop_requested()) {
+        if (!window->WaitForFrame(std::chrono::milliseconds(100))) {
+            continue;
+        }
+        std::scoped_lock lock(surface_mutex);
+        if (stop_run || pause_emulation) {
+            continue;
+        }
+        window->TryPresenting();
+        if (secondary_window) {
+            secondary_window->TryPresenting();
+        }
+    }
+    window->DonePresenting();
+    if (secondary_window) {
+        secondary_window->DonePresenting();
+    }
+}
+
+void TryShutdown() {
+    if (present_thread.joinable()) {
+        present_thread.request_stop();
+        present_thread.join();
+    }
+    std::scoped_lock surface_lock(surface_mutex);
+    if (!window) {
+        return;
+    }
+    window->DoneCurrent();
+    if (secondary_window) {
+        secondary_window->DoneCurrent();
+    }
+    Core::System& system{Core::System::GetInstance()};
+    system.Shutdown();
+    window.reset();
+    secondary_window.reset();
+    InputManager::Shutdown();
+}
+
+Core::System::ResultStatus Run(const std::string& filepath) {
+    std::scoped_lock lock(running_mutex);
+    LOG_INFO(Frontend, "Piggy (Azahar core) starting: {}", filepath);
+
+    Core::System& system{Core::System::GetInstance()};
+    std::unique_lock<std::recursive_mutex> surface_lock(surface_mutex);
+
+    // 두 번째 화면은 있으면 쓰고(최대 2초 대기), 첫 화면은 반드시 기다린다.
+    surface_cv.wait_for(surface_lock, std::chrono::seconds(2),
+                        [] { return s_secondary_surface != nullptr; });
+    surface_cv.wait(surface_lock, [] { return s_surface != nullptr; });
+
+    system.RegisterOnInitCallback([](bool init_start) {
+        if (init_start) {
+            surface_mutex.lock();
+            if (!s_surface) {
+                std::unique_lock<std::recursive_mutex> wait_lock(surface_mutex, std::adopt_lock);
+                surface_cv.wait(wait_lock, [] { return s_surface != nullptr; });
+                wait_lock.release();
+            }
+        } else {
+            surface_mutex.unlock();
+        }
+    });
+
+    u64 program_id{};
+    FileUtil::SetCurrentRomPath(filepath);
+    auto app_loader = Loader::GetLoader(filepath);
+    if (app_loader) {
+        app_loader->ReadProgramId(program_id);
+        system.RegisterAppLoaderEarly(app_loader);
+    }
+
+    Config game_config(program_id);
+    system.ApplySettings();
+    Settings::LogSettings();
+
+    bool opengl_windows = false;
+    switch (Settings::GetWorkingGraphicsAPI()) {
+#ifdef ENABLE_VULKAN
+    case Settings::GraphicsAPI::Vulkan:
+        window = std::make_unique<EmuWindow_Android_Vulkan>(s_surface, vulkan_library, false);
+        secondary_window = std::make_unique<EmuWindow_Android_Vulkan>(s_secondary_surface,
+                                                                      vulkan_library, true);
+        break;
+#endif
+    default: {
+#ifdef ENABLE_OPENGL
+        window = std::make_unique<EmuWindow_Android_OpenGL>(system, s_surface, false);
+        opengl_windows = true;
+        EGLContext* shared_context = window->GetEGLContext();
+        secondary_window = std::make_unique<EmuWindow_Android_OpenGL>(
+            system, s_secondary_surface, true, shared_context);
+#endif
+        break;
+    }
+    }
+
+    Frontend::RegisterDefaultApplets(system);
+    InputManager::Init();
+    window->MakeCurrent();
+
+    const auto load_result = system.Load(*window, filepath, secondary_window.get());
+    surface_lock.unlock();
+    if (load_result != Core::System::ResultStatus::Success) {
+        return load_result;
+    }
+
+    stop_run = false;
+    pause_emulation = false;
+
+    Progress(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
+    system.GPU().ApplyPerProgramSettings(program_id);
+    system.GPU().Renderer().Rasterizer()->LoadDefaultDiskResources(stop_run, &Progress);
+    Progress(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+
+    SCOPE_EXIT({ TryShutdown(); });
+
+    if (opengl_windows) {
+        present_thread = std::jthread(PresentLoop);
+    }
+    system.RegisterCoreLoopThreadId();
+
+    while (!stop_run) {
+        if (!pause_emulation) {
+            const auto result = system.RunLoop();
+            if (result == Core::System::ResultStatus::Success) {
+                continue;
+            }
+            if (result == Core::System::ResultStatus::ShutdownRequested) {
+                return result;
+            }
+            LOG_CRITICAL(Frontend, "Core error {}: {}", static_cast<int>(result),
+                         system.GetStatusDetails());
+            return result;
+        }
+        system.DSP().SetOutputPaused(true);
+        {
+            std::unique_lock pause_lock{paused_mutex};
+            running_cv.wait(pause_lock, [] { return !pause_emulation || stop_run; });
+        }
+        system.DSP().SetOutputPaused(false);
+        window->PollEvents();
+    }
+    return Core::System::ResultStatus::Success;
+}
+
+void SetSurface(JNIEnv* env, jobject surf, bool secondary) {
+    std::scoped_lock lock(surface_mutex);
+    ANativeWindow*& slot = secondary ? s_secondary_surface : s_surface;
+    auto& win = secondary ? secondary_window : window;
+    if (slot) {
+        if (!surf && win) {
+            win->OnSurfaceChanged(nullptr);
+        }
+        ANativeWindow_release(slot);
+        slot = nullptr;
+    }
+    if (!surf) {
+        return;
+    }
+    slot = ANativeWindow_fromSurface(env, surf);
+    if (!slot) {
+        return;
+    }
+    surface_cv.notify_all();
+    bool notify = win && win->OnSurfaceChanged(slot);
+    auto& system = Core::System::GetInstance();
+    if (notify && system.IsPoweredOn()) {
+        system.GPU().Renderer().NotifySurfaceChanged(secondary);
+    }
+}
+
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
+    s_vm = vm;
+    JNIEnv* env;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
+        return JNI_ERR;
+    jclass cls = env->FindClass("com/piggyemul/n3ds/az/AzNative");
+    s_class = reinterpret_cast<jclass>(env->NewGlobalRef(cls));
+    s_on_exit = env->GetStaticMethodID(s_class, "onExit", "(I)V");
+    s_on_progress = env->GetStaticMethodID(s_class, "onProgress", "(III)V");
+    // 파일 입출력 콜백(사용자 폴더, 빌드 종류 등)은 같은 클래스의 정적 메서드로 받는다.
+    AndroidUtils::InitJNI(env, s_class);
+    return JNI_VERSION_1_6;
+}
+
+JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
+    Common::Log::Initialize();
+    Common::Log::Start();
+    Config{};
+}
+
+JNIEXPORT void JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,
+                                                   jstring custom_driver_dir,
+                                                   jstring custom_driver_name) {
+#if defined(ENABLE_VULKAN) && CITRA_ARCH(arm64)
+    const std::string hook = GetJString(env, hook_lib_dir);
+    const std::string dir = GetJString(env, custom_driver_dir);
+    const std::string name = GetJString(env, custom_driver_name);
+    void* handle{};
+    if (!name.empty()) {
+        handle = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr,
+                                            hook.c_str(), dir.c_str(), name.c_str(), nullptr,
+                                            nullptr);
+        if (!handle) {
+            __android_log_print(ANDROID_LOG_WARN, "PiggyAz", "custom driver %s failed: %s",
+                                name.c_str(), dlerror());
+        }
+    }
+    if (!handle) {
+        handle = adrenotools_open_libvulkan(RTLD_NOW, 0, nullptr, hook.c_str(), nullptr, nullptr,
+                                            nullptr, nullptr);
+    }
+    vulkan_library = std::make_shared<Common::DynamicLibrary>(handle);
+#endif
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(supportsCustomDriver)(JNIEnv*, jclass) {
+#if defined(ENABLE_VULKAN) && CITRA_ARCH(arm64)
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
+JNIEXPORT void JNICALL JNI_FN(surfaceChanged)(JNIEnv* env, jclass, jobject surf) {
+    SetSurface(env, surf, false);
+}
+
+JNIEXPORT void JNICALL JNI_FN(secondarySurfaceChanged)(JNIEnv* env, jclass, jobject surf) {
+    SetSurface(env, surf, true);
+}
+
+JNIEXPORT void JNICALL JNI_FN(updateLayout)(JNIEnv*, jclass, jint layout, jboolean portrait) {
+    Settings::values.layout_option = static_cast<Settings::LayoutOption>(layout);
+    auto& system = Core::System::GetInstance();
+    if (system.IsPoweredOn()) {
+        system.GPU().Renderer().UpdateCurrentFramebufferLayout(portrait);
+    }
+}
+
+JNIEXPORT void JNICALL JNI_FN(run)(JNIEnv* env, jclass, jstring j_path) {
+    const std::string path = GetJString(env, j_path);
+    if (!stop_run) {
+        stop_run = true;
+        running_cv.notify_all();
+    }
+    const auto result = Run(path);
+    env->CallStaticVoidMethod(s_class, s_on_exit, static_cast<jint>(result));
+}
+
+JNIEXPORT void JNICALL JNI_FN(pause)(JNIEnv*, jclass, jboolean paused) {
+    pause_emulation = paused;
+    running_cv.notify_all();
+}
+
+JNIEXPORT void JNICALL JNI_FN(stop)(JNIEnv*, jclass) {
+    if (stop_run.exchange(true)) {
+        return;
+    }
+    pause_emulation = false;
+    if (window) {
+        window->StopPresenting();
+    }
+    if (secondary_window) {
+        secondary_window->StopPresenting();
+    }
+    running_cv.notify_all();
+}
+
+JNIEXPORT void JNICALL JNI_FN(reloadSettings)(JNIEnv*, jclass) {
+    Core::System& system{Core::System::GetInstance()};
+    u64 program_id{};
+    if (system.IsPoweredOn()) {
+        system.GetAppLoader().ReadProgramId(program_id);
+    }
+    Config cfg(program_id);
+    system.ApplySettings();
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(button)(JNIEnv*, jclass, jint button, jboolean pressed) {
+    if (!InputManager::ButtonHandler()) {
+        return JNI_FALSE;
+    }
+    return pressed ? InputManager::ButtonHandler()->PressKey(button)
+                   : InputManager::ButtonHandler()->ReleaseKey(button);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(stick)(JNIEnv*, jclass, jint axis, jfloat x, jfloat y) {
+    if (!InputManager::AnalogHandler()) {
+        return JNI_FALSE;
+    }
+    x = std::clamp(x, -1.f, 1.f);
+    y = std::clamp(-y, -1.f, 1.f);
+    float r = x * x + y * y;
+    if (r > 1.0f) {
+        r = std::sqrt(r);
+        x /= r;
+        y /= r;
+    }
+    return InputManager::AnalogHandler()->MoveJoystick(axis, x, y);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(touch)(JNIEnv*, jclass, jboolean secondary, jfloat x, jfloat y,
+                                         jint action) {
+    std::scoped_lock lock(surface_mutex);
+    auto& win = secondary ? secondary_window : window;
+    if (!win) {
+        return JNI_FALSE;
+    }
+    const int ix = static_cast<int>(x + 0.5f);
+    const int iy = static_cast<int>(y + 0.5f);
+    if (action == 2) {
+        win->OnTouchMoved(ix, iy);
+        return JNI_TRUE;
+    }
+    return win->OnTouchEvent(ix, iy, action == 0);
+}
+
+JNIEXPORT jdoubleArray JNICALL JNI_FN(perfStats)(JNIEnv* env, jclass) {
+    auto& core = Core::System::GetInstance();
+    jdoubleArray out = env->NewDoubleArray(3);
+    if (core.IsPoweredOn()) {
+        auto r = core.GetAndResetPerfStats();
+        double s[3] = {r.system_fps, r.game_fps, r.emulation_speed};
+        env->SetDoubleArrayRegion(out, 0, 3, s);
+    }
+    return out;
+}
+
+} // extern "C"

@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.piggyemul.n3ds.az.AzActivity
 import io.github.pocketnative.Game
 
 /** 게임 하나를 켜는 흐름: 리컴파일이 필요하면 최적화 화면을 거치고, 아니면 바로 실행. */
@@ -25,13 +26,19 @@ object Launch {
         }
     }
 
-    fun start(context: Context, rom: Rom) {
-        val folder = Library.gameDir(context, rom)
-        folder.mkdirs()
+    /** 리컴파일 모드면 리컴파일 엔진(Zakuro), 아니면 일반 실행 엔진(Azahar 코어, JIT). */
+    fun start(context: Context, rom: Rom, forceNormal: Boolean = false) {
         Library.markPlayed(context, rom)
-        val intent = Intent(context, Game::class.java)
-            .putExtra("game", folder.absolutePath)
-            .putExtra("rom", rom.uri.toString())
+        val intent = if (!forceNormal && Library.recompile(context, rom)) {
+            val folder = Library.gameDir(context, rom)
+            folder.mkdirs()
+            Intent(context, Game::class.java).putExtra("game", folder.absolutePath)
+        } else {
+            Intent(context, AzActivity::class.java)
+                .putExtra("key", rom.key)
+                .putExtra("titleId", rom.titleId)
+        }
+        intent.putExtra("rom", rom.uri.toString())
             .putExtra("orientation", Library.orientation(context))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (rom.uri.scheme == "content") {

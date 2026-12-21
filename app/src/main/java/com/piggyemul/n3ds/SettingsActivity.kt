@@ -21,6 +21,20 @@ class SettingsActivity : RowsActivity() {
             Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
         }
 
+        section("일반 실행 (그래픽)")
+        cycle("렌더러", "renderer", listOf("vulkan" to "Vulkan", "opengl" to "OpenGL ES"))
+        row("그래픽 드라이버", "Vulkan일 때 씁니다. Turnip 등 adrenotools 형식 zip.", { driverName() }) {
+            val ids = listOf("") + Drivers.list(this).map { it.id }
+            val i = ids.indexOf(Library.globalStr(this, "driver", ""))
+            Library.setGlobalStr(this, "driver", ids[(i + 1) % ids.size])
+        }
+        row("드라이버 추가", "드라이버 zip 파일을 고릅니다.") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
+        }
+        cycle("내부 해상도", "resolution", listOf("1" to "1배 (가장 가벼움)", "2" to "2배", "3" to "3배"))
+        toggle("비동기 셰이더 컴파일", "처음 보는 장면에서 멈추는 대신 잠깐 덜 그려집니다.", "async_shaders", true)
+        toggle("셰이더 캐시", "한 번 만든 셰이더를 저장해 다음 실행부터 바로 씁니다.", "shader_cache", true)
+
         section("파일")
         row("롬 폴더", null, { "${Library.romFolders(this).size}개" }) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
@@ -36,12 +50,40 @@ class SettingsActivity : RowsActivity() {
         }
     }
 
+    private fun driverName(): String {
+        val id = Library.globalStr(this, "driver", "")
+        if (id.isEmpty()) return "기기 기본"
+        return Drivers.list(this).firstOrNull { it.id == id }?.name ?: "기기 기본"
+    }
+
+    private fun cycle(label: String, key: String, options: List<Pair<String, String>>, help: String? = null) {
+        row(label, help, { options.firstOrNull { it.first == Library.globalStr(this, key, options[0].first) }?.second ?: options[0].second }) {
+            val i = options.indexOfFirst { it.first == Library.globalStr(this, key, options[0].first) }
+            Library.setGlobalStr(this, key, options[(i + 1) % options.size].first)
+        }
+    }
+
+    private fun toggle(label: String, help: String?, key: String, default: Boolean) {
+        row(label, help, { if (Library.global(this, key, default)) "켬" else "끔" }) {
+            Library.setGlobal(this, key, !Library.global(this, key, default))
+        }
+    }
+
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         val uri = data?.data ?: return
         if (result != RESULT_OK) return
         when (request) {
             1 -> Library.addRomFolder(this, uri)
+            3 -> {
+                val id = try { Drivers.import(this, uri) } catch (e: Exception) { null }
+                if (id == null) {
+                    Toast.makeText(this, "드라이버 zip을 읽을 수 없습니다 (meta.json 필요)", Toast.LENGTH_LONG).show()
+                } else {
+                    Library.setGlobalStr(this, "driver", id)
+                    Toast.makeText(this, "드라이버를 넣었습니다", Toast.LENGTH_SHORT).show()
+                }
+            }
             2 -> try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     val to = Library.keysFile(this)

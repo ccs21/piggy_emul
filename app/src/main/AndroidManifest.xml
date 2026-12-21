@@ -61,6 +61,15 @@
         <activity android:name=".SettingsActivity" android:exported="false" />
 
         <activity
+            android:name=".az.AzActivity"
+            android:exported="false"
+            android:process=":az"
+            android:taskAffinity="com.piggyemul.n3ds.game"
+            android:resizeableActivity="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+
+        <activity
             android:name="io.github.pocketnative.Game"
             android:exported="false"
             android:process=":game"
