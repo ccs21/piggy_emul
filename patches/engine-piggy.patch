@@ -26,7 +26,7 @@ index 6044172..8cbc613 100644
              Event::Compiled { done, total } => {
                  if let Ok(mut env) = vm.attach_current_thread() {
 diff --git a/recompiler/src/codegen/mod.rs b/recompiler/src/codegen/mod.rs
-index a0a7511..5dc0c22 100644
+index a0a7511..0b883a0 100644
 --- a/recompiler/src/codegen/mod.rs
 +++ b/recompiler/src/codegen/mod.rs
 @@ -88,8 +88,17 @@ fn jump(out: &mut String, scope: &Scope, target: u32, thumb: bool) -> bool {
@@ -58,6 +58,15 @@ index a0a7511..5dc0c22 100644
      let mut files = vec![("recomp.h".to_owned(), HEADER.to_owned())];
      let mut assembly: Vec<String> = Vec::new();
      let mut assembled = None;
+@@ -227,7 +238,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+         for (&entry, function) in &functions {
+             let interpreted = std::cell::RefCell::new(Vec::new());
+             let scope = Scope { labels: &function.labels, functions: &names, prefix: &prefix, relative, interpreted: &interpreted };
+-            write_function(&mut String::new(), unit.program, &scope, entry, function);
++            write_function(&mut String::new(), unit.program, &scope, entry, function, None);
+             let mut resumable = (*function).clone();
+             for address in interpreted.take() {
+                 let at = function.instructions.iter().position(|&a| a == address);
 @@ -289,7 +300,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
              let mut c = true;
              if translated.contains(&entry) {
@@ -67,7 +76,7 @@ index a0a7511..5dc0c22 100644
                      assembly.push(a64::prelude(relative));
                      assembled = Some(index);
                      written = 0;
-@@ -307,11 +318,22 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+@@ -307,11 +318,25 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
                  starts.insert(entry, taken);
                  written += function.instructions.len();
              }
@@ -83,7 +92,11 @@ index a0a7511..5dc0c22 100644
 +                stat[2] += n;
 +            }
              if c {
-                 write_function(&mut source, unit.program, &scope, entry, resumable);
+-                write_function(&mut source, unit.program, &scope, entry, resumable);
++                // Piggy: 어셈블리가 이미 맡은 블록은 C에 다시 쓰지 않고 그 어셈블리로 넘긴다
++                let skip = starts.get(&entry).filter(|_| translated.contains(&entry)).map(|taken| (taken, a64::name(&prefix, entry)));
++                let skip = skip.as_ref().map(|(taken, name)| (*taken, name.as_str()));
++                write_function(&mut source, unit.program, &scope, entry, resumable, skip);
                  size += function.instructions.len();
              }
 -            if size >= FILE_SIZE {
@@ -91,7 +104,7 @@ index a0a7511..5dc0c22 100644
                  sources.push(std::mem::take(&mut source));
                  included.clear();
                  size = 0;
-@@ -421,6 +443,13 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
+@@ -421,14 +446,21 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
          emit!(header, "\n/* the generated functions the overrides replace. */\n\n{originals}");
          files.push(("overrides.h".to_owned(), header));
      }
@@ -105,3 +118,46 @@ index a0a7511..5dc0c22 100644
      files.extend(sources.into_iter().enumerate().map(|(i, source)| (format!("code{i:03}.c"), source)));
      files.extend(assembly.into_iter().enumerate().map(|(i, text)| (format!("a64_{i:03}.S"), text)));
      files
+ }
+ 
+-fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function) {
++fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function, skip: Option<(&BTreeSet<u32>, &str)>) {
+     let mut body = String::new();
+-    write_body(&mut body, program, scope, entry, function);
++    write_body(&mut body, program, scope, entry, function, skip);
+     let head = format!("void {}(Context *ctx) {{\n    uint8_t *const view = ctx->fastmem;\n", name(scope.prefix, entry, function.mode == Mode::Thumb));
+     match flags_in_locals(&body) {
+         Some(body) => {
+@@ -478,7 +510,7 @@ fn flags_in_locals(body: &str) -> Option<String> {
+     used.then(|| out.replace("return;", "{ RECOMP_SYNC_OUT(); return; }"))
+ }
+ 
+-fn write_body(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function) {
++fn write_body(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function, skip: Option<(&BTreeSet<u32>, &str)>) {
+     let thumb = function.mode == Mode::Thumb;
+     let state = if thumb { "ctx->thumb" } else { "!ctx->thumb" };
+     if scope.relative {
+@@ -499,7 +531,23 @@ fn write_body(out: &mut String, program: &Program, scope: &Scope, entry: u32, fu
+     emit!(out, "    return;");
+ 
+     let instructions = &function.instructions;
++    // Piggy: 어셈블리가 맡은 블록 안에 있는 동안은 C를 쓰지 않는다
++    let mut skipping = false;
+     for (i, &address) in instructions.iter().enumerate() {
++        if function.labels.contains(&address) {
++            if let Some((taken, asm)) = skip {
++                skipping = taken.contains(&address);
++                if skipping {
++                    emit!(out, "L_{address:08X}:");
++                    emit!(out, "    RECOMP_SYNC_OUT(); ctx->r[15] = {};", scope.at(address));
++                    emit!(out, "    __attribute__((musttail)) return {asm}(ctx);");
++                    continue;
++                }
++            }
++        }
++        if skipping {
++            continue;
++        }
+         if function.labels.contains(&address) {
+             let run = instructions[i + 1..].iter().take_while(|a| !function.labels.contains(a)).count() + 1;
+             emit!(out, "L_{address:08X}:");
