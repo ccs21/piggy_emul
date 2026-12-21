@@ -110,7 +110,7 @@ public final class Builder extends Service {
             StringBuilder failed = new StringBuilder();
             try {
                 games.mkdirs();
-                log = new FileWriter(new File(games, "build.log"));
+                log = new FileWriter(buildLog(games));
             } catch (IOException ignored) {
             }
             File tools = null;
@@ -144,7 +144,7 @@ public final class Builder extends Service {
                 }
             } catch (IOException ignored) {
             }
-            shareLog(new File(games, "build.log"));
+            shareLog(buildLog(games));
             String title = built == count ? name + " 최적화 완료" : name + " 최적화 실패";
             String words = failed.length() == 0 ? "이제 바로 실행됩니다" : failed + "로그: 다운로드 폴더의 piggy-build.log";
             shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -386,6 +386,13 @@ public final class Builder extends Service {
     }
 
     /** a line of the build's, for its log and the notification. */
+    /** 빌드 로그: adb로도 꺼낼 수 있게 앱 외부 파일 폴더(Android/data/<앱>/files)에, 없으면 내부에. */
+    private File buildLog(File games) {
+        File outside = getExternalFilesDir(null);
+        if (outside != null && (outside.isDirectory() || outside.mkdirs())) return new File(outside, "build.log");
+        return new File(games, "build.log");
+    }
+
     synchronized void note(String line) {
         android.util.Log.i("PiggyBuild", line);
         try {
