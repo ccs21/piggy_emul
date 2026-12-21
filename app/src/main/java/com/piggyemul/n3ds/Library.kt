@@ -78,6 +78,25 @@ object Library {
         File(gameDir(context, rom), "built.txt").delete()
     }
 
+    /** 리컴파일 결과가 차지하는 용량(바이트): 코드 + 게임 폴더(세이브·설정이 든 data/ 제외). */
+    fun buildSize(context: Context, rom: Rom): Long {
+        var total = codeFile(context, rom).length() + codeOff(context, rom).length()
+        gameDir(context, rom).listFiles()?.filter { it.name != "data" }?.forEach { f ->
+            total += f.walkTopDown().filter { java.nio.file.Files.isRegularFile(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }.sumOf { it.length() }
+        }
+        return total
+    }
+
+    /** 리컴파일 결과를 지우고 이 게임을 일반 실행으로 돌린다. 세이브·설정(data/)은 남긴다. */
+    fun removeBuild(context: Context, rom: Rom) {
+        deleteBuild(context, rom)
+        gameDir(context, rom).listFiles()?.filter { it.name != "data" }?.forEach { f ->
+            // 심볼릭 링크는 링크만 지운다(가리키는 곳은 건드리지 않음)
+            if (java.nio.file.Files.isSymbolicLink(f.toPath())) f.delete() else f.deleteRecursively()
+        }
+        setForGame(context, rom, "recompile", false)
+    }
+
     /**
      * Builder가 남긴 games/.built-<id>를 받아 들인다: 코드는 내장 저장소로, 세이브·설정은 그대로.
      * 롬이 암호화돼 있지 않으면 빌드가 만든 롬 사본은 버리고 SD카드의 롬을 그대로 쓴다.
