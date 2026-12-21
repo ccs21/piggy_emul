@@ -32,6 +32,39 @@ index 6044172..44bea52 100644
                  if let Ok(mut env) = vm.attach_current_thread() {
                      let _ = env.call_method(listener.as_obj(), "compiled", "(II)V", &[JValue::Int(done as i32), JValue::Int(total as i32)]);
                  }
+diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
+index db42dae..0fa27f0 100644
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -595,10 +595,27 @@ impl Ring {
+ 
+     fn push_aligned(&mut self, gl: &glow::Context, target: u32, bytes: &[u8], align: usize) -> Result<usize, String> {
+         let _timed = timed(17);
++        if self.mapped.is_some() && !bytes.is_empty() && bytes.len() + align > self.size / 4 {
++            // piggy (upstream 48a6a36): more than a quarter gets a bigger
++            // ring in place of this one rather than a dropped draw, GL
++            // keeping the old buffer for the draws that read it
++            let mut bigger = Ring::new(gl, target, ((bytes.len() + align) * 4).next_power_of_two(), self.align)?;
++            bigger.laps = self.laps + 1;
++            log::error!("piggy: ring {} -> {} bytes for a {}-byte upload", self.size, bigger.size, bytes.len());
++            let old = std::mem::replace(self, bigger);
++            // SAFETY: the context is current
++            unsafe {
++                if let Some((_, fences)) = old.mapped {
++                    fences.into_iter().flatten().for_each(|fence| gl.delete_sync(fence));
++                }
++                gl.delete_buffer(old.buffer);
++            }
++            return self.push_aligned(gl, target, bytes, align);
++        }
+         let mut at = self.offset.div_ceil(align) * align;
+         if let Some((base, fences)) = &mut self.mapped {
+             let quarter = self.size / 4;
+-            if bytes.is_empty() || bytes.len() > quarter {
++            if bytes.is_empty() {
+                 return Err(format!("{} bytes for a ring of {}", bytes.len(), self.size));
+             }
+             // each push inside one quarter, the next one over when it would
 diff --git a/recompiler/abi/recomp.h b/recompiler/abi/recomp.h
 index bf46d95..eee0caf 100644
 --- a/recompiler/abi/recomp.h
