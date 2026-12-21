@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.piggyemul.n3ds.az.AzActivity
+import io.github.pocketnative.Builder
 import io.github.pocketnative.Game
 
 /** 게임 하나를 켜는 흐름: 리컴파일이 필요하면 최적화 화면을 거치고, 아니면 바로 실행. */
@@ -29,7 +30,7 @@ object Launch {
     }
 
     fun buildInBackground(context: Context, rom: Rom) {
-        val build = Intent(context, io.github.pocketnative.Builder::class.java)
+        val build = Intent(context, Builder::class.java)
             .putStringArrayListExtra("roms", arrayListOf(rom.uri.toString()))
             .putStringArrayListExtra("names", arrayListOf(rom.fileName))
             .putExtra("jobs", 2)
