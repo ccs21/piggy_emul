@@ -19,7 +19,16 @@ object SaveShare {
     private const val TAG = "PiggySave"
     private const val ZEROS = "00000000000000000000000000000000"
 
+    private var logFile: File? = null
+
+    /** 이 기기들은 앱의 I/W 로그를 버려서, 진단은 파일(Android/data/<앱>/files/save-share.log)과 E 로그로. */
+    private fun note(text: String) {
+        Log.e(TAG, text)
+        try { logFile?.appendText("${java.util.Date()} $text\n") } catch (_: Exception) {}
+    }
+
     fun link(context: Context, rom: Rom) {
+        logFile = context.getExternalFilesDir(null)?.let { File(it, "save-share.log") }
         val tid = rom.titleId ?: return
         try {
             val id = tid.toULong(16)
@@ -31,13 +40,14 @@ object SaveShare {
             val zkBase = File(Library.gameDir(context, rom), "data/user/savedata")
             val zkDir = File(zkBase, tid.uppercase())
             val zkMeta = File(zkBase, tid.uppercase() + ".format")
+            note("link $tid az=${azData.path} [${azData.list()?.joinToString() ?: "없음"}] zk=${zkBase.path} [${zkBase.list()?.joinToString() ?: "없음"}]")
             azData.mkdirs()
             zkBase.mkdirs()
             share(azDir, zkDir, directory = true)
             share(azMeta, zkMeta, directory = false)
         } catch (e: Exception) {
             // 세이브 공유가 안 돼도 게임은 켜져야 한다
-            Log.e(TAG, "save share failed for $tid", e)
+            note("save share failed for $tid: $e")
         }
     }
 
@@ -45,7 +55,7 @@ object SaveShare {
     private fun share(real: File, link: File, directory: Boolean) {
         val linkPath = link.toPath()
         val isLink = java.nio.file.Files.isSymbolicLink(linkPath)
-        Log.i(TAG, "share real=${real.path} (${describe(real)}) link=${link.path} (${if (isLink) "link->" + Os.readlink(link.path) else describe(link)})")
+        note("share real=${real.path} (${describe(real)}) link=${link.path} (${if (isLink) "link->" + Os.readlink(link.path) else describe(link)})")
         // 앞 버전이 빈 폴더를 이기게 해서 진짜 세이브를 백업으로 치웠을 수 있다: 비어 있으면 가장 최근 백업을 되살린다
         if (!hasData(real)) restoreBackup(real)
         if (isLink) {
@@ -58,7 +68,7 @@ object SaveShare {
                 !hasData(link) -> if (link.isDirectory) link.deleteRecursively() else link.delete()
                 !hasData(real) -> {
                     if (real.exists()) real.renameTo(File(real.path + ".empty-$stamp"))
-                    if (!link.renameTo(real)) { Log.e(TAG, "could not move ${link.path}"); return }
+                    if (!link.renameTo(real)) { note("could not move ${link.path}"); return }
                 }
                 // 둘 다 세이브가 있으면 최근 것, 다른 하나는 백업
                 newest(link) > newest(real) -> {
@@ -72,7 +82,7 @@ object SaveShare {
         if (!directory && !real.exists()) return // 포맷 정보는 게임이 처음 저장할 때 생긴다
         if (!java.nio.file.Files.exists(linkPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             Os.symlink(real.path, link.path)
-            Log.i(TAG, "linked ${link.path} -> ${real.path}")
+            note("linked ${link.path} -> ${real.path}")
         }
     }
 
@@ -90,7 +100,7 @@ object SaveShare {
         val backup = parent.listFiles { f -> f.name.startsWith(real.name + ".backup-") && hasData(f) }
             ?.maxByOrNull { it.name.substringAfterLast('-').toLongOrNull() ?: 0L } ?: return
         if (real.exists()) real.renameTo(File(real.path + ".empty-" + System.currentTimeMillis()))
-        if (backup.renameTo(real)) Log.i(TAG, "restored ${backup.path} -> ${real.path}")
+        if (backup.renameTo(real)) note("restored ${backup.path} -> ${real.path}")
     }
 
     private fun newest(file: File): Long {
