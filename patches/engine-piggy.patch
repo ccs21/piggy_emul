@@ -24411,7 +24411,7 @@ index e6a7f5d..2a2f909 100644
              let (sum, count, mhz) = (gpu.0.swap(0, Ordering::Relaxed), gpu.1.swap(0, Ordering::Relaxed), gpu.2.swap(0, Ordering::Relaxed));
              if let (Some(load), Some(mhz)) = (sum.checked_div(count), mhz.checked_div(count)) {
 diff --git a/frontend/src/font.rs b/frontend/src/font.rs
-index faf476d..a934db3 100644
+index faf476d..510d72f 100644
 --- a/frontend/src/font.rs
 +++ b/frontend/src/font.rs
 @@ -30,6 +30,9 @@ struct Glyph {
@@ -24462,16 +24462,50 @@ index faf476d..a934db3 100644
      }
  }
  
-@@ -115,7 +127,18 @@ impl<'a> Canvas<'a> {
-         Canvas { font, boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None }
-     }
+@@ -93,6 +105,8 @@ pub struct Canvas<'a> {
+     discs: OverlayMesh,
+     text: OverlayMesh,
+     logo: Option<OverlayMesh>,
++    /// meshes of other canvases drawn after this one's, each with its clip.
++    extra: Vec<OverlayMesh>,
+ }
  
+ fn quad(mesh: &mut OverlayMesh, [left, top, right, bottom]: [f32; 4], [u0, v0, u1, v1]: [f32; 4], color: [u8; 4]) {
+@@ -112,10 +126,42 @@ pub fn rgba([r, g, b]: [u8; 3], alpha: u8) -> [u8; 4] {
+ impl<'a> Canvas<'a> {
+     pub fn new(font: &'a Font, (width, height): (u32, u32)) -> Canvas<'a> {
+         let mesh = |texture| OverlayMesh { texture, clip: [0, 0, width, height], vertices: Vec::new(), indices: Vec::new() };
+-        Canvas { font, boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None }
++        Canvas { font, boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None, extra: Vec::new() }
++    }
++
 +    /// the text's width in the menu's language, as text draws it.
++    /// a canvas over this one's, its drawing cut to clip (left, top, right,
++    /// bottom), to absorb back once drawn.
++    pub fn clipped(&self, clip: [u32; 4]) -> Canvas<'a> {
++        let mesh = |texture| OverlayMesh { texture, clip, vertices: Vec::new(), indices: Vec::new() };
++        Canvas { font: self.font, boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None, extra: Vec::new() }
++    }
++
++    /// another canvas's drawing, after this one's.
++    pub fn absorb(&mut self, other: Canvas<'a>) {
++        self.extra.extend([other.boxes, other.discs, other.text]);
++        self.extra.extend(other.extra);
++    }
++
++    /// a quarter of a disc, the one toward the corner (-1 or 1 across and
++    /// down) of the square its centre is a corner of.
++    pub fn quarter(&mut self, [x, y]: [f32; 2], radius: f32, (across, down): (f32, f32), color: [u8; 4]) {
++        let (left, u0) = if across < 0.0 { (x - radius, 0.0) } else { (x, 0.5) };
++        let (top, v0) = if down < 0.0 { (y - radius, 0.0) } else { (y, 0.5) };
++        quad(&mut self.discs, [left, top, left + radius, top + radius], [u0, v0, u0 + 0.5, v0 + 0.5], color);
++    }
++
 +    /// the canvas's size in panel pixels.
 +    pub fn size(&self) -> (f32, f32) {
 +        (self.boxes.clip[2] as f32, self.boxes.clip[3] as f32)
-+    }
-+
+     }
+ 
      pub fn measure(&self, face: usize, text: &str) -> f32 {
 +        self.font.faces[face].width(&crate::ko::tr(text))
 +    }
@@ -24481,7 +24515,7 @@ index faf476d..a934db3 100644
          self.font.faces[face].width(text)
      }
  
-@@ -140,21 +163,29 @@ impl<'a> Canvas<'a> {
+@@ -140,21 +186,29 @@ impl<'a> Canvas<'a> {
  
      /// text from x, its top at y, in face size, right aligned at x when
      /// right is set.
@@ -24516,7 +24550,7 @@ index faf476d..a934db3 100644
          }
      }
  
-@@ -174,7 +205,7 @@ impl<'a> Canvas<'a> {
+@@ -174,10 +228,11 @@ impl<'a> Canvas<'a> {
      pub fn finish(self) -> Overlay {
          let mut textures = vec![
              OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: vec![255; 4], linear: false },
@@ -24525,6 +24559,10 @@ index faf476d..a934db3 100644
              OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.to_vec(), linear: true },
          ];
          let mut meshes = vec![self.boxes, self.discs, self.text];
++        meshes.extend(self.extra);
+         if let Some(logo) = self.logo {
+             let [width, height] = Canvas::logo_size().map(|side| side as u32);
+             textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect(), linear: false });
 diff --git a/frontend/src/input.rs b/frontend/src/input.rs
 index 600c446..c5540d0 100644
 --- a/frontend/src/input.rs
@@ -24751,10 +24789,10 @@ index 600c446..c5540d0 100644
      fn a_trimui_pad_is_found_under_spruceos() {
 diff --git a/frontend/src/ko.rs b/frontend/src/ko.rs
 new file mode 100644
-index 0000000..71969d4
+index 0000000..604427a
 --- /dev/null
 +++ b/frontend/src/ko.rs
-@@ -0,0 +1,696 @@
+@@ -0,0 +1,697 @@
 +//! the menu and the screens over the game in Korean, when the system's
 +//! language is (POCKET_NATIVE_LANG, which the Android app sets from the
 +//! device's, else LANG): each English text the menu draws looked up whole,
@@ -24848,6 +24886,7 @@ index 0000000..71969d4
 +/// characters, two lines of the menu.
 +pub(crate) const KO: &[(&str, &str)] = &[
 +    ("Off", "끔"),
++    ("Overwrite the saved state?", "저장된 상태를 덮어쓸까요?"),
 +    ("LCD grid", "LCD 격자"),
 +    ("Scanlines", "스캔라인"),
 +    ("On", "켬"),
@@ -25452,7 +25491,7 @@ index 0000000..71969d4
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..a6b7582 100644
+index cc9046d..d5c56ab 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -25620,7 +25659,7 @@ index cc9046d..a6b7582 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -603,10 +694,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,22 +694,38 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -25639,9 +25678,10 @@ index cc9046d..a6b7582 100644
      // ZAKURO_PROBE_PACED keeps a probe to the panel's pace, for loads that take real time
      let paced = probe.is_none() || std::env::var_os("ZAKURO_PROBE_PACED").is_some();
      loop {
-@@ -614,8 +713,16 @@ pub fn run(mut args: Vec<String>) {
+         let began = Instant::now();
          let saving = zakuro_core::services::host_archive::saving(&data);
-         let (mut keys, mut axes, fingers, second_touch, pad_used, motion) = {
+-        let (mut keys, mut axes, fingers, second_touch, pad_used, motion) = {
++        let (mut keys, mut axes, fingers, lifted, second_touch, pad_used, motion) = {
              let mut pad = pad.lock().unwrap();
 -            let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
 +            let downs = std::mem::take(&mut pad.downs);
@@ -25655,9 +25695,36 @@ index cc9046d..a6b7582 100644
 +                presses.add(handed, at.elapsed());
 +            }
              pad.let_go.clear();
-             pad.lifted.clear();
-             (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.motion)
-@@ -870,6 +977,9 @@ pub fn run(mut args: Vec<String>) {
+-            pad.lifted.clear();
+-            (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.motion)
++            let lifted = std::mem::take(&mut pad.lifted);
++            (keys, pad.axes, fingers, lifted, pad.second_touch, pad.pad_used, pad.motion)
+         };
+         layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
+         if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
+@@ -673,7 +780,8 @@ pub fn run(mut args: Vec<String>) {
+         }
+         // the touch controls hold keys and the circle pad as the gamepad
+         // would, and the fingers on none of them touch the screens
+-        let on_screen = (settings.touch_controls && !pad_used).then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
++        // the menu takes the fingers itself, the on-screen buttons hidden under it
++        let on_screen = (settings.touch_controls && !pad_used && !menu.open).then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
+         let screen_touch = match &on_screen {
+             Some(held) => {
+                 keys.extend(&held.keys);
+@@ -822,7 +930,10 @@ pub fn run(mut args: Vec<String>) {
+                 menu.open = false;
+                 Action::Resume
+             } else {
+-                menu.input(&keys, &mut settings, &mut game, &profile)
++                match menu.touch(&fingers, &lifted, &mut settings, &mut game, &profile) {
++                    Action::None => menu.input(&keys, &mut settings, &mut game, &profile),
++                    touched => touched,
++                }
+             };
+             held = keys.clone();
+             match action {
+@@ -870,6 +981,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -25667,7 +25734,7 @@ index cc9046d..a6b7582 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,10 +1140,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,10 +1144,12 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -25682,7 +25749,7 @@ index cc9046d..a6b7582 100644
                  }
              } else if menu.open {
                  if menu_shown.take().is_some() {
-@@ -1042,10 +1154,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1042,10 +1158,12 @@ pub fn run(mut args: Vec<String>) {
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
                  if !menu_drawn || drawn_controls != menu_controls {
                      if !menu_drawn {
@@ -25697,7 +25764,7 @@ index cc9046d..a6b7582 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1285,7 +1399,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1403,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -25713,7 +25780,7 @@ index cc9046d..a6b7582 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1430,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1434,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -25721,7 +25788,7 @@ index cc9046d..a6b7582 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1448,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1452,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -25731,7 +25798,7 @@ index cc9046d..a6b7582 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1429,6 +1554,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1558,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25759,7 +25826,7 @@ index cc9046d..a6b7582 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1606,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1610,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25771,7 +25838,7 @@ index cc9046d..a6b7582 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..fd89aba 100644
+index 0b76b00..2df6b11 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -25841,17 +25908,29 @@ index 0b76b00..fd89aba 100644
              Page::Settings => ("Settings", "Paused"),
              Page::Device => ("Device", "Paused"),
              Page::Controls => ("Controls", "Paused"),
-@@ -342,6 +348,9 @@ pub struct Menu {
+@@ -342,6 +348,21 @@ pub struct Menu {
      /// the save state slot picked, from 0, and when each was saved.
      slot: usize,
      slots: [Option<std::time::SystemTime>; STATE_SLOTS],
 +    /// how far the list is scrolled, kept between draws so the selected row
 +    /// moves first and the list only at its ends, as the app's lists.
 +    scroll: std::cell::Cell<f32>,
++    /// the list moved by a finger: the selected row no longer pulls it.
++    free_scroll: std::cell::Cell<bool>,
++    /// where the rows and the title were drawn, for a finger to hit.
++    hits: std::cell::RefCell<Vec<([f32; 4], usize)>>,
++    title_hit: std::cell::Cell<[f32; 4]>,
++    /// where the key line starts, which a finger taps as B too.
++    footer_hit: std::cell::Cell<f32>,
++    /// the finger on the menu: its id, where it went down, the scroll then,
++    /// and whether it has dragged the list.
++    finger: Option<(i32, f32, f32, f32, bool)>,
++    /// fingers on the screen as the menu opened, let go before one counts.
++    armed: bool,
  }
  
  pub const STATE_SLOTS: usize = 3;
-@@ -453,15 +462,17 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+@@ -453,15 +474,17 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
      let restart = "Requires restart";
      match page {
          Page::Main => vec![
@@ -25871,7 +25950,7 @@ index 0b76b00..fd89aba 100644
              back,
          ],
          Page::Device => vec![
-@@ -754,6 +765,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+@@ -754,6 +777,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
              let mut advanced = Advanced::of(game, profile);
              return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
          }
@@ -25882,7 +25961,7 @@ index 0b76b00..fd89aba 100644
          Field::FrameSkip => {
              let skip = Advanced::of(game, profile).frame_skip;
              ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
-@@ -1009,6 +1024,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
+@@ -1009,6 +1036,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
              *setting = !*setting;
              game.advanced = Some(advanced);
          }
@@ -25894,7 +25973,7 @@ index 0b76b00..fd89aba 100644
          Field::FrameSkip => {
              let mut advanced = Advanced::of(game, profile);
              advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
-@@ -1093,6 +1113,7 @@ fn help(field: Field, profile: &Profile) -> &str {
+@@ -1093,6 +1125,7 @@ fn help(field: Field, profile: &Profile) -> &str {
          Field::Reset => "Restart the game from the beginning.",
          Field::Quit => if cfg!(target_os = "android") { "Return to the game list." } else { "Return to EmulationStation." },
          Field::Toggle(index) => TOGGLES[index].3,
@@ -25902,7 +25981,7 @@ index 0b76b00..fd89aba 100644
          Field::FrameSkip => "Skips up to this many frames when the GPU falls behind. Off is smoother.",
          Field::Language => "System language reported to the game.",
          Field::Region => "System region reported to the game.",
-@@ -1247,21 +1268,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
+@@ -1247,21 +1280,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
  /// text cut short with "..." to be no wider than width.
  fn shortened(canvas: &Canvas, face: usize, text: &str, width: f32) -> String {
      let mut text = text.to_owned();
@@ -25933,7 +26012,99 @@ index 0b76b00..fd89aba 100644
                  line.push(' ');
                  line.push_str(word);
              }
-@@ -1716,7 +1742,7 @@ impl Menu {
+@@ -1397,6 +1435,68 @@ impl Menu {
+             self.cursor = 0;
+         }
+         (self.open, self.page, self.confirm, self.binding, self.said) = (true, Page::Main, None, None, None);
++        (self.finger, self.armed) = (None, false);
++        self.free_scroll.set(false);
++    }
++
++    /// a finger on the menu, as the app's lists take one: a tap on a row
++    /// picks it (a value row steps its value), a drag scrolls the list, a tap
++    /// on the title goes back.
++    pub fn touch(&mut self, fingers: &[(i32, f32, f32)], lifted: &[(i32, f32, f32)], settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
++        let held: Vec<(i32, f32, f32)> = fingers.iter().filter(|finger| !lifted.contains(finger)).copied().collect();
++        if !self.armed {
++            self.armed = held.is_empty() && lifted.is_empty();
++            return Action::None;
++        }
++        if self.binding.is_some() {
++            return Action::None;
++        }
++        let Some((id, x0, y0, scroll0, dragged)) = self.finger else {
++            if let Some(&(id, x, y)) = held.first() {
++                self.finger = Some((id, x, y, self.scroll.get(), false));
++            }
++            return Action::None;
++        };
++        if let Some(&(_, _, y)) = held.iter().find(|finger| finger.0 == id) {
++            let moved = y - y0;
++            if dragged || moved.abs() > 10.0 {
++                self.finger = Some((id, x0, y0, scroll0, true));
++                self.free_scroll.set(true);
++                self.scroll.set((scroll0 - moved).max(0.0));
++                return Action::Redraw;
++            }
++            return Action::None;
++        }
++        self.finger = None;
++        let Some(&(_, x, y)) = lifted.iter().find(|finger| finger.0 == id) else { return Action::None };
++        if dragged {
++            return Action::None;
++        }
++        let inside = |[left, top, right, bottom]: [f32; 4]| x >= left && x <= right && y >= top && y <= bottom;
++        let press = |menu: &mut Menu, key: u16, settings: &mut Settings, game: &mut GameSettings| {
++            menu.last.clear();
++            menu.free_scroll.set(false);
++            let action = menu.input(&HashSet::from([key]), settings, game, profile);
++            menu.last.clear();
++            action
++        };
++        if inside(self.title_hit.get()) || (self.footer_hit.get() > 0.0 && y >= self.footer_hit.get()) {
++            return press(self, B, settings, game);
++        }
++        let hit = self.hits.borrow().iter().find(|(area, _)| inside(*area)).map(|&(_, index)| index);
++        let Some(index) = hit else { return Action::None };
++        let fields = fields(self.page, profile, settings);
++        let Some(&field) = fields.get(index) else { return Action::None };
++        if index != self.cursor {
++            self.confirm = None;
++        }
++        self.cursor = index;
++        if field.action() {
++            press(self, A, settings, game)
++        } else {
++            self.change(field, 1, settings, game, profile);
++            Action::Changed
++        }
+     }
+ 
+     /// whether a row waits for a key to bind, which the shortcuts leave be.
+@@ -1443,6 +1543,10 @@ impl Menu {
+ 
+     /// the keys held this frame, d-pad presses repeating while held.
+     pub fn input(&mut self, keys: &HashSet<u16>, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
++        // a button again: the selected row leads the list
++        if keys.iter().any(|key| !self.last.contains(key)) {
++            self.free_scroll.set(false);
++        }
+         // a driver the picker put in, chosen
+         match picked_news() {
+             Some(Picked::Installed(name)) => {
+@@ -1538,6 +1642,11 @@ impl Menu {
+                 Action::Redraw
+             }
+             Field::Reset | Field::Restart => Action::Reset,
++            // Piggy: a slot already saved in asks before it is written over
++            Field::SaveState if self.slots[self.slot].is_some() && self.confirm != Some(self.cursor) => {
++                self.confirm = Some(self.cursor);
++                Action::Redraw
++            }
+             Field::SaveState => Action::SaveState,
+             Field::LoadState => Action::LoadState,
+             Field::Name => Action::EditName,
+@@ -1716,7 +1825,7 @@ impl Menu {
              }
              Field::Layer => ("Apply to".into(), if self.all_games { "All games" } else { "This game" }.into(), false),
              Field::StateSlot => {
@@ -25942,7 +26113,7 @@ index 0b76b00..fd89aba 100644
                  ("State slot".into(), format!("{} \u{b7} {saved}", self.slot + 1), false)
              }
              Field::Unmap if self.all_games => ("Reset to defaults".into(), String::new(), false),
-@@ -1752,79 +1778,124 @@ impl Menu {
+@@ -1752,79 +1861,138 @@ impl Menu {
          }
      }
  
@@ -25970,7 +26141,14 @@ index 0b76b00..fd89aba 100644
 -        }
 -        let state = format!(" · {state}");
 -        let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
-+        bold(canvas, TITLE, &crate::ko::tr(heading), x0 + 2.0, 12.0, rgba(TEXT, 255), false);
++        // a page under another: a "<" before the title, which a finger taps to go back
++        let title_x = if self.page != Page::Main {
++            bold(canvas, TITLE, "<", x0 + 2.0, 12.0, rgba(DIM, 255), false);
++            x0 + 2.0 + canvas.measure_plain(TITLE, "<") + 10.0
++        } else {
++            x0 + 2.0
++        };
++        bold(canvas, TITLE, &crate::ko::tr(heading), title_x, 12.0, rgba(TEXT, 255), false);
 +        // the game and where in the menu, under the title as the app's subtitle
 +        let mut subtitle = String::new();
          if self.page != Page::DownloadPlay {
@@ -25987,7 +26165,7 @@ index 0b76b00..fd89aba 100644
 +            subtitle = if subtitle.is_empty() { version } else { format!("{subtitle} · {version}") };
 +        }
 +        let subtitle = shortened(canvas, SMALL, &subtitle, x1 - x0 - 4.0);
-+        canvas.text_plain(SMALL, &subtitle, x0 + 2.0, 40.0, rgba(DIM, 255), false);
++        canvas.text_plain(SMALL, &subtitle, x0 + 2.0, 44.0, rgba(DIM, 255), false);
 +
 +        // the rows: (top, height, field, heading text, help lines, warning)
 +        let current = fields(self.page, profile, settings).get(self.cursor).copied();
@@ -26006,8 +26184,8 @@ index 0b76b00..fd89aba 100644
 -                rows.push((y, None, section));
 -                y += ROW;
 +                y += if rows.is_empty() { 4.0 } else { 14.0 };
-+                rows.push((y, 26.0, None, section, Vec::new(), false));
-+                y += 26.0;
++                rows.push((y, 30.0, None, section, Vec::new(), false));
++                y += 30.0;
              }
              if fields.is_empty() {
 -                rows.push((y, None, "No options for this game"));
@@ -26033,7 +26211,7 @@ index 0b76b00..fd89aba 100644
 +                        (lines, false)
 +                    }
 +                };
-+                let height = if lines.is_empty() { 62.0 } else { 64.0 + lines.len() as f32 * 22.0 };
++                let height = if lines.is_empty() { 64.0 } else { 76.0 + lines.len() as f32 * 22.0 };
 +                if is_selected {
 +                    selected = (y, height);
                  }
@@ -26041,6 +26219,18 @@ index 0b76b00..fd89aba 100644
 -                (y, index) = (y + ROW, index + 1);
 +                rows.push((y, height, Some((index, field)), "", lines, warn));
 +                (y, index) = (y + height + 6.0, index + 1);
++            }
++        }
++        let (top, bottom) = (72.0, h - 30.0);
++        let view = bottom - top;
++        // the selected row moves first, the list only once it would leave
++        let mut scroll = self.scroll.get();
++        if !self.free_scroll.get() {
++            if selected.0 - 30.0 < scroll {
++                scroll = selected.0 - 30.0;
++            }
++            if selected.0 + selected.1 + 8.0 > scroll + view {
++                scroll = selected.0 + selected.1 + 8.0 - view;
              }
          }
 -        // two lines of help above the footer
@@ -26048,18 +26238,11 @@ index 0b76b00..fd89aba 100644
 -        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
 -        let scroll = (selected + ROW - height).max(0.0);
 -        let more = match (scroll > 0.0, y - scroll > height) {
-+        let (top, bottom) = (66.0, h - 30.0);
-+        let view = bottom - top;
-+        // the selected row moves first, the list only once it would leave
-+        let mut scroll = self.scroll.get();
-+        if selected.0 - 30.0 < scroll {
-+            scroll = selected.0 - 30.0;
-+        }
-+        if selected.0 + selected.1 + 8.0 > scroll + view {
-+            scroll = selected.0 + selected.1 + 8.0 - view;
-+        }
 +        let scroll = scroll.min((y - view).max(0.0)).max(0.0);
 +        self.scroll.set(scroll);
++        self.title_hit.set([0.0, 0.0, w, top - 4.0]);
++        self.footer_hit.set(bottom + 2.0);
++        self.hits.borrow_mut().clear();
 +        let more = match (scroll > 0.0, y - scroll > view) {
              (true, true) => "↑ ↓",
              (true, false) => "↑",
@@ -26070,9 +26253,14 @@ index 0b76b00..fd89aba 100644
 -        for (y, field, text) in rows {
 -            let y = y - scroll;
 -            if y < 0.0 || y + ROW > height {
++        // the rows on a canvas of their own, cut at the title and the key
++        // line, so a row half in view shows its half as the app's lists
++        let outer = &mut *canvas;
++        let mut list = outer.clipped([0, top as u32, w as u32, bottom as u32]);
++        let canvas = &mut list;
 +        for (row_y, height, field, text, lines, warn) in rows {
 +            let ry = row_y - scroll;
-+            if ry < 0.0 || ry + height > view {
++            if ry + height < 0.0 || ry > view {
                  continue;
              }
 -            let y = top + y;
@@ -26080,10 +26268,6 @@ index 0b76b00..fd89aba 100644
              let Some((index, field)) = field else {
 -                let color = if text.starts_with("Nothing") { DIM } else { ACCENT };
 -                canvas.text(SMALL, text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
-+                // a heading with none of its rows in view, left out
-+                if !text.starts_with("No") && ry + 26.0 + 62.0 > bottom {
-+                    continue;
-+                }
 +                if text.starts_with("No") {
 +                    canvas.text(SMALL, text, x0 + 4.0, ry + 4.0, rgba(DIM, 255), false);
 +                } else {
@@ -26091,6 +26275,7 @@ index 0b76b00..fd89aba 100644
 +                }
                  continue;
              };
++            self.hits.borrow_mut().push(([x0, ry, x1, ry + height], index));
              let selected = index == self.cursor;
              if selected {
 -                canvas.fill([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], rgba(HIGHLIGHT, 255));
@@ -26101,7 +26286,7 @@ index 0b76b00..fd89aba 100644
 +                rounded(canvas, [x0, ry, x1, ry + height], 12.0, rgba(CARD, 255));
              }
 +            let label_x = x0 + 18.0;
-+            let line_y = if lines.is_empty() { ry + (height - 24.0) / 2.0 } else { ry + 16.0 };
++            let line_y = if lines.is_empty() { ry + (height - 24.0) / 2.0 } else { ry + 18.0 };
 +            let value_y = ry + (height - 24.0) / 2.0;
              let (name, value, dim) = self.row(field, settings, game, profile);
 -            // a cheat's name, the file's, cut short to stay clear of its value
@@ -26112,8 +26297,11 @@ index 0b76b00..fd89aba 100644
              if self.confirm == Some(index) {
                  let ask = match field {
                      Field::Quit => "Quit? Unsaved progress is lost",
-@@ -1835,65 +1906,87 @@ impl Menu {
+@@ -1833,70 +2001,91 @@ impl Menu {
+                     Field::Block => "Block this player?",
+                     Field::Blocked(_) => "Unblock this player?",
                      Field::Identity => "Make a new address?",
++                    Field::SaveState => "Overwrite the saved state?",
                      _ => "Reset? Unsaved progress is lost",
                  };
 -                canvas.text(BIG, ask, x0 + 22.0, y, rgba(WARNING, 255), false);
@@ -26161,15 +26349,7 @@ index 0b76b00..fd89aba 100644
                  };
 -                let value = shortened(canvas, BIG, &value, right - (x0 + 22.0) - canvas.measure(BIG, &name) - 16.0);
 -                canvas.text(BIG, &value, right, y, rgba(color, 255), true);
-+                if opens {
-+                    canvas.text_plain(BIG, ">", right, value_y, rgba(DIM, 255), true);
-+                    right -= canvas.measure_plain(BIG, ">") + 10.0;
-+                }
-+                if !value.is_empty() {
-+                    let shown = shortened(canvas, BIG, &crate::ko::tr(&value), right - label_x - canvas.measure(BIG, &name) - 16.0);
-+                    bold(canvas, BIG, &shown, right, value_y, rgba(color, 255), true);
-+                }
-             }
+-            }
 -        }
 -        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([32, 48, 72], 255));
 -        if let Some(&field) = fields(self.page, profile, settings).get(self.cursor) {
@@ -26185,11 +26365,22 @@ index 0b76b00..fd89aba 100644
 -            let lines = wrap(canvas, SMALL, &text, x1 - x0 - 28.0);
 -            for (line, text) in lines.iter().take(2).enumerate() {
 -                canvas.text(SMALL, text, x0 + 14.0, help_top + 6.0 + line as f32 * 16.0, rgba(color, 255), false);
++                if opens {
++                    canvas.text_plain(BIG, ">", right, value_y, rgba(DIM, 255), true);
++                    right -= canvas.measure_plain(BIG, ">") + 10.0;
++                }
++                if !value.is_empty() {
++                    let shown = shortened(canvas, BIG, &crate::ko::tr(&value), right - label_x - canvas.measure(BIG, &name) - 16.0);
++                    bold(canvas, BIG, &shown, right, value_y, rgba(color, 255), true);
++                }
++            }
 +            for (line, text) in lines.iter().enumerate() {
-+                canvas.text_plain(SMALL, text, label_x, ry + 44.0 + line as f32 * 22.0, rgba(if warn { WARNING } else { DIM }, 255), false);
++                canvas.text_plain(SMALL, text, label_x, ry + 49.0 + line as f32 * 22.0, rgba(if warn { WARNING } else { DIM }, 255), false);
              }
          }
 -        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
++        outer.absorb(list);
++        let canvas = outer;
 +        canvas.text(SMALL, more, w / 2.0, h - 24.0, rgba(ACCENT, 255), false);
          let (keys, change) = match self.page {
              Page::Buttons => ("A  bind    X  clear    B  back", "Left/right  change"),
@@ -26216,22 +26407,21 @@ index 0b76b00..fd89aba 100644
 +    canvas.fill([left + radius, top + inset, right - radius, bottom - inset], color);
 +    canvas.fill([left + inset, top + radius, left + radius, bottom - radius], color);
 +    canvas.fill([right - radius, top + radius, right - inset, bottom - radius], color);
-+    for (x, y) in [(left + radius, top + radius), (right - radius, top + radius), (left + radius, bottom - radius), (right - radius, bottom - radius)] {
-+        canvas.disc([x, y], inner, color);
-+    }
-+}
-+
-+/// a filled rectangle with round corners (boxes, then discs at the corners).
-+fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
-+    canvas.fill([left + radius, top, right - radius, bottom], color);
-+    canvas.fill([left, top + radius, left + radius, bottom - radius], color);
-+    canvas.fill([right - radius, top + radius, right, bottom - radius], color);
-+    for (x, y) in [(left + radius, top + radius), (right - radius, top + radius), (left + radius, bottom - radius), (right - radius, bottom - radius)] {
-+        canvas.disc([x, y], radius, color);
++    // only the quarter toward each corner: the squares the boxes leave
++    for (x, y, corner) in [(left + radius, top + radius, (-1.0, -1.0)), (right - radius, top + radius, (1.0, -1.0)), (left + radius, bottom - radius, (-1.0, 1.0)), (right - radius, bottom - radius, (1.0, 1.0))] {
++        canvas.quarter([x, y], inner, corner, color);
      }
  }
  
-@@ -1907,7 +2000,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
++/// a filled rectangle with round corners (boxes, then discs at the corners).
++fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
++    rounded_inset(canvas, [left, top, right, bottom], radius, 0.0, color);
++}
++
+ /// the screen a start shows while it builds the shaders the game's list
+ /// and the kit's precache list hold, how many of how many and about how
+ /// long is left, before the game itself.
+@@ -1907,7 +2096,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
      canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
      centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
      let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
@@ -26240,7 +26430,7 @@ index 0b76b00..fd89aba 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -2095,6 +2188,31 @@ mod tests {
+@@ -2095,6 +2284,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
