@@ -34,7 +34,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(Ui.text(this, "🐷 Piggy 3DS", 24f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
+            LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)).apply { rightMargin = Ui.dp(this@MainActivity, 8) })
+        header.addView(Ui.text(this, getString(R.string.app_name), 24f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         count = Ui.text(this, "", 13f, Ui.MUTED)
         header.addView(count)
         val gap = Ui.dp(this, 8)

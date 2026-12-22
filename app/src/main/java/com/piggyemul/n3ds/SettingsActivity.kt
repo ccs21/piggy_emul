@@ -49,7 +49,7 @@ open class SettingsActivity : RowsActivity() {
         val cat = intent.getStringExtra("cat")
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         if (cat == null) {
-            page("설정", "Piggy 3DS $version · 모든 게임에 적용")
+            page("설정", "${getString(R.string.app_name)} $version · 모든 게임에 적용")
             for ((info, _) in CATEGORIES) category(info.second, info.third) { open(this, info.first) }
             return
         }

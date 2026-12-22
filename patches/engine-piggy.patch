@@ -25838,7 +25838,7 @@ index cc9046d..d5c56ab 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..c794001 100644
+index 0b76b00..69e64c1 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -25904,7 +25904,7 @@ index 0b76b00..c794001 100644
      fn heading(self) -> (&'static str, &'static str) {
          match self {
 -            Page::Main => ("Pocket Native", "Paused"),
-+            Page::Main => ("Piggy 3DS", "Paused"),
++            Page::Main => ("Piggy DDDS", "Paused"),
              Page::Settings => ("Settings", "Paused"),
              Page::Device => ("Device", "Paused"),
              Page::Controls => ("Controls", "Paused"),

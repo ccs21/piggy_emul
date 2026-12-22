@@ -35,7 +35,8 @@ class PrepareActivity : Activity() {
             setPadding(Ui.dp(this@PrepareActivity, 32), 0, Ui.dp(this@PrepareActivity, 32), 0)
             setBackgroundColor(Ui.BG)
         }
-        root.addView(Ui.text(this, "🐷", 48f, Ui.ACCENT).apply { gravity = Gravity.CENTER })
+        root.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
+            LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         title = Ui.text(this, "${rom.displayName}\n처음 실행 준비 중", 20f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
         root.addView(title)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
