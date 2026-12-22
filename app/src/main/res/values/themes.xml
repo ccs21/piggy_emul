@@ -11,4 +11,9 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+    <!-- 게임 중 메뉴: 반투명 창이라 뒤의 게임(화면 연결)이 멈추지 않는다. 내용 배경은 불투명. -->
+    <style name="PiggyOverlay" parent="Theme.Piggy.Transparent">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
 </resources>

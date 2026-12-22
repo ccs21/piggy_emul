@@ -15,7 +15,7 @@ import java.io.File
  * 설정. extra가 없으면 카테고리 목록, "cat"이 있으면 그 카테고리의 항목.
  * "game"(게임 키)이 있으면 그 게임만의 값: 각 항목의 기본은 "공통 설정 따름".
  */
-class SettingsActivity : RowsActivity() {
+open class SettingsActivity : RowsActivity() {
     private var game: String? = null
     private var gameName: String? = null
 
@@ -34,7 +34,9 @@ class SettingsActivity : RowsActivity() {
         )
 
         fun open(context: Context, category: String? = null, game: String? = null, gameName: String? = null) {
-            context.startActivity(Intent(context, SettingsActivity::class.java)
+            // 게임 중 메뉴(:az 프로세스)에서 열면 같은 프로세스의 화면으로
+            val cls = if (context.javaClass.name.contains(".az.")) com.piggyemul.n3ds.az.AzSettingsActivity::class.java else SettingsActivity::class.java
+            context.startActivity(Intent(context, cls)
                 .putExtra("cat", category).putExtra("game", game).putExtra("gameName", gameName))
         }
     }

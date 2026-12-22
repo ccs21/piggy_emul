@@ -244,32 +244,40 @@ class AzActivity : Activity(), AzNative.Listener {
         toast("상태 불러오기: 슬롯 $slot")
     }
 
-    /** 게임 메뉴: 상태 저장·불러오기(슬롯 1~5), 게임 끝내기. 열려 있는 동안 게임은 멈춘다. */
+    /** 게임 메뉴(앱 설정과 같은 모양): 열려 있는 동안 게임은 멈춘다. */
     private fun showMenu() {
         AzNative.pause(true)
-        val times = AzNative.saveStateTimes(SLOTS)
-        val fmt = java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA)
-        fun label(i: Int) = if (times[i] == 0L) "비어 있음" else fmt.format(java.util.Date(times[i] * 1000))
-        val items = ArrayList<String>()
-        val actions = ArrayList<() -> Unit>()
-        items.add("계속하기"); actions.add {}
-        for (i in 0 until SLOTS) { items.add("상태 저장  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickSave(i + 1) } }
-        for (i in 0 until SLOTS) if (times[i] != 0L) { items.add("상태 불러오기  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickLoad(i + 1) } }
-        val fpsOn = fps.visibility == View.VISIBLE
-        items.add(if (fpsOn) "FPS 표시 끄기" else "FPS 표시 켜기"); actions.add {
-            val key = intent.getStringExtra("key")
-            val value = if (fpsOn) "0" else "1"
-            if (key != null && Options.own(this, key, Options.SHOW_FPS) != null) Options.setOwn(this, key, Options.SHOW_FPS, value)
-            else Options.setGlobal(this, Options.SHOW_FPS, value)
-            setFps(!fpsOn)
+        val canLoad = android.os.SystemClock.uptimeMillis() >= readyAt
+        @Suppress("DEPRECATION")
+        startActivityForResult(AzMenuActivity.intent(this, intent.getStringExtra("key"), intent.getStringExtra("name"), canLoad), REQ_MENU)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_MENU) return
+        // 메뉴를 열 때 누르고 있던 버튼이 눌린 채 남지 않게
+        for (button in BUTTONS.values.toSet()) AzNative.button(button, false)
+        applySettings()
+        val slot = data?.getIntExtra("slot", 0) ?: 0
+        when (data?.getStringExtra("action")) {
+            AzMenuActivity.SAVE -> quickSave(slot)
+            AzMenuActivity.LOAD -> quickLoad(slot)
+            AzMenuActivity.RECOMPILE -> confirmRecompile()
+            AzMenuActivity.QUIT -> quit()
         }
-        items.add("리컴파일하기 (게임 종료)"); actions.add { confirmRecompile() }
-        items.add("게임 끝내기"); actions.add { quit() }
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("게임 메뉴")
-            .setItems(items.toTypedArray()) { _, which -> actions[which]() }
-            .setOnDismissListener { AzNative.pause(false); hideBars() }
-            .show()
+    }
+
+    /** 메뉴에서 바꾼 설정을 다시 읽어 바로 적용(config.ini 다시 쓰고 엔진에 알림). */
+    private fun applySettings() {
+        val gameKey = intent.getStringExtra("key")
+        AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
+            intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
+        AzNative.reloadSettings()
+        xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
+        deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
+        setFps(Options.on(this, gameKey, Options.SHOW_FPS))
     }
 
     /** 게임 중 "느리다, 리컴파일하자": 확인 후 게임을 끝내고 이 게임을 리컴파일 모드로 바꿔 바로 리컴파일한다. */
@@ -388,6 +396,7 @@ class AzActivity : Activity(), AzNative.Listener {
             KeyEvent.KEYCODE_BUTTON_X to KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_Y to KeyEvent.KEYCODE_BUTTON_X,
         )
         const val SLOTS = 5
+        private const val REQ_MENU = 7
         // Azahar 버튼 번호 (NativeLibrary.ButtonType)
         const val A = 700; const val B = 701; const val X = 702; const val Y = 703
         const val START = 704; const val SELECT = 705; const val HOME = 706

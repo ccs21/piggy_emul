@@ -18,7 +18,9 @@ import java.io.File
  * - 리컴파일 결과: 내장 앱 저장소 code/<title id>.so (안드로이드가 코드를 읽는 유일한 곳).
  */
 object Library {
-    fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("piggy", Context.MODE_PRIVATE)
+    /** 게임(:az 프로세스) 메뉴에서도 설정을 바꾸므로 프로세스 간에 다시 읽는 모드로 연다. */
+    @Suppress("DEPRECATION")
+    fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("piggy", Context.MODE_MULTI_PROCESS)
 
     fun gamesDir(context: Context): File = File(context.filesDir, "games")
     fun gameDir(context: Context, rom: Rom): File = File(gamesDir(context), rom.key)
