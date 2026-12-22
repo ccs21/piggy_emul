@@ -1,7 +1,7 @@
 # 이어서 작업하기 (2026-12-23 08:10 KST 기준, 회사 PC에서 이어 하기)
 
-브랜치 `claude/project-thread-favsyj`. 최신 테스트 APK **0.8.11** (커밋 55e5186, 기기엔 0.8.10이 설치돼 있음):
-`https://github.com/ccs21/piggy_emul/raw/55e5186/test-builds/PiggyDDDS-latest-test.apk` (sha256 앞 1a2df9805df0d5bb).
+브랜치 `claude/project-thread-favsyj`. 최신 테스트 APK **0.8.13** (커밋 4fe5ca1, 기기엔 0.8.10이 설치돼 있음):
+`https://github.com/ccs21/piggy_emul/raw/4fe5ca1/test-builds/PiggyDDDS-latest-test.apk` (sha256 앞 fdced84360586d3e).
 회사 PC(EeCS08)에 듀오 라이트를 연결하면 RC는 그 PC 폴더로 띄우기.
 
 ## 지금 진행 중: 일반 실행 성능을 스컬 이상으로 (사용자 요청 12/23 00:48~)
@@ -31,6 +31,12 @@
 - 설정 › 텍스처(게임별 가능): 텍스처 교체(custom_textures), 미리 불러오기(preload_textures), 덤프(dump_textures). 일반 실행만.
 - 폴더는 Azahar와 같은 구조(사용자 지시): `Android/data/com.piggyemul.n3ds/files/load/textures/<게임 ID>/`, `.../dump/textures/<게임 ID>/`.
   AzActivity가 `AzNative.setTextureDirs("!"+경로)`로 넘김("!" = 사용자 폴더 기준이 아닌 실제 경로).
+- 기기 미확인.
+
+## 0.8.12~0.8.13 (사용자 요청 12/23 08:18~22)
+- FPS 표시 두 모드 통일: 오른쪽 위, "60 fps · 100% · 45°C", 글꼴 MPLUS Rounded 1c(앱은 assets/fonts/status.ttf 부분 글꼴), 크기·위치는 엔진의
+  640x480 판 기준(오른쪽 위 8px, 높이 24, 글자 15). 색만 다름: 일반 실행 초록(#7EE0B5), 리컴파일 흰색. 엔진 쪽은 engine-piggy.patch(menu.rs Status::draw, lib.rs speed 항상).
+- 리컴파일 배터리·시계 표시 기본 끔(settings.rs show_clock false).
 - 기기 미확인.
 
 ## RF 코어 빌드
