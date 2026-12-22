@@ -48,8 +48,7 @@ class BannerScreen(private val activity: Activity) {
             val p = Presentation(activity, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
             val ctx = p.context
             val root = FrameLayout(ctx).apply { setBackgroundColor(Ui.BG) }
-            // 제목 글자가 검은 배너도 흰 배너도 있어서 중간 밝기 회청색 바탕
-            val r = BannerRenderer(BANNER_BG) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
+                        val r = BannerRenderer(BG_TOP, BG_BOTTOM) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
             val view = GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
                 setEGLConfigChooser(8, 8, 8, 8, 24, 0)
@@ -138,6 +137,8 @@ class BannerScreen(private val activity: Activity) {
     }
 
     companion object {
-        private const val BANNER_BG = 0xFF9AA5B8.toInt()
+        // 3DS 기본 홈 화면처럼 위는 흰빛, 아래는 연한 회색
+        private const val BG_TOP = 0xFFE6E9EE.toInt()
+        private const val BG_BOTTOM = 0xFFAEB5C0.toInt()
     }
 }

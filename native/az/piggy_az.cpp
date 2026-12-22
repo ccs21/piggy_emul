@@ -6,6 +6,7 @@
 //
 // 빠진 것: 넷플레이, 카메라, 치트, CIA 설치/압축, 아미보, 세이브스테이트 UI, 플레이타임, 미 선택기/키보드 애플릿(기본 애플릿 사용).
 
+#include <vector>
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -178,6 +179,23 @@ uint32_t CountVulkanDevices(PFN_vkGetInstanceProcAddr get_proc) {
         r = enumerate(instance, &count, nullptr);
         __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "vkEnumeratePhysicalDevices: %d, %u devices",
                             r, count);
+        // 코어는 Vulkan 1.1 이상이 필요하다: 1.0만 알리는 장치(예: 일부 Turnip 빌드)는 못 쓰는 것으로 센다
+        auto props = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+            get_proc(instance, "vkGetPhysicalDeviceProperties"));
+        if (count > 0 && props) {
+            std::vector<VkPhysicalDevice> devices(count);
+            uint32_t n = count;
+            enumerate(instance, &n, devices.data());
+            uint32_t usable = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                VkPhysicalDeviceProperties p{};
+                props(devices[i], &p);
+                __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "device %u: %s api %u.%u", i, p.deviceName,
+                                    VK_VERSION_MAJOR(p.apiVersion), VK_VERSION_MINOR(p.apiVersion));
+                if (p.apiVersion >= VK_API_VERSION_1_1) usable++;
+            }
+            count = usable;
+        }
     }
     if (destroy) {
         destroy(instance, nullptr);

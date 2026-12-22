@@ -17,7 +17,9 @@ import kotlin.math.sqrt
  * 배너 모델을 GLES 3.0으로 그린다. 뼈 스키닝은 CPU에서(배너는 정점이 적다), 30fps로 제한.
  * 애니메이션이 없는 배너는 좌우로 천천히 흔든다.
  */
-class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit) : GLSurfaceView.Renderer {
+class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private val onError: (String) -> Unit) : GLSurfaceView.Renderer {
+    private var bgProgram = 0
+    private var bgVao = 0
     @Volatile private var pending: List<BModel>? = null
     @Volatile private var pendingSet = false
     private var model: List<BModel>? = null
@@ -37,6 +39,7 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         // 컨텍스트가 새로 생기면 예전 GL 객체는 무효
         gpu = null
+        bgProgram = 0
         if (model != null && !pendingSet) { pending = model; pendingSet = true }
         model = null
     }
@@ -69,9 +72,9 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
             }
             start = SystemClock.uptimeMillis()
         }
-        GLES30.glClearColor((bg shr 16 and 0xFF) / 255f, (bg shr 8 and 0xFF) / 255f, (bg and 0xFF) / 255f, 1f)
         GLES30.glDepthMask(true)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        background()
         val g = gpu ?: return
         try {
             g.draw((SystemClock.uptimeMillis() - start) / 1000f, width, height)
@@ -79,6 +82,33 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
             gpu = null
             model = null
             onError("draw: $e")
+        }
+    }
+
+    /** 바탕: 위에서 아래로 바뀌는 그라데이션(화면 전체 삼각형 하나). */
+    private fun background() {
+        try {
+            if (bgProgram == 0) {
+                bgProgram = link(BG_VS, BG_FS)
+                val v = IntArray(1)
+                GLES30.glGenVertexArrays(1, v, 0)
+                bgVao = v[0]
+            }
+            GLES30.glUseProgram(bgProgram)
+            fun c(x: Int, sh: Int) = (x shr sh and 0xFF) / 255f
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_top"), c(bgTop, 16), c(bgTop, 8), c(bgTop, 0))
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_bottom"), c(bgBottom, 16), c(bgBottom, 8), c(bgBottom, 0))
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glDepthMask(false)
+            GLES30.glBindVertexArray(bgVao)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            GLES30.glBindVertexArray(0)
+            GLES30.glDepthMask(true)
+        } catch (e: Throwable) {
+            GLES30.glClearColor(0.6f, 0.65f, 0.72f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }
     }
 
@@ -506,6 +536,22 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
     }
 
     companion object {
+        private const val BG_VS = """#version 300 es
+out float v_y;
+void main() {
+    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+    v_y = p.y * 0.5 + 0.5;
+    gl_Position = vec4(p, 0.0, 1.0);
+}
+"""
+        private const val BG_FS = """#version 300 es
+precision mediump float;
+uniform vec3 u_top;
+uniform vec3 u_bottom;
+in float v_y;
+out vec4 o_color;
+void main() { o_color = vec4(mix(u_bottom, u_top, clamp(v_y, 0.0, 1.0)), 1.0); }
+"""
         /** 배너 애니메이션은 60fps 기준 프레임 */
         private const val FPS = 60f
         private val IDENTITY = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
