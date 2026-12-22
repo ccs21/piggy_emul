@@ -9,12 +9,12 @@ import android.widget.EditText
 
 /**
  * 처음 켤 때 나오는 설정 마법사(도움말 겸). 한 단계에 한 주제만, 언제든 건너뛸 수 있다.
- * 단계: 환영 → 국가·언어·이름 → 화면 → 그래픽 → 롬 폴더.
+ * 단계: 환영 → 국가·언어·이름 → 화면 → 그래픽 → 롬 폴더 → 리컴파일 안내 4쪽(그림은 앱 화면을 예시 데이터로 그린 것).
  * 고른 값은 앱 설정(모든 게임 공통)에 그대로 저장되고, 나중에 설정 › 업데이트·정보에서 다시 열 수 있다.
  */
 class SetupActivity : RowsActivity() {
     private var step = 0
-    private val steps = 5
+    private val steps = 9
 
     companion object {
         private const val DONE_KEY = "setupDone"
@@ -44,7 +44,6 @@ class SetupActivity : RowsActivity() {
             0 -> {
                 page("$name 에 오신 걸 환영해요", "처음 설정 ${step + 1}/$steps")
                 note("몇 가지만 정하면 바로 게임을 할 수 있어요. 모르면 그냥 \"다음\"을 누르세요. 기본값으로도 잘 돌아가요.")
-                note("게임은 기본으로 \"일반 실행\"으로 켜져요. 느린 게임만 게임 목록에서 Y(또는 길게 누르기) › 게임별 설정에서 \"리컴파일 실행\"으로 바꾸면 더 빨라질 수 있어요. 리컴파일은 처음 한 번 시간이 걸려요.")
                 note("정한 값은 나중에 언제든 설정에서 바꿀 수 있어요.")
                 nav(back = false)
             }
@@ -73,14 +72,124 @@ class SetupActivity : RowsActivity() {
                 note("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.\nMesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요. Adreno가 아닌 기기에서는 쓸 수 없어요.")
                 nav()
             }
-            else -> {
+            4 -> {
                 page("롬 폴더", "처음 설정 ${step + 1}/$steps")
                 note("3DS 게임 파일(.3ds .cci .cxi .cia)이 든 폴더를 고르세요. 폴더는 나중에 더 추가할 수 있어요.")
+                note("고르고 나면 이어서 리컴파일 실행 안내가 나와요.")
                 row("롬 폴더 고르기", null, { Library.romFolders(this).size.let { if (it == 0) "없음" else "${it}개" } }) {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
                 }
+                nav()
+            }
+            5 -> {
+                page("리컴파일 실행이 뭐예요?", "리컴파일 안내 1/4 · 처음 설정 ${step + 1}/$steps")
+                note("게임은 기본으로 \"일반 실행\"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요.")
+                note("\"리컴파일 실행\"은 게임 코드를 이 기기에 맞게 미리 번역해 두는 방식이에요. 일반 실행에서 느리거나 소리가 늘어지는 게임이 훨씬 빨라질 수 있어요.")
+                note("잘 돌아가는 게임은 바꿀 필요가 없어요. 느린 게임만 골라서 쓰세요.")
+                illustration { card("일반 실행", Ui.MUTED) }
+                caption("게임 카드 아래 표시로 지금 어느 방식인지 알 수 있어요.")
+                nav()
+            }
+            6 -> {
+                page("리컴파일 켜는 방법", "리컴파일 안내 2/4 · 처음 설정 ${step + 1}/$steps")
+                note("① 게임 목록에서 게임을 고르고 Y를 누르세요. 터치라면 게임을 길게 누르세요. 그 게임의 설정이 열려요.")
+                illustration { card("일반 실행", Ui.MUTED, highlight = true) }
+                note("② 맨 위 \"실행 모드\"를 한 번 누르면 \"리컴파일 실행\"으로 바뀌어요.")
+                illustration { settingRow("실행 모드", "공통 설정 따름 (일반 실행)") }
+                caption("↓ 한 번 누르면")
+                illustration { settingRow("실행 모드", "리컴파일 실행", highlight = true) }
+                note("③ 목록으로 돌아오면 카드 표시가 바뀌어요. 이제 게임을 켜면 리컴파일이 시작돼요.")
+                illustration { card("리컴파일: 첫 실행 때", Ui.ACCENT) }
+                nav()
+            }
+            7 -> {
+                page("처음 한 번은 오래 걸려요", "리컴파일 안내 3/4 · 처음 설정 ${step + 1}/$steps")
+                note("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 10~20분, 큰 게임은 그 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요.")
+                note("리컴파일 실행으로 바꾼 게임을 처음 켜면 두 가지 중에 고르는 화면이 나와요.")
+                illustration { button("리컴파일만 하기 (가장 빠름, 화면 켜 두기)", highlight = true) }
+                illustration { button("리컴파일하면서 게임하기 (게임이 느려짐)") }
+                note("\"리컴파일만 하기\"가 가장 빨리 끝나요. 진행 막대로 얼마나 됐는지 보여 줘요. \"게임하면서\"를 고르면 바로 일반 실행으로 게임을 할 수 있지만, 끝날 때까지 게임이 느려져요.")
+                note("다 끝나면 카드 표시가 \"리컴파일 완료\"로 바뀌고, 그다음부터는 바로 빠르게 켜져요.")
+                illustration { card("리컴파일 완료", Ui.OK) }
+                nav()
+            }
+            else -> {
+                page("알아 두세요", "리컴파일 안내 4/4 · 처음 설정 ${step + 1}/$steps")
+                note("• 게임 안 저장(세이브)은 두 방식이 같이 써요. 일반 실행으로 하던 게임을 리컴파일로 이어서 할 수 있어요.")
+                note("• 상태 저장(세이브스테이트)은 방식마다 따로예요. 일반 실행에서 만든 상태 저장은 리컴파일 실행에서 불러올 수 없어요.")
+                note("• 리컴파일 실행에서 문제가 있으면 같은 곳(게임 설정 › 실행 모드)에서 \"일반 실행\"으로 되돌리면 돼요.")
+                note("• 다 끝낸 게임은 게임 설정 › \"리컴파일 결과 지우기\"로 용량을 비울 수 있어요. 세이브는 남아요.")
+                note("• 리컴파일 실행 중 설정은 게임 중 메뉴(SELECT+START)에서 바꿔요.")
+                note("이 안내는 설정 › 업데이트·정보 › \"처음 설정 다시 하기\"에서 다시 볼 수 있어요.")
                 nav(last = true)
             }
+        }
+    }
+
+
+    // ── 안내 그림: 앱의 실제 카드·줄 모양을 예시 데이터로 그린 것(눌러도 아무것도 바뀌지 않음) ──
+
+    private fun illustration(build: () -> android.view.View) {
+        val v = build()
+        v.isFocusable = false
+        v.isClickable = false
+        list.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
+            val m = Ui.dp(this@SetupActivity, 6)
+            setMargins(Ui.dp(this@SetupActivity, 16), m, Ui.dp(this@SetupActivity, 16), m)
+        })
+    }
+
+    private fun caption(text: String) {
+        list.addView(Ui.text(this, text, Ui.SIZE_HELP, Ui.MUTED).apply { gravity = android.view.Gravity.CENTER })
+    }
+
+    private fun frame(v: android.widget.LinearLayout, highlight: Boolean) {
+        v.background = if (highlight) Ui.rounded(Ui.CARD, Ui.dp(this, 14).toFloat(), Ui.dp(this, 2), Ui.ACCENT)
+        else Ui.rounded(Ui.CARD, Ui.dp(this, 14).toFloat())
+        val p = Ui.dp(this, 12)
+        v.setPadding(p, p, p, p)
+    }
+
+    /** 게임 목록 카드 모양: 돼지 아이콘 + "예시 게임" + 실행 방식 표시. */
+    private fun card(chip: String, color: Int, highlight: Boolean = false): android.view.View {
+        val ctx = this
+        return android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            frame(this, highlight)
+            addView(android.widget.ImageView(ctx).apply {
+                setImageResource(R.drawable.piggy_mascot)
+                background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
+            }, android.widget.LinearLayout.LayoutParams(Ui.dp(ctx, 56), Ui.dp(ctx, 56)).apply { marginEnd = Ui.dp(ctx, 12) })
+            addView(android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(Ui.text(ctx, "예시 게임", 15f, Ui.TEXT, bold = true))
+                addView(Ui.text(ctx, "0004000000000000", 11f, Ui.MUTED))
+                addView(android.widget.LinearLayout(ctx).apply { addView(Ui.chip(ctx, chip, color)) })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            if (highlight) addView(Ui.text(ctx, "Y / 길게 누르기", Ui.SIZE_HELP, Ui.ACCENT, bold = true))
+        }
+    }
+
+    /** 버튼 모양(리컴파일 첫 실행 화면). */
+    private fun button(label: String, highlight: Boolean = false): android.view.View {
+        val ctx = this
+        return android.widget.LinearLayout(ctx).apply {
+            gravity = android.view.Gravity.CENTER
+            frame(this, highlight)
+            addView(Ui.text(ctx, label, Ui.SIZE_VALUE, Ui.TEXT, bold = true))
+        }
+    }
+
+    /** 게임 설정의 값 줄 모양. */
+    private fun settingRow(label: String, value: String, highlight: Boolean = false): android.view.View {
+        val ctx = this
+        return android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            frame(this, highlight)
+            addView(Ui.text(ctx, label, Ui.SIZE_LABEL, Ui.TEXT), android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Ui.text(ctx, value, Ui.SIZE_VALUE, Ui.ACCENT, bold = true))
         }
     }
 
