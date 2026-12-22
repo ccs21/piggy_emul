@@ -98,6 +98,7 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
             fun c(x: Int, sh: Int) = (x shr sh and 0xFF) / 255f
             GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_top"), c(bgTop, 16), c(bgTop, 8), c(bgTop, 0))
             GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_bottom"), c(bgBottom, 16), c(bgBottom, 8), c(bgBottom, 0))
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(bgProgram, "u_size"), width.toFloat(), height.toFloat())
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glDisable(GLES30.GL_BLEND)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -550,7 +551,15 @@ uniform vec3 u_top;
 uniform vec3 u_bottom;
 in float v_y;
 out vec4 o_color;
-void main() { o_color = vec4(mix(u_bottom, u_top, clamp(v_y, 0.0, 1.0)), 1.0); }
+uniform vec2 u_size;
+void main() {
+    // 기본 테마 느낌: 위는 흰빛, 아래로 연한 회색 + 아주 옅은 가로 줄무늬 + 가운데를 살짝 밝게
+    vec3 c = mix(u_bottom, u_top, clamp(v_y, 0.0, 1.0));
+    float stripe = step(0.5, fract(gl_FragCoord.y / max(6.0, u_size.y / 120.0))) * 0.018;
+    vec2 d = gl_FragCoord.xy / u_size - 0.5;
+    float glow = (1.0 - smoothstep(0.0, 0.6, length(d * vec2(1.0, 1.3)))) * 0.03;
+    o_color = vec4(min(c + stripe + glow, 1.0), 1.0);
+}
 """
         /** 배너 애니메이션은 60fps 기준 프레임 */
         private const val FPS = 60f

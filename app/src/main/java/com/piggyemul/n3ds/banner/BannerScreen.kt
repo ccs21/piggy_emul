@@ -57,14 +57,14 @@ class BannerScreen(private val activity: Activity) {
                 renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
             }
             root.addView(view, FrameLayout.LayoutParams(-1, -1))
+            // 배너가 없을 때도 같은 바탕(뒤의 GL 화면)이 보이게 투명
             val fb = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(Ui.BG)
             }
             val iv = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             fb.addView(iv, LinearLayout.LayoutParams(Ui.dp(ctx, 144), Ui.dp(ctx, 144)))
-            val tv = Ui.text(ctx, "", 22f, Ui.TEXT, bold = true).apply {
+            val tv = Ui.text(ctx, "", 22f, 0xFF2A2F38.toInt(), bold = true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 3
                 val pad = Ui.dp(ctx, 24)
@@ -138,7 +138,7 @@ class BannerScreen(private val activity: Activity) {
 
     companion object {
         // 3DS 기본 홈 화면처럼 위는 흰빛, 아래는 연한 회색
-        private const val BG_TOP = 0xFFE6E9EE.toInt()
+        private const val BG_TOP = 0xFFD5DAE2.toInt()
         private const val BG_BOTTOM = 0xFFAEB5C0.toInt()
     }
 }
