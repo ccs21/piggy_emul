@@ -166,7 +166,7 @@ index a55893d..427d1ea 100644
 +BOOST_CLASS_EXPORT_KEY(FileUtil::NCCHDecryptIOFile)
 \ No newline at end of file
 diff --git a/src/core/file_sys/ncch_container.cpp b/src/core/file_sys/ncch_container.cpp
-index 7d59d90..9afea76 100644
+index 7d59d90..80acf85 100644
 --- a/src/core/file_sys/ncch_container.cpp
 +++ b/src/core/file_sys/ncch_container.cpp
 @@ -223,6 +223,124 @@ Loader::ResultStatus NCCHContainer::OpenFile(const std::string& filepath_, u32 n
@@ -294,9 +294,21 @@ index 7d59d90..9afea76 100644
  Loader::ResultStatus NCCHContainer::LoadHeader() {
      if (has_header) {
          return Loader::ResultStatus::Success;
-@@ -263,8 +381,11 @@ Loader::ResultStatus NCCHContainer::LoadHeader() {
+@@ -262,9 +380,23 @@ Loader::ResultStatus NCCHContainer::LoadHeader() {
+ 
      LOG_DEBUG(Service_FS, "NCCH type: {}", file->GetType().to_string());
  
++    if (!ncch_header.no_crypto && ncch_header.extended_header_size) {
++        // "암호화됨" 표시만 남은 이미 풀린 롬: 확장 헤더 jump_id가 프로그램 ID와 같으면 평문
++        u64_le jump_id = 0;
++        if (file->ReadAtBytes(&jump_id, sizeof(jump_id), sizeof(NCCH_Header) + 0x1C8) ==
++                sizeof(jump_id) &&
++            static_cast<u32>(jump_id) == static_cast<u32>(ncch_header.program_id)) {
++            LOG_WARNING(Service_FS, "NCCH marked encrypted but exheader is plain: no crypto");
++            ncch_header.no_crypto.Assign(1);
++        }
++    }
++
      if (!ncch_header.no_crypto) {
 -        // Encrypted NCCH are not supported
 -        return Loader::ResultStatus::ErrorEncrypted;

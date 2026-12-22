@@ -117,9 +117,14 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             titleId = String.format("%016X", id)
             // 플래그 +0x188..: [7]의 0x04 = NoCrypto
             encrypted = (ncch[0x188 + 7].toInt() and 0x04) == 0
+            val ncchOffset = if (magic == "NCSD") le32(first, 0x120) * 0x200 else 0L
+            // "암호화됨" 표시만 남은 이미 풀린 롬: 확장 헤더 jump_id(+0x1C8) 하위 32비트 = 프로그램 ID
+            if (encrypted && le32(ncch, 0x180) > 0) {
+                val ex = readAt(ncchOffset + 0x200, 0x200)
+                if (ex != null && le32(ex, 0x1C8) == le32(ncch, 0x118)) encrypted = false
+            }
             if (encrypted) return
             // ExeFS의 "icon"(SMDH): 게임 제목과 48x48 아이콘
-            val ncchOffset = if (magic == "NCSD") le32(first, 0x120) * 0x200 else 0L
             // 확장 헤더(NCCH 바로 뒤): ARM11 로컬 시스템 능력의 New 3DS 플래그
             if (le32(ncch, 0x180) >= 0x400) {
                 readAt(ncchOffset + 0x200, 0x400)?.let { ex ->
