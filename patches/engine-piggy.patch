@@ -25838,7 +25838,7 @@ index cc9046d..d5c56ab 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..2df6b11 100644
+index 0b76b00..c794001 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -25934,11 +25934,12 @@ index 0b76b00..2df6b11 100644
      let restart = "Requires restart";
      match page {
          Page::Main => vec![
-+            // Piggy: save states at the top, as the normal mode's menu
++            // Piggy: quit and reset first, then save states, as the normal mode's menu
++            ("", vec![Field::Quit, Field::Reset]),
 +            ("", vec![Field::SaveState, Field::LoadState, Field::StateSlot]),
              ("", vec![Field::Resume, Field::Open(Page::Settings), Field::Open(Page::Device), Field::Open(Page::Controls), Field::Open(Page::Multiplayer), Field::Open(Page::Game), Field::Open(Page::Advanced)]),
 -            ("", vec![Field::StateSlot, Field::SaveState, Field::LoadState]),
-             ("", vec![Field::Reset, Field::Quit]),
+-            ("", vec![Field::Reset, Field::Quit]),
          ],
          Page::Settings => vec![
 +            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::Toggle(37), Field::SoundSync, Field::Toggle(38), Field::FrameSkip]),

@@ -18,6 +18,7 @@ abstract class RowsActivity : Activity() {
     private val refreshers = ArrayList<() -> Unit>()
     private var focused = false
     private var firstRow: android.view.View? = null
+    private val rows = ArrayList<android.view.View>()
 
     protected fun page(title: String, subtitle: String? = null) {
         val pad = Ui.dp(this, 20)
@@ -64,6 +65,7 @@ abstract class RowsActivity : Activity() {
 
     private fun add(row: LinearLayout) {
         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@RowsActivity, 6) })
+        rows.add(row)
         if (!focused) { firstRow = row; row.requestFocus(); focused = true }
     }
 
@@ -96,6 +98,24 @@ abstract class RowsActivity : Activity() {
         }
         row.setOnClickListener { onClick(); refreshAll() }
         add(row)
+    }
+
+    /** 방향키 순환: 첫 줄에서 위 → 마지막 줄, 마지막 줄에서 아래 → 첫 줄. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && rows.size > 1) {
+            val at = rows.indexOf(currentFocus)
+            val target = when {
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && at == 0 -> rows.last()
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && at == rows.size - 1 -> rows.first()
+                else -> null
+            }
+            if (target != null) {
+                target.requestFocus()
+                if (target === rows.first()) (list.parent as? ScrollView)?.scrollTo(0, 0)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     protected fun refreshAll() = refreshers.forEach { it() }

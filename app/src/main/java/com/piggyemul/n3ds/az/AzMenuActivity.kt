@@ -22,6 +22,7 @@ class AzMenuActivity : RowsActivity() {
         const val LOAD = "load"
         const val QUIT = "quit"
         const val RECOMPILE = "recompile"
+        const val RESET = "reset"
         private const val REQ_SLOT = 1
 
         fun intent(context: Context, game: String?, gameName: String?, canLoad: Boolean) =
@@ -42,6 +43,8 @@ class AzMenuActivity : RowsActivity() {
 
     private fun root() {
         page("게임 메뉴", gameName)
+        row("게임 끝내기") { done(QUIT) }
+        row("리셋", "게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요") { done(RESET) }
         category("상태 저장", "지금 장면을 슬롯 ${AzActivity.SLOTS}개 중 하나에 저장") { openSlots(SAVE) }
         category("상태 불러오기", "저장한 장면으로 돌아가기") { openSlots(LOAD) }
         row("계속하기") { finish() }
@@ -53,7 +56,6 @@ class AzMenuActivity : RowsActivity() {
         note("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 API·드라이버·New 3DS·지역·언어는 다음 실행부터예요.")
         section("게임")
         row("리컴파일하기", "게임을 끝내고 리컴파일 모드로 바꿔요") { done(RECOMPILE) }
-        row("게임 끝내기") { done(QUIT) }
     }
 
     private fun openSlots(page: String) {

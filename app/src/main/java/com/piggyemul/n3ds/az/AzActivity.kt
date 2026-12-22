@@ -265,7 +265,8 @@ class AzActivity : Activity(), AzNative.Listener {
             AzMenuActivity.SAVE -> quickSave(slot)
             AzMenuActivity.LOAD -> quickLoad(slot)
             AzMenuActivity.RECOMPILE -> confirmRecompile()
-            AzMenuActivity.QUIT -> quit()
+            AzMenuActivity.QUIT -> confirm("게임 끝내기", "게임을 끝낼까요?\n저장하지 않은 진행은 사라져요.", "끝내기") { quit() }
+            AzMenuActivity.RESET -> confirm("리셋", "게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.", "리셋") { AzNative.reset() }
         }
     }
 
@@ -278,6 +279,25 @@ class AzActivity : Activity(), AzNative.Listener {
         xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
+    }
+
+    /** 끝내기·리셋 확인창. 메뉴가 맨 위에 끝내기를 두므로 실수로 누른 A 한 번에 게임이 꺼지지 않게. */
+    private fun confirm(title: String, message: String, yes: String, action: () -> Unit) {
+        AzNative.pause(true)
+        holdPause = true
+        var chosen = false
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(yes) { _, _ -> chosen = true }
+            .setNegativeButton("취소", null)
+            .setOnDismissListener {
+                holdPause = false
+                AzNative.pause(false)
+                hideBars()
+                if (chosen) action()
+            }
+            .show()
     }
 
     /** 게임 중 "느리다, 리컴파일하자": 확인 후 게임을 끝내고 이 게임을 리컴파일 모드로 바꿔 바로 리컴파일한다. */

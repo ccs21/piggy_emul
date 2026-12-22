@@ -523,6 +523,11 @@ JNIEXPORT jdoubleArray JNICALL JNI_FN(perfStats)(JNIEnv* env, jclass) {
     return out;
 }
 
+// 게임 리셋: 에뮬 스레드가 다음 프레임에 처리한다.
+JNIEXPORT void JNICALL JNI_FN(reset)(JNIEnv*, jclass) {
+    Core::System::GetInstance().RequestReset();
+}
+
 // ---- 세이브스테이트 (슬롯 1~N). 실제 저장/불러오기는 에뮬 스레드가 다음 프레임에 처리한다. ----
 JNIEXPORT void JNICALL JNI_FN(saveState)(JNIEnv*, jclass, jint slot) {
     Core::System::GetInstance().SendSignal(Core::System::Signal::Save, static_cast<u32>(slot));

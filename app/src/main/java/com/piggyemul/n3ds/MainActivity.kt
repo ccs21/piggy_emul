@@ -144,11 +144,9 @@ class MainActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // 패드 B는 앱을 끄지 않는다(안드로이드가 B를 '뒤로'로 바꾸지 않게 여기서 먹는다)
         if (keyCode == KeyEvent.KEYCODE_BUTTON_B) return true
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            // 패드에서 온 '뒤로'(B를 뒤로로 보내는 기기)도 끄지 않는다
-            val fromPad = event.source and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
-                event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK
-            if (fromPad) return true
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            // B를 '뒤로'로 바꿔 보낸 것(대체 키)만 막는다. 기기의 진짜 뒤로가기 버튼은 패드 장치에서 와도 종료 처리.
+            if (event.flags and KeyEvent.FLAG_FALLBACK != 0) return true
             val now = android.os.SystemClock.uptimeMillis()
             if (now - backAt < 2000) { finish(); return true }
             backAt = now
