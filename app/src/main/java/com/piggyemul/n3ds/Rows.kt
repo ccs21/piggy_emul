@@ -138,6 +138,8 @@ abstract class RowsActivity : Activity() {
         })
         rows.add(b)
         if (!focused) { firstRow = b; b.requestFocus(); focused = true }
+        // 고를 항목이 없는 쪽: "다음"에 바로 선다
+        else if (primary && firstRow?.parent === bar) { firstRow = b; b.requestFocus() }
     }
 
     /** 방향키 순환: 첫 줄에서 위 → 마지막 줄, 마지막 줄에서 아래 → 첫 줄. */

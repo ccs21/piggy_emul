@@ -42,7 +42,7 @@ class LayoutPreview(context: Context) : View(context) {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
         val h = when (kind) {
-            Kind.DUAL -> (230 * density).toInt()
+            Kind.DUAL -> (172 * density).toInt()
             Kind.LANDSCAPE -> (150 * density).toInt()
             Kind.PORTRAIT -> (230 * density).toInt()
         }
