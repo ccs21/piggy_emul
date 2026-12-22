@@ -86,6 +86,12 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
     private inner class Scene(models: List<BModel>) {
         val parts = models.map { Gpu(it) }
         val animated = parts.any { it.animated }
+        private var fitAspect = -1f
+        private var dist = 1f
+        private var near = 0.1f
+        private var far = 10f
+        private val lo = FloatArray(3)
+        private val hi = FloatArray(3)
         val center = FloatArray(3)
         var halfW = 1f
         var halfH = 1f
@@ -99,7 +105,7 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
             for (g in parts) for (a in 0..2) {
                 lo[a] = minOf(lo[a], g.lo[a]); hi[a] = maxOf(hi[a], g.hi[a])
             }
-            for (a in 0..2) center[a] = (lo[a] + hi[a]) / 2
+            for (a in 0..2) { center[a] = (lo[a] + hi[a]) / 2; this.lo[a] = lo[a]; this.hi[a] = hi[a] }
             halfW = max(0.001f, (hi[0] - lo[0]) / 2)
             halfH = max(0.001f, (hi[1] - lo[1]) / 2)
         }
@@ -115,11 +121,8 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
             val mvp = FloatArray(16)
             val aspect = w.toFloat() / h
             val fov = 30f
-            // 세로 시야각 30도, 정면. 가로가 넘치면 가로에 맞춘다
-            val fit = max(halfH, halfW / aspect) * 1.1f
-            val dist = (fit / kotlin.math.tan(Math.toRadians(fov / 2.0))).toFloat()
-            val depth = max(halfW, halfH) * 4f + 1f
-            Matrix.perspectiveM(proj, 0, fov, aspect, max(0.01f, dist - depth), dist + depth)
+            if (aspect != fitAspect) fit(aspect)
+            Matrix.perspectiveM(proj, 0, fov, aspect, near, far)
             Matrix.setLookAtM(view, 0, center[0], center[1], center[2] + dist, center[0], center[1], center[2], 0f, 1f, 0f)
             Matrix.setIdentityM(modelM, 0)
             if (ang != 0f) {
@@ -138,6 +141,36 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
                 mg.draw()
             }
             GLES30.glBindVertexArray(0)
+        }
+
+
+        /**
+         * 카메라 거리: bbox 꼭짓점 8개를 (흔드는 배너는 0·±25도로 돌려서) 모두 화면 안에 넣는 거리.
+         * 가까운 면·먼 면은 물체 앞뒤에 딱 맞춰 깊이 정밀도를 지킨다.
+         */
+        private fun fit(aspect: Float) {
+            fitAspect = aspect
+            val t = kotlin.math.tan(Math.toRadians(15.0)).toFloat()
+            val angles = if (animated) listOf(0f) else listOf(0f, 25f, -25f)
+            var d = 0f
+            var r = 0f
+            for (a in angles) {
+                val c = kotlin.math.cos(Math.toRadians(a.toDouble())).toFloat()
+                val sn = kotlin.math.sin(Math.toRadians(a.toDouble())).toFloat()
+                for (k in 0 until 8) {
+                    val x = (if (k and 1 == 0) lo[0] else hi[0]) - center[0]
+                    val y = (if (k and 2 == 0) lo[1] else hi[1]) - center[1]
+                    val z = (if (k and 4 == 0) lo[2] else hi[2]) - center[2]
+                    val xr = c * x + sn * z
+                    val zr = -sn * x + c * z
+                    d = max(d, zr + max(kotlin.math.abs(y) / t, kotlin.math.abs(xr) / (t * aspect)) * 1.06f)
+                    r = max(r, sqrt(xr * xr + y * y + zr * zr))
+                }
+            }
+            r = max(r * 1.05f, 0.001f)
+            dist = max(d, r * 1.1f)
+            near = max(dist * 0.2f, dist - r)
+            far = dist + r
         }
 
         fun release() = parts.forEach { it.release() }
@@ -428,7 +461,8 @@ class BannerRenderer(private val bg: Int, private val onError: (String) -> Unit)
         1 -> GLES30.GL_ALWAYS
         2 -> GLES30.GL_EQUAL
         3 -> GLES30.GL_NOTEQUAL
-        4 -> GLES30.GL_LESS
+        // LESS는 LEQUAL로: 같은 깊이에 겹쳐 그리는 판(후광 위 글자)이 사라지지 않게
+        4 -> GLES30.GL_LEQUAL
         5 -> GLES30.GL_LEQUAL
         6 -> GLES30.GL_GREATER
         7 -> GLES30.GL_GEQUAL

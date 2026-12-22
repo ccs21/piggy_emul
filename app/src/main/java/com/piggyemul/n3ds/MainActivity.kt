@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private lateinit var empty: TextView
     private lateinit var count: TextView
     /** 화면이 둘인 기기: 고른 게임의 3D 배너를 아래 화면에 */
+    private var lastPicked: String? = null
     private val banner by lazy { com.piggyemul.n3ds.banner.BannerScreen(this) }
 
     override fun onCreate(state: Bundle?) {
@@ -62,13 +63,13 @@ class MainActivity : Activity() {
             numColumns = GridView.AUTO_FIT
             columnWidth = Ui.dp(this@MainActivity, 320)
             horizontalSpacing = gap * 2
-            verticalSpacing = Ui.dp(this@MainActivity, 12)
+            verticalSpacing = Ui.dp(this@MainActivity, 8)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             // 패드로 고른 카드: 분홍 테두리
             selector = Ui.rounded(0x22FF8FB3, Ui.dp(this@MainActivity, 14).toFloat(), Ui.dp(this@MainActivity, 2), Ui.ACCENT)
             setDrawSelectorOnTop(true)
             clipToPadding = false
-            setPadding(0, gap * 2, 0, pad)
+            setPadding(0, gap, 0, pad)
             adapter = Adapter()
             setOnItemClickListener { _, _, i, _ ->
                 Library.prefs(this@MainActivity).edit().remove("fromLauncher").apply()
@@ -76,7 +77,10 @@ class MainActivity : Activity() {
             }
             setOnItemLongClickListener { _, _, i, _ -> openSettings(roms[i]); true }
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, i: Int, id: Long) { banner.select(roms.getOrNull(i)) }
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, i: Int, id: Long) {
+                    roms.getOrNull(i)?.let { lastPicked = it.uri.toString() }
+                    banner.select(roms.getOrNull(i))
+                }
                 override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
             }
         }
@@ -128,7 +132,9 @@ class MainActivity : Activity() {
                 grid.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
                 count.text = if (found.isEmpty()) "" else "${found.size}개"
                 if (found.isNotEmpty() && !grid.hasFocus()) grid.requestFocus()
-                banner.select(found.getOrNull(grid.selectedItemPosition))
+                // 고른 게임이 없을 때(처음 켰을 때·설정에서 돌아왔을 때): 마지막에 고른 게임, 없으면 첫 게임
+                banner.select(found.getOrNull(grid.selectedItemPosition)
+                    ?: found.firstOrNull { it.uri.toString() == lastPicked } ?: found.firstOrNull())
             }
         }
     }
@@ -142,7 +148,7 @@ class MainActivity : Activity() {
             .setPositiveButton("폴더 추가") { _, _ -> pickFolder() }
             .setNegativeButton("닫기", null)
         if (list.isEmpty()) b.setMessage("등록된 폴더가 없습니다.")
-        else b.setItems(names) { _, i ->
+        else b.setItems(names.map { "$it      ·  삭제" }.toTypedArray()) { _, i ->
             android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setMessage("${names[i]} 폴더를 삭제할까요?\n목록에서만 빠지고, 폴더와 게임 파일은 지워지지 않아요.")
                 .setPositiveButton("삭제") { _, _ -> Library.removeRomFolder(this, list[i]); refresh(); folders() }
@@ -224,9 +230,9 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 background = Ui.cardBackground(ctx)
                 val p = Ui.dp(ctx, 12)
-                setPadding(p, p, p, p)
+                setPadding(p, Ui.dp(ctx, 6), p, Ui.dp(ctx, 6))
                 // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, (Ui.dp(ctx, 104) * maxOf(1f, ctx.resources.configuration.fontScale / 1.15f)).toInt())
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, (Ui.dp(ctx, 110) * maxOf(1f, ctx.resources.configuration.fontScale / 1.15f)).toInt())
                 addView(android.widget.ImageView(ctx).apply {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())

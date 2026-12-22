@@ -235,7 +235,7 @@ class SetupActivity : RowsActivity() {
         // 글씨가 커져도 늘 보이게 화면 맨 아래에 고정
         if (back) barButton("이전") { go(step - 1) }
         if (!last) barButton("건너뛰기") { finishSetup() }
-        barButton(if (last) "시작하기" else "다음") { if (last) finishSetup() else go(step + 1) }
+        barButton(if (last) "시작하기" else "다음", primary = true) { if (last) finishSetup() else go(step + 1) }
     }
 
     private fun go(to: Int) {

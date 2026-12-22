@@ -19,6 +19,8 @@ abstract class RowsActivity : Activity() {
     protected lateinit var bar: LinearLayout
     private val refreshers = ArrayList<() -> Unit>()
     private var focused = false
+    /** 아래 고정 줄에서 내려왔을 때 먼저 설 버튼(마법사: 다음) */
+    private var primaryBar: android.view.View? = null
     private var firstRow: android.view.View? = null
     private val rows = ArrayList<android.view.View>()
 
@@ -28,6 +30,7 @@ abstract class RowsActivity : Activity() {
         refreshers.clear()
         focused = false
         firstRow = null
+        primaryBar = null
         val pad = Ui.dp(this, 20)
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,8 +123,13 @@ abstract class RowsActivity : Activity() {
     }
 
     /** 아래 고정 줄의 버튼. weight 1씩 나눠 가진다. */
-    protected fun barButton(label: String, onClick: () -> Unit) {
-        val b = card().apply { gravity = Gravity.CENTER }
+    protected fun barButton(label: String, primary: Boolean = false, onClick: () -> Unit) {
+        val b = card().apply {
+            gravity = Gravity.CENTER
+            val p = Ui.dp(this@RowsActivity, 10)
+            setPadding(p, p, p, p)
+        }
+        if (primary) primaryBar = b
         b.addView(Ui.text(this, label, Ui.SIZE_LABEL, Ui.TEXT, bold = true))
         b.setOnClickListener { onClick() }
         bar.visibility = android.view.View.VISIBLE
@@ -136,6 +144,11 @@ abstract class RowsActivity : Activity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.action == android.view.KeyEvent.ACTION_DOWN && rows.size > 1) {
             val at = rows.indexOf(currentFocus)
+            val down = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            val focus = currentFocus
+            if (down && primaryBar != null && focus != null && focus.parent !== bar && at >= 0 && rows.getOrNull(at + 1)?.parent === bar) {
+                primaryBar?.requestFocus(); return true
+            }
             val target = when {
                 event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && at == 0 -> rows.last()
                 event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && at == rows.size - 1 -> rows.first()

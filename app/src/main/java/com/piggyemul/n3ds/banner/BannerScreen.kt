@@ -52,7 +52,7 @@ class BannerScreen(private val activity: Activity) {
             val r = BannerRenderer(BANNER_BG) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
             val view = GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
-                setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+                setEGLConfigChooser(8, 8, 8, 8, 24, 0)
                 preserveEGLContextOnPause = false
                 setRenderer(r)
                 renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
