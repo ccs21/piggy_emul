@@ -93,9 +93,7 @@ object Launch {
                 .putExtra("piggy_name", Options.name(context))
                 .putExtra("piggy_title", rom.displayName)
                 .putExtra("piggy_version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
-                // 가상 패드 켜기/끄기·진하기·배치: 일반 실행과 같은 값(게임별 → 공통). 배치는 게임별 파일을 두 모드가 같이 읽고 쓴다
-                .putExtra("piggy_touch", Options.get(context, rom.key, Options.TOUCH_PAD))
-                .putExtra("piggy_touch_alpha", Options.get(context, rom.key, Options.TOUCH_ALPHA))
+                // 가상 패드(켜기·진하기·배치): 일반 실행과 같은 파일(게임별 → 공통)을 엔진이 직접 읽고 쓴다
                 .putExtra("piggy_touch_game", com.piggyemul.n3ds.pad.Pad.gameFile(context, rom.key).absolutePath)
         } else {
             val (regions, n3ds) = Rom.details(context, rom.uri)

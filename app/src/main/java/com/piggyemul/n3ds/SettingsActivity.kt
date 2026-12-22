@@ -95,8 +95,7 @@ open class SettingsActivity : RowsActivity() {
                 opt(Options.BUTTONS)
                 opt(Options.DEAD_ZONE)
                 section("가상 패드 (일반·리컴파일 같이 적용)")
-                opt(Options.TOUCH_PAD)
-                opt(Options.TOUCH_ALPHA)
+                padRows()
                 row(if (game == null) "버튼 배치 편집" else "이 게임 버튼 배치 편집",
                     "버튼마다 위치·크기를 바꾸고, 여러 개를 골라 크기를 똑같이 맞춰요. 가로·세로 배치는 따로 저장돼요.") {
                     com.piggyemul.n3ds.pad.PadEditActivity.open(this, game, gameName)
@@ -178,6 +177,48 @@ open class SettingsActivity : RowsActivity() {
             if (g == null) Options.label(opt, Options.global(this, opt))
             else Options.own(this, g, opt)?.let { Options.label(opt, it) } ?: "공통 (${Options.label(opt, Options.global(this, opt))})"
         }) { Options.next(this, g, opt) }
+    }
+
+    /**
+     * 가상 패드 켜기·진하기: 앱 설정(prefs)이 아니라 리컴파일 엔진과 같은 배치 파일에 저장한다
+     * (공통 files/config/touch.toml, 게임별 files/config/touch/<게임>.toml). 게임별 값이 없으면 공통을 따름.
+     */
+    private fun padRows() {
+        val g = game
+        val pad = com.piggyemul.n3ds.pad.Pad
+        fun own() = pad.load(pad.fileFor(this, g))
+        val onLabel = { v: Boolean -> if (v) "켬" else "끔" }
+        val alphas = listOf(100f to "보통", 60f to "연하게", 160f to "진하게")
+        val alphaLabel = { v: Float -> alphas.firstOrNull { it.first == v }?.second ?: "${v.toInt()}%" }
+        row("가상 패드", "화면에 버튼을 그려 손가락으로 조작해요. 게임패드를 누르면 저절로 숨고, 화면을 터치하면 다시 나와요.", {
+            val v = own().on
+            when {
+                v != null -> onLabel(v)
+                g != null -> "공통 (${onLabel(pad.on(this, null))})"
+                else -> onLabel(true)
+            }
+        }) {
+            pad.change(this, g) { f ->
+                // 공통: 켬 ↔ 끔. 게임별: 공통 따름 → 켬 → 끔 → 공통 따름
+                f.on = if (g == null) !(f.on ?: true) else when (f.on) { null -> true; true -> false; false -> null }
+            }
+        }
+        row("가상 패드 진하기", "버튼이 게임 화면을 가리는 정도예요.", {
+            val v = own().alpha
+            when {
+                v != null -> alphaLabel(v)
+                g != null -> "공통 (${alphaLabel(pad.alpha(this, null))})"
+                else -> alphaLabel(100f)
+            }
+        }) {
+            pad.change(this, g) { f ->
+                val i = alphas.indexOfFirst { it.first == f.alpha }
+                f.alpha = when {
+                    g != null && i == alphas.size - 1 -> null
+                    else -> alphas[(i + 1) % alphas.size].first
+                }
+            }
+        }
     }
 
     private fun driverLabel(): String {

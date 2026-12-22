@@ -38,6 +38,7 @@ class PadEditActivity : Activity() {
     }
 
     private var game: String? = null
+    private var loaded = PadFile()
     /** 고치는 배치(방향마다). 파일에 없던 방향은 따르던 배치(게임별이면 공통, 아니면 기본)를 복사해 시작. */
     private var upright: MutableList<Placed>? = null
     private var sideways: MutableList<Placed>? = null
@@ -59,7 +60,8 @@ class PadEditActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         game = intent.getStringExtra("game")
-        val (u, s) = Pad.load(Pad.fileFor(this, game))
+        loaded = Pad.load(Pad.fileFor(this, game))
+        val u = loaded.upright; val s = loaded.sideways
         upright = u; sideways = s
         hadUpright = u != null; hadSideways = s != null
         val root = FrameLayout(this)
@@ -116,7 +118,11 @@ class PadEditActivity : Activity() {
     private fun save() {
         fun keep(list: MutableList<Placed>?, had: Boolean, dirty: Boolean, reset: Boolean) =
             if (dirty || (had && !reset)) list else null
-        Pad.save(Pad.fileFor(this, game), keep(upright, hadUpright, dirtyUpright, resetUpright), keep(sideways, hadSideways, dirtySideways, resetSideways))
+        // 켜기·진하기는 저장할 때 파일에 있는 그대로(편집 중 다른 곳에서 바뀌었을 수 있어 다시 읽음)
+        val now = Pad.load(Pad.fileFor(this, game))
+        now.upright = keep(upright, hadUpright, dirtyUpright, resetUpright)
+        now.sideways = keep(sideways, hadSideways, dirtySideways, resetSideways)
+        Pad.save(Pad.fileFor(this, game), now)
         android.widget.Toast.makeText(this, "가상 패드 배치를 저장했어요", android.widget.Toast.LENGTH_SHORT).show()
         finish()
     }
@@ -210,7 +216,7 @@ class PadEditActivity : Activity() {
         private var moved = false
         private var tappedSelected = -1
 
-        init { drawer.alpha = (Options.global(context, Options.TOUCH_ALPHA).toFloatOrNull() ?: 100f) / 100f }
+        init { drawer.alpha = Pad.alpha(context, game) / 100f }
 
         fun list(): MutableList<Placed> {
             if (width == 0) return mutableListOf()

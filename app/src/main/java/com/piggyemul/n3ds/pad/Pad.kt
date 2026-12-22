@@ -16,6 +16,14 @@ import kotlin.math.min
  * 세로(upright)·가로(sideways) 목록, 각 컨트롤의 이름, 화면 전체 기준 0..1 가운데 위치, 크기 배수.
  * 크기 단위 = 화면 짧은 변 × 0.075 (엔진과 같음).
  */
+/** 배치 파일 하나: 세로·가로 배치, 켜기, 진하기(%). null = 이 파일엔 없음(게임별이면 공통을, 공통이면 기본을 따름). */
+class PadFile(
+    var upright: MutableList<Placed>? = null,
+    var sideways: MutableList<Placed>? = null,
+    var on: Boolean? = null,
+    var alpha: Float? = null,
+)
+
 class Placed(var control: String, var x: Float, var y: Float, var size: Float) {
     fun copy() = Placed(control, x, y, size)
 }
@@ -84,8 +92,9 @@ object Pad {
     fun fileFor(context: Context, game: String?) = if (game == null) file(context) else gameFile(context, game)
 
     /** 파일의 세로·가로 목록. 없으면 null(기본 배치). 모르는 줄은 무시. */
-    fun load(f: File): Pair<MutableList<Placed>?, MutableList<Placed>?> {
-        val text = try { f.readText() } catch (_: Exception) { return null to null }
+    fun load(f: File): PadFile {
+        val file = PadFile()
+        val text = try { f.readText() } catch (_: Exception) { return file }
         var upright: MutableList<Placed>? = null
         var sideways: MutableList<Placed>? = null
         var current: MutableList<Placed>? = null
@@ -108,10 +117,12 @@ object Pad {
             val key = line.substringBefore('=').trim()
             val value = line.substringAfter('=', "").trim()
             if (current == null) {
-                // 맨 위의 "upright = []": 모두 지운 배치
-                if (table.isEmpty() && value == "[]") {
-                    if (key == "upright") upright = mutableListOf()
-                    if (key == "sideways") sideways = mutableListOf()
+                if (table.isEmpty()) when {
+                    // 맨 위의 "upright = []": 모두 지운 배치
+                    key == "upright" && value == "[]" -> upright = mutableListOf()
+                    key == "sideways" && value == "[]" -> sideways = mutableListOf()
+                    key == "piggy_on" -> file.on = value == "true"
+                    key == "piggy_alpha" -> file.alpha = value.toFloatOrNull()
                 }
                 continue
             }
@@ -123,12 +134,16 @@ object Pad {
                 "size" -> item.size = value.toFloatOrNull() ?: item.size
             }
         }
-        return upright to sideways
+        file.upright = upright; file.sideways = sideways
+        return file
     }
 
     /** 엔진이 읽는 형식으로 저장(쓰다 끊겨도 옛 파일이 남게 새 파일 → 바꾸기). */
-    fun save(f: File, upright: List<Placed>?, sideways: List<Placed>?) {
+    fun save(f: File, file: PadFile) {
+        val upright = file.upright; val sideways = file.sideways
         val out = StringBuilder()
+        file.on?.let { out.append("piggy_on = ").append(it).append('\n') }
+        file.alpha?.let { out.append("piggy_alpha = ").append(num(it)).append('\n') }
         if (upright != null && upright.isEmpty()) out.append("upright = []\n")
         if (sideways != null && sideways.isEmpty()) out.append("sideways = []\n")
         for ((name, list) in listOf("upright" to upright, "sideways" to sideways)) {
@@ -148,8 +163,24 @@ object Pad {
 
     /** 공통 배치(없으면 기본). */
     fun common(context: Context, w: Float, h: Float, screens: List<RectF>): MutableList<Placed> {
-        val (upright, sideways) = load(file(context))
-        return (if (h > w) upright else sideways) ?: usual(w, h, screens)
+        val f = load(file(context))
+        return (if (h > w) f.upright else f.sideways) ?: usual(w, h, screens)
+    }
+
+    /** 켜기: 게임별 → 공통 → 기본(켬). */
+    fun on(context: Context, game: String?): Boolean =
+        game?.let { load(gameFile(context, it)).on } ?: load(file(context)).on ?: true
+
+    /** 진하기(%): 게임별 → 공통 → 100. */
+    fun alpha(context: Context, game: String?): Float =
+        game?.let { load(gameFile(context, it)).alpha } ?: load(file(context)).alpha ?: 100f
+
+    /** 이 파일(게임별이면 그 게임)의 값만 바꿔 저장. */
+    fun change(context: Context, game: String?, how: (PadFile) -> Unit) {
+        val f = fileFor(context, game)
+        val file = load(f)
+        how(file)
+        save(f, file)
     }
 
     /** TOML 소수(지수 표기 없이). */
@@ -158,8 +189,8 @@ object Pad {
     /** 이 크기 화면에 쓸 배치: 게임별 → 공통 → 기본 순(엔진과 같음). */
     fun layout(context: Context, game: String?, w: Float, h: Float, screens: List<RectF>): MutableList<Placed> {
         if (game != null) {
-            val (upright, sideways) = load(gameFile(context, game))
-            (if (h > w) upright else sideways)?.let { return it }
+            val f = load(gameFile(context, game))
+            (if (h > w) f.upright else f.sideways)?.let { return it }
         }
         return common(context, w, h, screens)
     }

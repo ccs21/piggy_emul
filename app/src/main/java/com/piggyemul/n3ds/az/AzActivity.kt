@@ -333,7 +333,7 @@ class AzActivity : Activity(), AzNative.Listener {
 
     /** 설정대로 가상 패드를 켜고 끄고 진하기를 맞춘다. */
     private fun setPad() {
-        val on = Options.on(this, intent.getStringExtra("key"), Options.TOUCH_PAD)
+        val on = com.piggyemul.n3ds.pad.Pad.on(this, intent.getStringExtra("key"))
         if (!on) { pad?.releaseAll(); padHolder.removeAllViews(); pad = null; return }
         val p = pad ?: com.piggyemul.n3ds.pad.PadView(this, intent.getStringExtra("key"), secondDisplay() != null, object : com.piggyemul.n3ds.pad.PadView.Output {
             override fun button(code: Int, pressed: Boolean) { AzNative.button(code, pressed) }
@@ -341,7 +341,7 @@ class AzActivity : Activity(), AzNative.Listener {
             override fun screenTouch(x: Float, y: Float, action: Int) { AzNative.touch(false, x, y, action) }
             override fun menu() = showMenu()
         }).also { pad = it; padHolder.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        p.setStrength((Options.get(this, intent.getStringExtra("key"), Options.TOUCH_ALPHA).toFloatOrNull() ?: 100f) / 100f)
+        p.setStrength(com.piggyemul.n3ds.pad.Pad.alpha(this, intent.getStringExtra("key")) / 100f)
         p.reload()
     }
 
