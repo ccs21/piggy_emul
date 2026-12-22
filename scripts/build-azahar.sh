@@ -24,6 +24,13 @@ patch="$repo/patches/azahar-piggy.patch"
 if ! git -C "$az" apply --reverse --check "$patch" 2>/dev/null; then
     git -C "$az" apply "$patch"
 fi
+# RF 코어 전용 수정(아래 화면 표시 대기 줄이기 등)
+if [ "$variant" = rf ]; then
+    rfpatch="$repo/patches/azahar-rf-piggy.patch"
+    if ! git -C "$az" apply --reverse --check "$rfpatch" 2>/dev/null; then
+        git -C "$az" apply "$rfpatch"
+    fi
+fi
 hook="# piggy-az"
 if ! grep -q "$hook" "$jni"; then
     printf '\n%s\nif (DEFINED PIGGY_AZ_DIR)\n    add_subdirectory(${PIGGY_AZ_DIR} piggy_az)\nendif()\n' "$hook" >> "$jni"

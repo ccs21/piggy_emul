@@ -1,0 +1,65 @@
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
+index fd04e0e59..93a8b9d30 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.cpp
++++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
+@@ -107,7 +107,8 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
+       low_refresh_rate{low_refresh_rate_},
+       surface{CreateSurface(instance.GetInstance(), emu_window)}, next_surface{surface},
+       swapchain{instance, emu_window.GetFramebufferLayout().width,
+-                emu_window.GetFramebufferLayout().height, surface, low_refresh_rate_},
++                emu_window.GetFramebufferLayout().height, surface, low_refresh_rate_,
++                emu_window.isSecondary()},
+       graphics_queue{instance.GetGraphicsQueue()},
+       present_renderpass{CreateRenderpass(vk::AttachmentLoadOp::eClear,
+                                           vk::ImageLayout::eTransferSrcOptimal)},
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+index a90e13373..6d751c228 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -71,8 +71,8 @@ void Swapchain::SetNativeScale(float scale) {
+ }
+ 
+ Swapchain::Swapchain(const Instance& instance_, u32 width, u32 height, vk::SurfaceKHR surface_,
+-                     bool low_refresh_rate)
+-    : instance{instance_}, surface{surface_} {
++                     bool low_refresh_rate, bool secondary_)
++    : instance{instance_}, surface{surface_}, secondary{secondary_} {
+     FindPresentFormat();
+     SetPresentMode();
+     Create(width, height, surface, low_refresh_rate);
+@@ -334,6 +334,12 @@ void Swapchain::SetPresentMode() {
+         return;
+     }
+ 
++    // Piggy: the bottom screen on a second display does not wait for that display's refreshes
++    if (secondary && has_mailbox) {
++        present_mode = vk::PresentModeKHR::eMailbox;
++        return;
++    }
++
+     // The speed limit picks the mode from here on: the swapchain is to be made anew when it
+     // changes across 100% (turbo on or off), see IsPresentModeOutdated. (A swapchain made at
+     // the normal speed shows an image at each refresh at most, which holds turbo to the
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.h b/src/video_core/renderer_vulkan/vk_swapchain.h
+index 256a0d6f1..44827ce0d 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.h
++++ b/src/video_core/renderer_vulkan/vk_swapchain.h
+@@ -22,7 +22,7 @@ class Scheduler;
+ class Swapchain {
+ public:
+     explicit Swapchain(const Instance& instance, u32 width, u32 height, vk::SurfaceKHR surface,
+-                       bool low_refresh_rate);
++                       bool low_refresh_rate, bool secondary = false);
+     ~Swapchain();
+ 
+     /// Creates (or recreates) the swapchain with a given size.
+@@ -195,6 +195,9 @@ private:
+     u32 frame_index = 0;
+     bool needs_recreation = true;
+     bool low_refresh_rate;
++    /// Piggy: a second display's window (the bottom screen) is shown without waiting for its
++    /// refreshes where the driver can, so that it does not hold the frame to its own vsync.
++    bool secondary{};
+     /// Whether the speed limit chose the present mode, and which way it was taken then
+     bool speed_decides_mode = false;
+     bool applied_unpaced = false;
