@@ -13210,7 +13210,7 @@ index cc9046d..30a6469 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..fb88f44 100644
+index 0b76b00..c53d8ab 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,19 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -13407,7 +13407,7 @@ index 0b76b00..fb88f44 100644
              }
              let y = top + y;
 +            // a heading with none of its rows in view, left out
-+            if field.is_none() && !text.starts_with("No") && y + 2.0 * ROW > height {
++            if field.is_none() && !text.starts_with("No") && y + 2.0 * ROW > top + height {
 +                continue;
 +            }
              let Some((index, field)) = field else {
