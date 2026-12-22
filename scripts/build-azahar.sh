@@ -10,6 +10,11 @@ ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME에 NDK 경로}"
 az="${AZAHAR_DIR:-$repo/engine-az}"
 build="${AZ_BUILD:-$repo/build/az}"
 jni="$az/src/android/app/src/main/jni/CMakeLists.txt"
+# Piggy 코어 수정(암호화 롬 바로 풀기 등): 아직 안 들어갔으면 적용
+patch="$repo/patches/azahar-piggy.patch"
+if ! git -C "$az" apply --reverse --check "$patch" 2>/dev/null; then
+    git -C "$az" apply "$patch"
+fi
 hook="# piggy-az"
 if ! grep -q "$hook" "$jni"; then
     printf '\n%s\nif (DEFINED PIGGY_AZ_DIR)\n    add_subdirectory(${PIGGY_AZ_DIR} piggy_az)\nendif()\n' "$hook" >> "$jni"

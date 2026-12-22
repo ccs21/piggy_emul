@@ -331,7 +331,33 @@ class AzActivity : Activity(), AzNative.Listener {
 
     override fun onExit(result: Int) {
         Log.i(TAG, "엔진 종료: $result")
-        runOnUiThread { if (!isFinishing) quit() }
+        runOnUiThread {
+            if (isFinishing) return@runOnUiThread
+            val why = exitReason(result)
+            if (why == null) { quit(); return@runOnUiThread }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("게임을 켜지 못했어요")
+                .setMessage(why)
+                .setPositiveButton("확인", null)
+                .setOnDismissListener { quit() }
+                .show()
+        }
+    }
+
+    /** Core::System::ResultStatus → 안내 문구. 정상 종료면 null. */
+    private fun exitReason(result: Int): String? = when (result) {
+        0, 16 -> null
+        1, 2, 4 -> "롬 파일을 읽지 못했어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요. (코드 $result)"
+        3 -> "롬 파일을 해석하지 못했어요. 암호화된 롬이면 키가 맞지 않을 수 있어요. (코드 3)"
+        5 -> "암호화된 롬을 풀 키가 없어요. 설정 › 파일 › 콘솔 키에서 aes_keys.txt를 넣어 주세요. (코드 5)"
+        6 -> "3DS 롬 형식이 아니에요. (코드 6)"
+        7 -> "GBA 가상 콘솔 게임은 지원하지 않아요. (코드 7)"
+        8, 9 -> "게임 패치(모드) 파일에 문제가 있어요. (코드 $result)"
+        10 -> "필요한 시스템 파일이 없어요. (코드 10)"
+        13 -> "New 3DS 전용 게임이에요. 게임별 설정 › 시스템 › New 3DS 모드를 켜 주세요. (코드 13)"
+        14 -> "에뮬레이션 중 오류가 났어요. (코드 14)"
+        17 -> "지난번 셰이더 준비 중에 멈췄어요. 다시 켜 보세요. (코드 17)"
+        else -> "알 수 없는 오류로 게임이 꺼졌어요. (코드 $result)"
     }
 
     override fun onProgress(stage: Int, value: Int, max: Int) {

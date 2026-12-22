@@ -1,0 +1,310 @@
+diff --git a/src/common/file_derived.cpp b/src/common/file_derived.cpp
+index d05f013..c20bbc7 100644
+--- a/src/common/file_derived.cpp
++++ b/src/common/file_derived.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <cstring>
+ #include <cryptopp/aes.h>
+ #include <cryptopp/modes.h>
+ #include <cryptopp/sha.h>
+@@ -970,10 +971,71 @@ void Z3DSReadIOFile::serialize(Archive& ar, const unsigned int) {
+     is_serializing = false;
+ }
+ 
++
++NCCHDecryptIOFile::NCCHDecryptIOFile() {
++    Child() = std::make_unique<NullIOFile>();
++}
++
++NCCHDecryptIOFile::NCCHDecryptIOFile(std::unique_ptr<IOFileBase>&& child,
++                                     std::vector<Segment> segments_,
++                                     const std::array<u8, 0x200>& header_)
++    : segments(std::move(segments_)), header(header_) {
++    Child() = std::move(child);
++}
++
++NCCHDecryptIOFile::~NCCHDecryptIOFile() = default;
++
++std::unique_ptr<IOFileBase> NCCHDecryptIOFile::OpenCopy() const {
++    return std::make_unique<NCCHDecryptIOFile>(Child()->OpenCopy(), segments, header);
++}
++
++void NCCHDecryptIOFile::Decrypt(u8* data, u64 pos, u64 len) const {
++    for (const auto& s : segments) {
++        const u64 a = std::max(pos, s.start);
++        const u64 b = std::min(pos + len, s.start + s.size);
++        if (a >= b) {
++            continue;
++        }
++        CryptoPP::CTR_Mode<CryptoPP::AES>::Decryption d;
++        d.SetKeyWithIV(s.key.data(), s.key.size(), s.ctr.data());
++        d.Seek(s.region_offset + (a - s.start));
++        d.ProcessData(data + (a - pos), data + (a - pos), b - a);
++    }
++    // 헤더는 "복호화됨" 표시를 한 사본으로 덮어쓴다
++    if (pos < header.size()) {
++        const u64 b = std::min<u64>(pos + len, header.size());
++        std::memcpy(data, header.data() + pos, b - pos);
++    }
++}
++
++std::size_t NCCHDecryptIOFile::ReadImpl(void* data, std::size_t length, std::size_t elem_size) {
++    if (elem_size == 0) {
++        return 0;
++    }
++    const u64 pos = Child()->Tell();
++    const std::span<char> bytes(reinterpret_cast<char*>(data), length * elem_size);
++    const std::size_t got = Child()->ReadSpan(bytes);
++    Decrypt(reinterpret_cast<u8*>(data), pos, got);
++    return got / elem_size;
++}
++
++std::size_t NCCHDecryptIOFile::ReadAtImpl(void* data, std::size_t byte_count,
++                                          std::size_t offset) {
++    const std::size_t got =
++        Child()->ReadAtArray(reinterpret_cast<char*>(data), byte_count, offset);
++    Decrypt(reinterpret_cast<u8*>(data), offset, got);
++    return got;
++}
++
++std::size_t NCCHDecryptIOFile::WriteImpl(const void*, std::size_t, std::size_t) {
++    return 0;
++}
++
+ } // namespace FileUtil
+ 
+ SERIALIZE_EXPORT_IMPL(FileUtil::NullIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::SubIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::CryptoIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSReadIOFile);
+-SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSWriteIOFile);
+\ No newline at end of file
++SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSWriteIOFile);
++SERIALIZE_EXPORT_IMPL(FileUtil::NCCHDecryptIOFile);
+\ No newline at end of file
+diff --git a/src/common/file_derived.h b/src/common/file_derived.h
+index a55893d..427d1ea 100644
+--- a/src/common/file_derived.h
++++ b/src/common/file_derived.h
+@@ -4,6 +4,8 @@
+ 
+ #pragma once
+ 
++#include <array>
++#include <boost/serialization/array.hpp>
+ #include <boost/serialization/base_object.hpp>
+ #include <boost/serialization/export.hpp>
+ #include <boost/serialization/split_member.hpp>
+@@ -210,6 +212,57 @@ protected:
+     friend class boost::serialization::access;
+ };
+ 
++
++// Piggy: 암호화된 NCCH를 읽는 순간 AES-CTR로 풀어 주는 파일(키는 core에서 계산해 넘김).
++class NCCHDecryptIOFile : public IOFileBase {
++public:
++    struct Segment {
++        u64 start{};  // NCCH 안 위치
++        u64 size{};
++        std::array<u8, 16> key{};
++        std::array<u8, 16> ctr{};  // 영역 맨 앞 카운터
++        u64 region_offset{};       // 영역 안에서 start 위치
++
++        template <class Archive>
++        void serialize(Archive& ar, const unsigned int) {
++            ar & start;
++            ar & size;
++            ar & key;
++            ar & ctr;
++            ar & region_offset;
++        }
++    };
++
++    NCCHDecryptIOFile();
++    NCCHDecryptIOFile(std::unique_ptr<IOFileBase>&& child, std::vector<Segment> segments,
++                      const std::array<u8, 0x200>& header);
++    ~NCCHDecryptIOFile() override;
++
++    std::unique_ptr<IOFileBase> OpenCopy() const override;
++    IOType::Type MyType() const override {
++        return IOType::Type::SubIOFile;
++    }
++
++protected:
++    std::size_t ReadImpl(void* data, std::size_t length, std::size_t elem_size) override;
++    std::size_t ReadAtImpl(void* data, std::size_t byte_count, std::size_t offset) override;
++    std::size_t WriteImpl(const void* data, std::size_t length, std::size_t elem_size) override;
++
++private:
++    void Decrypt(u8* data, u64 pos, u64 len) const;
++
++    std::vector<Segment> segments;
++    std::array<u8, 0x200> header{};
++
++    template <class Archive>
++    void serialize(Archive& ar, const unsigned int) {
++        ar& boost::serialization::base_object<IOFileBase>(*this);
++        ar & segments;
++        ar & header;
++    }
++    friend class boost::serialization::access;
++};
++
+ struct Z3DSFileHeader {
+     static constexpr std::array<u8, 4> EXPECTED_MAGIC = {'Z', '3', 'D', 'S'};
+     static constexpr u8 EXPECTED_VERSION = 1;
+@@ -390,4 +443,5 @@ BOOST_CLASS_EXPORT_KEY(FileUtil::NullIOFile)
+ BOOST_CLASS_EXPORT_KEY(FileUtil::SubIOFile)
+ BOOST_CLASS_EXPORT_KEY(FileUtil::CryptoIOFile)
+ BOOST_CLASS_EXPORT_KEY(FileUtil::Z3DSWriteIOFile)
+-BOOST_CLASS_EXPORT_KEY(FileUtil::Z3DSReadIOFile)
+\ No newline at end of file
++BOOST_CLASS_EXPORT_KEY(FileUtil::Z3DSReadIOFile)
++BOOST_CLASS_EXPORT_KEY(FileUtil::NCCHDecryptIOFile)
+\ No newline at end of file
+diff --git a/src/core/file_sys/ncch_container.cpp b/src/core/file_sys/ncch_container.cpp
+index 7d59d90..9afea76 100644
+--- a/src/core/file_sys/ncch_container.cpp
++++ b/src/core/file_sys/ncch_container.cpp
+@@ -223,6 +223,124 @@ Loader::ResultStatus NCCHContainer::OpenFile(const std::string& filepath_, u32 n
+     return Loader::ResultStatus::Success;
+ }
+ 
++
++namespace {
++// Piggy: 암호화된 NCCH를 읽을 때 바로 푸는 래퍼를 만든다(옛 Citra 방식, 롬 사본 없음).
++Loader::ResultStatus WrapEncryptedNCCH(std::unique_ptr<FileUtil::IOFileBase>& file,
++                                       NCCH_Header& header, bool is_proto) {
++    using Segment = FileUtil::NCCHDecryptIOFile::Segment;
++    HW::AES::InitKeys();
++    const u32 unit = is_proto ? 1 : 0x200;
++
++    HW::AES::AESKey primary{}, secondary{};
++    if (!header.fixed_key) {
++        HW::AES::AESKey key_y;
++        std::memcpy(key_y.data(), header.signature, 16);
++        HW::AES::SetKeyY(HW::AES::NCCHSecure1, key_y);
++        if (!HW::AES::IsNormalKeyAvailable(HW::AES::NCCHSecure1)) {
++            LOG_ERROR(Service_FS, "NCCH primary key not available");
++            return Loader::ResultStatus::ErrorEncrypted;
++        }
++        primary = HW::AES::GetNormalKey(HW::AES::NCCHSecure1);
++
++        if (header.seed_crypto) {
++            const auto seed = FileSys::GetSeed(header.program_id);
++            if (!seed) {
++                LOG_ERROR(Service_FS, "Seed for {:016X} not found", header.program_id);
++                return Loader::ResultStatus::ErrorEncrypted;
++            }
++            std::array<u8, 32> input;
++            std::memcpy(input.data(), key_y.data(), 16);
++            std::memcpy(input.data() + 16, seed->data(), 16);
++            std::array<u8, CryptoPP::SHA256::DIGESTSIZE> digest;
++            CryptoPP::SHA256().CalculateDigest(digest.data(), input.data(), input.size());
++            std::memcpy(key_y.data(), digest.data(), 16);
++        }
++
++        std::size_t slot;
++        switch (header.secondary_key_slot) {
++        case 0x00: slot = HW::AES::NCCHSecure1; break;
++        case 0x01: slot = HW::AES::NCCHSecure2; break;
++        case 0x0A: slot = HW::AES::NCCHSecure3; break;
++        case 0x0B: slot = HW::AES::NCCHSecure4; break;
++        default:
++            LOG_ERROR(Service_FS, "Unknown NCCH key slot {:02X}", header.secondary_key_slot);
++            return Loader::ResultStatus::ErrorEncrypted;
++        }
++        HW::AES::SetKeyY(slot, key_y);
++        if (!HW::AES::IsNormalKeyAvailable(slot)) {
++            LOG_ERROR(Service_FS, "NCCH secondary key {:02X} not available", slot);
++            return Loader::ResultStatus::ErrorEncrypted;
++        }
++        secondary = HW::AES::GetNormalKey(slot);
++    }
++
++    auto counter = [&](u8 type, u64 region_offset) {
++        std::array<u8, 16> ctr{};
++        if (header.version == 1) {
++            std::memcpy(ctr.data(), header.partition_id, 8);
++            const u32 off = static_cast<u32>(region_offset);
++            ctr[12] = static_cast<u8>(off >> 24);
++            ctr[13] = static_cast<u8>(off >> 16);
++            ctr[14] = static_cast<u8>(off >> 8);
++            ctr[15] = static_cast<u8>(off);
++        } else {
++            for (int i = 0; i < 8; i++) {
++                ctr[i] = header.partition_id[7 - i];
++            }
++            ctr[8] = type;
++        }
++        return ctr;
++    };
++
++    std::vector<Segment> segments;
++    if (header.extended_header_size) {
++        segments.push_back({0x200, 0x800, primary, counter(1, 0x200), 0});
++    }
++    if (header.exefs_size) {
++        const u64 exefs = u64{header.exefs_offset} * unit;
++        const auto ctr = counter(2, exefs);
++        const Segment head{exefs, 0x200, primary, ctr, 0};
++        segments.push_back(head);
++
++        ExeFs_Header exefs_header;
++        if (file->ReadAtBytes(&exefs_header, sizeof(exefs_header), exefs) != sizeof(exefs_header)) {
++            return Loader::ResultStatus::Error;
++        }
++        CryptoPP::CTR_Mode<CryptoPP::AES>::Decryption d;
++        d.SetKeyWithIV(primary.data(), primary.size(), ctr.data());
++        d.ProcessData(reinterpret_cast<u8*>(&exefs_header), reinterpret_cast<u8*>(&exefs_header),
++                      sizeof(exefs_header));
++        for (const auto& section : exefs_header.section) {
++            if (section.size == 0) {
++                continue;
++            }
++            const bool code = std::strncmp(section.name, ".code", 8) == 0;
++            const u64 rel = 0x200 + u64{section.offset};
++            segments.push_back({exefs + rel, (u64{section.size} + 0xF) & ~u64{0xF},
++                                code ? secondary : primary, ctr, rel});
++        }
++    }
++    if (header.romfs_size) {
++        const u64 romfs = u64{header.romfs_offset} * unit;
++        segments.push_back({romfs, u64{header.romfs_size} * unit, secondary, counter(3, romfs), 0});
++    }
++
++    // 이후 로더가 보는 헤더: 복호화됨으로 표시
++    header.no_crypto.Assign(1);
++    header.fixed_key.Assign(0);
++    header.seed_crypto.Assign(0);
++    header.secondary_key_slot = 0;
++    std::array<u8, 0x200> patched;
++    std::memcpy(patched.data(), &header, sizeof(header));
++
++    file = std::make_unique<FileUtil::NCCHDecryptIOFile>(std::move(file), std::move(segments),
++                                                         patched);
++    LOG_INFO(Service_FS, "Encrypted NCCH {:016X}: decrypting on the fly", header.program_id);
++    return Loader::ResultStatus::Success;
++}
++} // namespace
++
+ Loader::ResultStatus NCCHContainer::LoadHeader() {
+     if (has_header) {
+         return Loader::ResultStatus::Success;
+@@ -263,8 +381,11 @@ Loader::ResultStatus NCCHContainer::LoadHeader() {
+     LOG_DEBUG(Service_FS, "NCCH type: {}", file->GetType().to_string());
+ 
+     if (!ncch_header.no_crypto) {
+-        // Encrypted NCCH are not supported
+-        return Loader::ResultStatus::ErrorEncrypted;
++        const bool proto = ncch_header.content_size == file->GetSize();
++        const auto res = WrapEncryptedNCCH(file, ncch_header, proto);
++        if (res != Loader::ResultStatus::Success) {
++            return res;
++        }
+     }
+ 
+     has_header = true;
