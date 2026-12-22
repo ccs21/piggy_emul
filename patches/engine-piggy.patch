@@ -13188,10 +13188,38 @@ index cc9046d..30a6469 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..b4b8dec 100644
+index 0b76b00..4df5a18 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
-@@ -103,6 +103,7 @@ enum Field {
+@@ -12,18 +12,19 @@ use zakuro_core::services::dlp::{Download, Session};
+ use zakuro_core::wireless::{mac_string, parse_mac, Found, Mac};
+ use crate::settings::{defaults, Advanced, Aspect, Buttons, Corner, Crashed, Cursor, Dpad, GameSettings, Invert, Key, Layout, Power, Renderer, RightStick, RoomMode, Rotation, Settings, Speed, Stick, Stretch, Widescreen, CRASHED_NOTE};
+ 
+-const PANEL: [u8; 3] = [13, 20, 32];
+-const EDGE: [u8; 3] = [40, 110, 210];
+-const HEADER: [u8; 3] = [18, 40, 76];
+-const HIGHLIGHT: [u8; 3] = [24, 64, 124];
+-const TEXT: [u8; 3] = [230, 238, 248];
+-const DIM: [u8; 3] = [130, 152, 182];
+-const ACCENT: [u8; 3] = [90, 170, 255];
++// Piggy 앱 메뉴와 같은 디자인 값(app Ui.kt): 단색, 둥근 사각형, 글자 위주
++const PANEL: [u8; 3] = [17, 19, 23]; // Ui.BG #111317
++const HIGHLIGHT: [u8; 3] = [42, 47, 58]; // Ui.CARD_FOCUS #2A2F3A
++const LINE: [u8; 3] = [42, 47, 58];
++const TEXT: [u8; 3] = [242, 243, 245]; // Ui.TEXT #F2F3F5
++const DIM: [u8; 3] = [154, 160, 170]; // Ui.MUTED #9AA0AA
++const ACCENT: [u8; 3] = [255, 143, 179]; // Ui.ACCENT #FF8FB3
++const RADIUS: f32 = 12.0;
+ const WARNING: [u8; 3] = [255, 196, 90];
+ /// the face sizes in the font, the list's and the small one.
+ const BIG: usize = 0;
+ const SMALL: usize = 1;
+-const ROW: f32 = 19.0;
++const ROW: f32 = 22.0;
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ enum Field {
+@@ -103,6 +104,7 @@ enum Field {
      Quit,
      Toggle(usize),
      FrameSkip,
@@ -13199,7 +13227,7 @@ index 0b76b00..b4b8dec 100644
      Language,
      Region,
      Name,
-@@ -152,7 +153,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
+@@ -152,7 +154,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
  /// the advanced settings that turn on and off, see settings::Advanced: the
  /// name, the setting, what off and on show as, and the help under the list.
  #[allow(clippy::type_complexity)]
@@ -13208,7 +13236,7 @@ index 0b76b00..b4b8dec 100644
      ("Skip bottom screen", |a| &mut a.skip_bottom, ON_OFF, "Redraws the bottom screen less often when it's still. Turn off if it flickers or goes black."),
      ("Speed hacks", |a| &mut a.fast, ON_OFF, "Turns all speed hacks below on or off. Turn off first if a game looks wrong."),
      ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks fewer spots for changed images. Turn off if old images or garbage linger."),
-@@ -190,6 +191,8 @@ const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 37] = [
+@@ -190,6 +192,8 @@ const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 37] = [
      ("New 3DS third core", |a| &mut a.third_core, ON_OFF, "Runs the New 3DS third core on its own thread. Helps on 6+ cores."),
      ("3DS second core", |a| &mut a.second_core, ON_OFF, "Runs the 3DS second core on its own thread. Worth trying on slow games."),
      ("Unlock frame rate", |a| &mut a.unlock_frame_rate, ON_OFF, "Lets the game draw up to the frame cap. Games that count frames run faster."),
@@ -13217,7 +13245,7 @@ index 0b76b00..b4b8dec 100644
  ];
  
  /// the paused page, the pages it opens and the pages those open.
-@@ -237,7 +240,7 @@ impl Page {
+@@ -237,7 +241,7 @@ impl Page {
      /// the heading, and what the top line says it is for.
      fn heading(self) -> (&'static str, &'static str) {
          match self {
@@ -13226,7 +13254,7 @@ index 0b76b00..b4b8dec 100644
              Page::Settings => ("Settings", "Paused"),
              Page::Device => ("Device", "Paused"),
              Page::Controls => ("Controls", "Paused"),
-@@ -458,10 +461,11 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+@@ -458,10 +462,11 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
              ("", vec![Field::Reset, Field::Quit]),
          ],
          Page::Settings => vec![
@@ -13239,7 +13267,7 @@ index 0b76b00..b4b8dec 100644
              back,
          ],
          Page::Device => vec![
-@@ -754,6 +758,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+@@ -754,6 +759,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
              let mut advanced = Advanced::of(game, profile);
              return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
          }
@@ -13250,7 +13278,7 @@ index 0b76b00..b4b8dec 100644
          Field::FrameSkip => {
              let skip = Advanced::of(game, profile).frame_skip;
              ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
-@@ -1009,6 +1017,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
+@@ -1009,6 +1018,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
              *setting = !*setting;
              game.advanced = Some(advanced);
          }
@@ -13262,7 +13290,7 @@ index 0b76b00..b4b8dec 100644
          Field::FrameSkip => {
              let mut advanced = Advanced::of(game, profile);
              advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
-@@ -1093,6 +1106,7 @@ fn help(field: Field, profile: &Profile) -> &str {
+@@ -1093,6 +1107,7 @@ fn help(field: Field, profile: &Profile) -> &str {
          Field::Reset => "Restart the game from the beginning.",
          Field::Quit => if cfg!(target_os = "android") { "Return to the game list." } else { "Return to EmulationStation." },
          Field::Toggle(index) => TOGGLES[index].3,
@@ -13270,7 +13298,7 @@ index 0b76b00..b4b8dec 100644
          Field::FrameSkip => "Skips up to this many frames when the GPU falls behind. Off is smoother.",
          Field::Language => "System language reported to the game.",
          Field::Region => "System region reported to the game.",
-@@ -1247,21 +1261,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
+@@ -1247,21 +1262,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
  /// text cut short with "..." to be no wider than width.
  fn shortened(canvas: &Canvas, face: usize, text: &str, width: f32) -> String {
      let mut text = text.to_owned();
@@ -13301,8 +13329,37 @@ index 0b76b00..b4b8dec 100644
                  line.push(' ');
                  line.push_str(word);
              }
-@@ -1767,10 +1786,10 @@ impl Menu {
-             canvas.text(SMALL, version, left - 8.0, y0 + 9.0, rgba(DIM, 255), false);
+@@ -1716,7 +1736,7 @@ impl Menu {
+             }
+             Field::Layer => ("Apply to".into(), if self.all_games { "All games" } else { "This game" }.into(), false),
+             Field::StateSlot => {
+-                let saved = self.slots[self.slot].map_or_else(|| "Empty".to_owned(), saved_at);
++                let saved = self.slots[self.slot].map_or_else(|| crate::ko::tr("Empty").into_owned(), saved_at);
+                 ("State slot".into(), format!("{} \u{b7} {saved}", self.slot + 1), false)
+             }
+             Field::Unmap if self.all_games => ("Reset to defaults".into(), String::new(), false),
+@@ -1753,24 +1773,23 @@ impl Menu {
+     }
+ 
+     pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
+-        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 150));
++        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 170));
+         let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
+-        canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
+-        canvas.fill([x0 + 2.0, y0 + 2.0, x1 - 2.0, y0 + 30.0], rgba(HEADER, 255));
+-        canvas.outline([x0, y0, x1, y1], 2.0, rgba(EDGE, 255));
++        rounded(canvas, [x0, y0, x1, y1], RADIUS, rgba(PANEL, 255));
++        canvas.fill([x0 + 10.0, y0 + 34.0, x1 - 10.0, y0 + 35.0], rgba(LINE, 255));
+         let (heading, state) = self.page.heading();
+         let state = if self.page == Page::Buttons && self.all_games { "All games" } else { state };
+-        canvas.text(BIG, heading, x0 + 14.0, y0 + 7.0, rgba(TEXT, 255), false);
+-        let mut left = x0 + 14.0 + canvas.measure(BIG, heading) + 16.0;
++        canvas.text(BIG, heading, x0 + 16.0, y0 + 10.0, rgba(TEXT, 255), false);
++        let mut left = x0 + 16.0 + canvas.measure(BIG, heading) + 16.0;
+         if matches!(self.page, Page::Main | Page::DownloadPlay) {
+             let version = concat!("v", env!("CARGO_PKG_VERSION"));
+-            canvas.text(SMALL, version, left - 8.0, y0 + 9.0, rgba(DIM, 255), false);
++            canvas.text(SMALL, version, left - 8.0, y0 + 12.0, rgba(DIM, 255), false);
              left += canvas.measure(SMALL, version);
          }
 -        let state = format!(" · {state}");
@@ -13310,11 +13367,42 @@ index 0b76b00..b4b8dec 100644
          let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
          if self.page != Page::DownloadPlay {
 -            canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 9.0, rgba(DIM, 255), true);
-+            canvas.text_plain(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 9.0, rgba(DIM, 255), true);
++            canvas.text_plain(SMALL, &format!("{title}{state}"), x1 - 16.0, y0 + 12.0, rgba(DIM, 255), true);
          }
  
          // the headings and fields from the top of the list, scrolled to keep
-@@ -1883,7 +1902,7 @@ impl Menu {
+@@ -1819,7 +1838,8 @@ impl Menu {
+             };
+             let selected = index == self.cursor;
+             if selected {
+-                canvas.fill([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], rgba(HIGHLIGHT, 255));
++                rounded(canvas, [x0 + 8.0, y - 2.0, x1 - 8.0, y + 19.0], 6.0, rgba(HIGHLIGHT, 255));
++                canvas.fill([x0 + 8.0, y + 2.0, x0 + 11.0, y + 15.0], rgba(ACCENT, 255));
+             }
+             let (name, value, dim) = self.row(field, settings, game, profile);
+             // a cheat's name, the file's, cut short to stay clear of its value
+@@ -1850,9 +1870,8 @@ impl Menu {
+                 canvas.text(BIG, &name, x0 + 22.0, y, rgba(TEXT, 255), false);
+                 let value = if selected && field == Field::Layout { format!("<  {value}  >") } else { value };
+                 let color = match (selected, dim) {
+-                    (true, _) => TEXT,
+-                    (false, true) => DIM,
+-                    (false, false) => ACCENT,
++                    (_, true) => DIM,
++                    (_, false) => ACCENT,
+                 };
+                 // a player's connection, three bars at the right
+                 let right = match field {
+@@ -1870,7 +1889,7 @@ impl Menu {
+                 canvas.text(BIG, &value, right, y, rgba(color, 255), true);
+             }
+         }
+-        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([32, 48, 72], 255));
++        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba(LINE, 255));
+         if let Some(&field) = fields(self.page, profile, settings).get(self.cursor) {
+             let (text, color) = match (&self.binding, self.said) {
+                 (Some(Binding { field: Field::Shortcut(_), .. }), _) => (BIND_COMBO.into(), WARNING),
+@@ -1883,10 +1902,10 @@ impl Menu {
              };
              let lines = wrap(canvas, SMALL, &text, x1 - x0 - 28.0);
              for (line, text) in lines.iter().take(2).enumerate() {
@@ -13322,8 +13410,38 @@ index 0b76b00..b4b8dec 100644
 +                canvas.text_plain(SMALL, text, x0 + 14.0, help_top + 6.0 + line as f32 * 16.0, rgba(color, 255), false);
              }
          }
-         canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
-@@ -2095,6 +2114,31 @@ mod tests {
+-        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
++        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba(LINE, 255));
+         let (keys, change) = match self.page {
+             Page::Buttons => ("A  bind    X  clear    B  back", "Left/right  change"),
+             Page::Shortcuts => ("A  bind    X  clear    B  back", ""),
+@@ -1897,6 +1916,16 @@ impl Menu {
+     }
+ }
+ 
++/// a filled rectangle with round corners (boxes, then discs at the corners).
++fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
++    canvas.fill([left + radius, top, right - radius, bottom], color);
++    canvas.fill([left, top + radius, left + radius, bottom - radius], color);
++    canvas.fill([right - radius, top + radius, right, bottom - radius], color);
++    for (x, y) in [(left + radius, top + radius), (right - radius, top + radius), (left + radius, bottom - radius), (right - radius, bottom - radius)] {
++        canvas.disc([x, y], radius, color);
++    }
++}
++
+ /// the screen a start shows while it builds the shaders the game's list
+ /// and the kit's precache list hold, how many of how many and about how
+ /// long is left, before the game itself.
+@@ -1907,7 +1936,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+     canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
+     centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
+     let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
+-    canvas.fill([left, top, right, top + 10.0], rgba([32, 48, 72], 255));
++    canvas.fill([left, top, right, top + 10.0], rgba(LINE, 255));
+     canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
+     let count = match remaining.map(|time| time.as_secs()) {
+         Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
+@@ -2095,6 +2124,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
