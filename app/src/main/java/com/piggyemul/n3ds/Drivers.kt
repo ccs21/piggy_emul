@@ -26,15 +26,21 @@ object Drivers {
         if (stamp.isFile && stamp.readText() == version) return
         target.deleteRecursively()
         target.mkdirs()
-        // 리컴파일 엔진과 같은 원본(assets/drivers/turnip): 한 벌만 넣는다
-        for (name in context.assets.list("drivers/turnip").orEmpty()) {
-            context.assets.open("drivers/turnip/$name").use { input -> File(target, name).outputStream().use { input.copyTo(it) } }
+        context.assets.open("drivers/$BUNDLED.zip").use { input ->
+            ZipInputStream(input).use { zip ->
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    val name = File(e.name).name
+                    if (e.isDirectory || name.isEmpty()) continue
+                    File(target, name).outputStream().use { zip.copyTo(it) }
+                }
+            }
         }
         stamp.writeText(version)
     }
 
     fun list(context: Context): List<Driver> =
-        dir(context).listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
+        dir(context).listFiles { f -> f.isDirectory && f.name != "turnip" }.orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
 
     private fun load(folder: File): Driver? {
         val meta = File(folder, "meta.json")
@@ -42,7 +48,8 @@ object Drivers {
             val j = JSONObject(meta.readText())
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
-            else Driver(folder.name, label(j, folder.name) + if (folder.name == BUNDLED) " (내장)" else "", lib)
+            else if (folder.name == BUNDLED) Driver(folder.name, "Mesa Turnip ${shortVersion(j.optString("driverVersion", ""))} (내장)".replace("  ", " "), lib)
+            else Driver(folder.name, label(j, folder.name), lib)
         } catch (_: Exception) {
             null
         }

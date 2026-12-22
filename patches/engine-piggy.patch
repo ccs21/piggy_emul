@@ -26534,7 +26534,7 @@ index d9e2953..48b2813 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index c46f419..91837b0 100644
+index c46f419..032c282 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -411,7 +411,7 @@ impl Default for Settings {
@@ -26600,7 +26600,7 @@ index c46f419..91837b0 100644
      if built_in {
 -        drivers.push((BUILT_IN.to_owned(), format!("Turnip {TURNIP} (built in)")));
 +        let folder = dir.join(BUILT_IN);
-+        drivers.push((BUILT_IN.to_owned(), if folder.join("meta.json").is_file() { driver_label(&folder, "Turnip", "built in") } else { format!("Turnip {TURNIP} (built in)") }));
++        drivers.push((BUILT_IN.to_owned(), if folder.join("meta.json").is_file() { driver_label(&folder, "Turnip", "built in").replacen("Turnip for SKULL v53", "Mesa Turnip", 1) } else { format!("Turnip {TURNIP} (built in)") }));
      }
      if let Some(carried) = &carried {
          drivers.extend(carried_names.iter().filter(|name| !dir.join(name).join("meta.json").is_file()).map(|name| (name.clone(), driver_label(&carried.join(name), name, "built in"))));

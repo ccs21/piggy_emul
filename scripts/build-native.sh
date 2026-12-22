@@ -28,8 +28,8 @@ rm -rf "$assets/titles" "$assets/llvm-18.1.8-android.zip" "$assets/llvm.sha256" 
 "$bin/llvm-strip" -o "$out/libpocketnative.so" "$target/aarch64-linux-android/release/libpocketnative.so"
 cp -r "$repo/engine/titles" "$assets/"
 # 엔진 0.7의 Vulkan 렌더러가 Turnip을 쓰도록: 앱에 든 Turnip과 adrenotools 훅을 엔진이 찾는 자리에
-# (Turnip 자체는 app/src/main/assets/drivers/turnip 에 그대로 있다: 일반 실행과 같은 한 벌)
-rm -rf "$assets/drivers" "$assets/adrenotools" && mkdir -p "$assets/adrenotools"
+rm -rf "$assets/drivers" "$assets/adrenotools" && mkdir -p "$assets/drivers/turnip" "$assets/adrenotools"
+unzip -q -o "$repo/app/src/main/assets/drivers/turnip-skull-v53.zip" meta.json libvulkan_freedreno.so -d "$assets/drivers/turnip"
 # 엔진은 libadrenotools.so를 dlopen 한다(없으면 Turnip이 libhardware.so를 못 찾아 기기 드라이버로 넘어감 → 검은 화면).
 # Azahar 빌드의 정적 라이브러리를 공유 라이브러리로 묶어 앱에 넣는다.
 azb="${AZ_BUILD:-$HOME/android/azbuild}/externals/libadrenotools"
