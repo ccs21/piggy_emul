@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Options.migrate(this)
+        // 예전 버전이 풀어 둔 스컬 드라이버를 앱을 켤 때 바로 지운다(리컴파일 드라이버 목록에도 남지 않게)
+        thread { try { Drivers.ensureBundled(this) } catch (_: Exception) {} }
         val pad = Ui.dp(this, 20)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
