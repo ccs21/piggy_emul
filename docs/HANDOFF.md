@@ -1,7 +1,7 @@
 # 이어서 작업하기 (2026-12-23 08:10 KST 기준, 회사 PC에서 이어 하기)
 
-브랜치 `claude/project-thread-favsyj`. 최신 테스트 APK **0.8.10** (커밋 421a28d, 듀오 라이트에 설치됨):
-`https://github.com/ccs21/piggy_emul/raw/421a28d/test-builds/PiggyDDDS-latest-test.apk` (sha256 앞 6d891a67a23f6efa).
+브랜치 `claude/project-thread-favsyj`. 최신 테스트 APK **0.8.11** (커밋 55e5186, 기기엔 0.8.10이 설치돼 있음):
+`https://github.com/ccs21/piggy_emul/raw/55e5186/test-builds/PiggyDDDS-latest-test.apk` (sha256 앞 1a2df9805df0d5bb).
 회사 PC(EeCS08)에 듀오 라이트를 연결하면 RC는 그 PC 폴더로 띄우기.
 
 ## 지금 진행 중: 일반 실행 성능을 스컬 이상으로 (사용자 요청 12/23 00:48~)
@@ -26,6 +26,12 @@
   1. 사용자 점심시간 실플레이 확인(매끄러움, 아래 화면 튐, 입력 지연) — 결과 듣고 대응.
   2. 몬헌: 스컬에 세이브가 없어 못 잼. 스컬에 새 데이터 만들어도 되는지 사용자 답 대기.
   3. 실제 플레이 장면, 오래 켜 두기, 단일 화면 기기는 아직 안 봄.
+
+## 0.8.11 (55e5186): 텍스처 교체/덤프 (사용자 요청 12/23 08:09)
+- 설정 › 텍스처(게임별 가능): 텍스처 교체(custom_textures), 미리 불러오기(preload_textures), 덤프(dump_textures). 일반 실행만.
+- 폴더는 Azahar와 같은 구조(사용자 지시): `Android/data/com.piggyemul.n3ds/files/load/textures/<게임 ID>/`, `.../dump/textures/<게임 ID>/`.
+  AzActivity가 `AzNative.setTextureDirs("!"+경로)`로 넘김("!" = 사용자 폴더 기준이 아닌 실제 경로).
+- 기기 미확인.
 
 ## RF 코어 빌드
 - 서브모듈 `engine-azrf`(rfandango/azahar-rf c6b535d). 받기:
