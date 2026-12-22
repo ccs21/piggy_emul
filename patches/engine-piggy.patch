@@ -26579,10 +26579,10 @@ index d9e2953..48b2813 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index c46f419..7ec8fca 100644
+index c46f419..6f825ed 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
-@@ -411,7 +411,7 @@ impl Default for Settings {
+@@ -411,15 +411,15 @@ impl Default for Settings {
              stretched: Stretch::Off,
              aspect: Aspect::Original,
              widescreen: Widescreen::Auto,
@@ -26591,7 +26591,8 @@ index c46f419..7ec8fca 100644
              interpolation: false,
              interpolate_to: 0,
              show_fps: false,
-@@ -419,7 +419,7 @@ impl Default for Settings {
+-            show_clock: true,
++            show_clock: false,
              show_building: true,
              show_saving: true,
              rotation: Rotation::Auto,
