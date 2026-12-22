@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             numColumns = GridView.AUTO_FIT
             columnWidth = Ui.dp(this@MainActivity, 320)
             horizontalSpacing = gap * 2
-            verticalSpacing = gap * 2
+            verticalSpacing = Ui.dp(this@MainActivity, 12)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             // 패드로 고른 카드: 분홍 테두리
             selector = Ui.rounded(0x22FF8FB3, Ui.dp(this@MainActivity, 14).toFloat(), Ui.dp(this@MainActivity, 2), Ui.ACCENT)
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
                 val p = Ui.dp(ctx, 12)
                 setPadding(p, p, p, p)
                 // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 116))
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, (Ui.dp(ctx, 104) * maxOf(1f, ctx.resources.configuration.fontScale / 1.15f)).toInt())
                 addView(android.widget.ImageView(ctx).apply {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
