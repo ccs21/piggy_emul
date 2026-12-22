@@ -138,6 +138,8 @@ class AzActivity : Activity(), AzNative.Listener {
         val p = Presentation(this, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         // 아래 화면을 터치해도 버튼 입력이 게임 화면에 그대로 오게(리컴파일 쪽 SecondScreen과 같음)
         p.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // 뒤로가기로 아래 화면이 닫히지 않게
+        p.setCancelable(false)
         val view = SurfaceView(p.context)
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
@@ -349,6 +351,11 @@ class AzActivity : Activity(), AzNative.Listener {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) releaseAll()
+    }
+
+    override fun onTopResumedActivityChanged(isTop: Boolean) {
+        super.onTopResumedActivityChanged(isTop)
+        if (!isTop) releaseAll()
     }
 
     private fun releaseAll() {
