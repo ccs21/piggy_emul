@@ -283,6 +283,7 @@ class AzActivity : Activity(), AzNative.Listener {
     /** 게임 중 "느리다, 리컴파일하자": 확인 후 게임을 끝내고 이 게임을 리컴파일 모드로 바꿔 바로 리컴파일한다. */
     private fun confirmRecompile() {
         AzNative.pause(true)
+        holdPause = true
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("리컴파일하기")
             .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?\n\n※ 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요. 게임 안에서 저장한 데이터는 이어서 쓸 수 있어요.")
@@ -300,7 +301,7 @@ class AzActivity : Activity(), AzNative.Listener {
                 finish()
             }
             .setNegativeButton("취소", null)
-            .setOnDismissListener { AzNative.pause(false); hideBars() }
+            .setOnDismissListener { holdPause = false; AzNative.pause(false); hideBars() }
             .show()
     }
 
@@ -321,9 +322,12 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.pause(true)
     }
 
+    /** 확인 창이 떠 있는 동안은 돌아와도 게임을 멈춘 채로 둔다. */
+    private var holdPause = false
+
     override fun onResume() {
         super.onResume()
-        AzNative.pause(false)
+        if (!holdPause) AzNative.pause(false)
         hideBars()
     }
 

@@ -91,10 +91,13 @@ object Launch {
                 .putExtra("piggy_language", Options.get(context, rom.key, Options.LANGUAGE))
                 .putExtra("piggy_region", Options.get(context, rom.key, Options.REGION))
                 .putExtra("piggy_name", Options.name(context))
+                .putExtra("piggy_title", rom.displayName)
+                .putExtra("piggy_version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
         } else {
             val (regions, n3ds) = Rom.details(context, rom.uri)
             Intent(context, AzActivity::class.java)
                 .putExtra("key", rom.key)
+                .putExtra("name", rom.displayName)
                 .putExtra("titleId", rom.titleId)
                 .putExtra("regions", regions ?: -1)
                 .putExtra("n3ds", n3ds)

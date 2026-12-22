@@ -17,6 +17,7 @@ abstract class RowsActivity : Activity() {
     protected lateinit var list: LinearLayout
     private val refreshers = ArrayList<() -> Unit>()
     private var focused = false
+    private var firstRow: android.view.View? = null
 
     protected fun page(title: String, subtitle: String? = null) {
         val pad = Ui.dp(this, 20)
@@ -29,8 +30,14 @@ abstract class RowsActivity : Activity() {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Ui.BG)
             isFillViewport = true
+            // 패드로 열었을 때 화면 전체가 포커스를 잡아 회색으로 덮이지 않게: 첫 줄이 포커스
+            isFocusable = false
+            defaultFocusHighlightEnabled = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(list)
         })
+        list.isFocusable = false
+        list.post { firstRow?.requestFocus() }
     }
 
     protected fun section(name: String) {
@@ -57,7 +64,7 @@ abstract class RowsActivity : Activity() {
 
     private fun add(row: LinearLayout) {
         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@RowsActivity, 6) })
-        if (!focused) { row.requestFocus(); focused = true }
+        if (!focused) { firstRow = row; row.requestFocus(); focused = true }
     }
 
     /** 카테고리(하위 메뉴로 들어가는 줄). */
