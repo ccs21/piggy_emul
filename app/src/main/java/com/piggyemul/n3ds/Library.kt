@@ -199,11 +199,11 @@ object Library {
                 walk(context, tree, DocumentsContract.getTreeDocumentId(tree), 0) { uri, name, size ->
                     val stamp = "$size"
                     val cached = cache.getString(uri.toString(), null)?.split('|', limit = 5)
-                    val rom = if (cached != null && cached.size == 5 && cached[0] == "v2" && cached[1] == stamp) {
+                    val rom = if (cached != null && cached.size == 5 && cached[0] == "v3" && cached[1] == stamp) {
                         Rom(uri, name, cached[2].ifEmpty { null }, cached[3] == "1", cached[4].ifEmpty { null })
                     } else {
                         Rom.read(context, uri, name).also {
-                            edit.putString(uri.toString(), "v2|$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}|${(it.title ?: "").replace('|', ' ')}")
+                            edit.putString(uri.toString(), "v3|$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}|${(it.title ?: "").replace('|', ' ')}")
                         }
                     }
                     found.add(rom)
