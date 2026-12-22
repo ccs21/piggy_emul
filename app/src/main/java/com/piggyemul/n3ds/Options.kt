@@ -113,7 +113,7 @@ object Options {
     // ── 드라이버(값이 목록에서 오는 특별한 항목) ──
     fun driver(context: Context, game: String?): String =
         game?.let { Library.prefs(context).getString(gameKey(it, "driver"), null) }
-            ?: Library.prefs(context).getString(globalKey("driver"), null) ?: Drivers.BUNDLED
+            ?: Library.prefs(context).getString(globalKey("driver"), null) ?: "system"
     fun ownDriver(context: Context, game: String): String? = Library.prefs(context).getString(gameKey(game, "driver"), null)
     fun setDriver(context: Context, game: String?, value: String?) {
         val e = Library.prefs(context).edit()

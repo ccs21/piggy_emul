@@ -16,14 +16,18 @@ object Drivers {
 
     data class Driver(val id: String, val name: String, val library: File)
 
-    /** 앱에 같이 넣은 드라이버(assets/drivers 의 zip, Mesa Turnip, MIT). 처음 한 번 풀어 둔다. */
-    const val BUNDLED = "turnip-skull-v53"
+    /** 앱에 같이 넣은 드라이버(assets/drivers 의 zip, 공식 Mesa Turnip을 저사양용으로 빌드, MIT). 처음 한 번 풀어 둔다. */
+    const val BUNDLED = "turnip-piggy"
+
+    /** 예전 버전이 풀어 둔 드라이버(스컬에서 가져온 것). 더 이상 넣지 않으므로 지운다. */
+    private const val OLD_BUNDLED = "turnip-skull-v53"
 
     fun ensureBundled(context: Context) {
         val target = File(dir(context), BUNDLED)
         val stamp = File(target, ".version")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
         if (stamp.isFile && stamp.readText() == version) return
+        File(dir(context), OLD_BUNDLED).deleteRecursively()
         target.deleteRecursively()
         target.mkdirs()
         context.assets.open("drivers/$BUNDLED.zip").use { input ->
@@ -39,8 +43,12 @@ object Drivers {
         stamp.writeText(version)
     }
 
-    fun list(context: Context): List<Driver> =
-        dir(context).listFiles { f -> f.isDirectory && f.name != "turnip" }.orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
+    /** 내장 Turnip은 Adreno 전용: 다른 GPU(Mali 등)에서는 목록에 보이지 않게 한다. */
+    fun list(context: Context): List<Driver> {
+        val adreno = systemLabel().contains("Adreno")
+        return dir(context).listFiles { f -> f.isDirectory && f.name != "turnip" && f.name != OLD_BUNDLED && (adreno || f.name != BUNDLED) }
+            .orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
+    }
 
     private fun load(folder: File): Driver? {
         val meta = File(folder, "meta.json")
@@ -109,7 +117,7 @@ object Drivers {
     /** 이 게임(또는 전역)에 고른 드라이버의 .so. 없거나 기본이면 null. */
     fun selected(context: Context, gameKey: String?): File? {
         try { ensureBundled(context) } catch (_: Exception) {}
-        // 기본값은 앱에 들어 있는 Turnip(듀오 라이트 측정: FPS는 같고 그래픽 스레드 CPU가 절반). "system" = 기기 기본.
+        // 기본값은 기기 기본 드라이버(사용자 결정: 여러 기기에서 쓰므로). 내장 Turnip은 고르면 쓴다.
         val id = Options.driver(context, gameKey).let { if (it == "system") "" else it }
         if (id.isEmpty()) return null
         return load(File(dir(context), id))?.library

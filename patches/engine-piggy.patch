@@ -25484,7 +25484,7 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..d5c56ab 100644
+index cc9046d..36add94 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -25830,6 +25830,17 @@ index cc9046d..d5c56ab 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
+@@ -1627,7 +1779,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+ /// before GL names the GPU, none for the system's or OpenGL ES; and the
+ /// drivers folder.
+ pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
+-    let defaults = settings::Defaults::with_vulkan(turnip.then_some(settings::BUILT_IN), settings::crashed() != settings::Crashed::No);
++    // Piggy: 드라이버 기본값은 기기 기본
++    let _ = turnip;
++    let defaults = settings::Defaults::default();
+     (settings::load::<Settings>(&settings::config_dir().join("settings.toml")).vulkan(defaults).flatten(), settings::drivers_dir())
+ }
+ 
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
 index 0b76b00..f535b31 100644
 --- a/frontend/src/menu.rs
@@ -26535,7 +26546,7 @@ index d9e2953..48b2813 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index c46f419..032c282 100644
+index c46f419..7ec8fca 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -411,7 +411,7 @@ impl Default for Settings {
@@ -26565,7 +26576,19 @@ index c46f419..032c282 100644
              reverse_tilt_x: false,
              reverse_tilt_y: false,
              left_invert: Invert::Off,
-@@ -814,6 +814,15 @@ pub struct Advanced {
+@@ -546,7 +546,10 @@ impl Defaults {
+     /// of, with whether the engine carries PanVK.
+     fn on(android: bool, gpu: &str, crashed: bool, carried: impl Fn() -> bool) -> Defaults {
+         if android {
+-            return Defaults::with_vulkan(turnip_draws_on(gpu).then_some(BUILT_IN), crashed);
++            // Piggy: 드라이버 기본값은 기기 기본(모든 기기에서 쓰므로). 내장 Turnip은 고르면 쓴다.
++            // 기기 기본 드라이버일 때의 원본 기본값(OpenGL ES + system)을 그대로 쓴다.
++            let _ = (gpu, crashed);
++            return Defaults::default();
+         }
+         // on any Mali the carried PanVK, also for Vulkan only turned on
+         let panvk = gpu.contains("Mali") && carried();
+@@ -814,6 +817,15 @@ pub struct Advanced {
      /// the console's second core so too, slower for most games: what runs
      /// there is mostly what the first waits for.
      pub second_core: bool,
@@ -26581,7 +26604,7 @@ index c46f419..032c282 100644
      /// the vblanks coming as fast as the frame cap shows the game's pictures.
      pub unlock_frame_rate: bool,
  }
-@@ -862,6 +871,9 @@ impl Default for Advanced {
+@@ -862,6 +874,9 @@ impl Default for Advanced {
              new3ds: false,
              third_core: false,
              second_core: false,
@@ -26591,7 +26614,7 @@ index c46f419..032c282 100644
              unlock_frame_rate: false,
          }
      }
-@@ -991,9 +1003,11 @@ pub fn drivers(dir: &Path, built_in: bool) -> Vec<(String, String)> {
+@@ -991,9 +1006,11 @@ pub fn drivers(dir: &Path, built_in: bool) -> Vec<(String, String)> {
      };
      let carried = carried_dir();
      let carried_names = carried.as_deref().map(listed).unwrap_or_default();
@@ -26601,11 +26624,11 @@ index c46f419..032c282 100644
      if built_in {
 -        drivers.push((BUILT_IN.to_owned(), format!("Turnip {TURNIP} (built in)")));
 +        let folder = dir.join(BUILT_IN);
-+        drivers.push((BUILT_IN.to_owned(), if folder.join("meta.json").is_file() { driver_label(&folder, "Turnip", "built in").replacen("Turnip for SKULL v53", "Mesa Turnip", 1) } else { format!("Turnip {TURNIP} (built in)") }));
++        drivers.push((BUILT_IN.to_owned(), if folder.join("meta.json").is_file() { driver_label(&folder, "Turnip", "built in") } else { format!("Turnip {TURNIP} (built in)") }));
      }
      if let Some(carried) = &carried {
          drivers.extend(carried_names.iter().filter(|name| !dir.join(name).join("meta.json").is_file()).map(|name| (name.clone(), driver_label(&carried.join(name), name, "built in"))));
-@@ -1026,10 +1040,18 @@ fn driver_name(name: &str) -> bool {
+@@ -1026,10 +1043,18 @@ fn driver_name(name: &str) -> bool {
  
  /// a driver's name and version from its meta.json, else its folder's name,
  /// marked as added or built in.

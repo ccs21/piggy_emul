@@ -119,6 +119,7 @@ open class SettingsActivity : RowsActivity() {
             "files" -> files()
             "about" -> {
                 row("버전", null, { version ?: "" }) {}
+                row("처음 설정 다시 하기", "국가·언어, 화면, 그래픽, 롬 폴더를 단계별로 정해요.") { SetupActivity.open(this) }
                 row("지금 업데이트 확인", "GitHub 릴리스(ccs21/piggy_emul)에서 받아요.") { Updater.check(this, force = true, then = null) }
                 row("앱·게임을 켤 때 자동 확인", null, { if (Library.global(this, "autoUpdate", true)) "켬" else "끔" }) {
                     Library.setGlobal(this, "autoUpdate", !Library.global(this, "autoUpdate", true))

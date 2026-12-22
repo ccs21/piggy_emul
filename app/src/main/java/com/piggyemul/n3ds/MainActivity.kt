@@ -74,6 +74,8 @@ class MainActivity : Activity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        // 처음 켤 때: 주요 설정 마법사(런처에서 게임을 바로 켠 경우는 제외)
+        if (SetupActivity.needed(this) && intent?.action != "com.piggyemul.n3ds.REPLAY" && Library.prefs(this).getString("resume", null) == null) SetupActivity.open(this)
         handleReplay(intent)
         // 런처에서 켜다가 업데이트로 재시작된 게임: 권한이 남아 있으면 이어서 켠다
         Library.prefs(this).getString("resume", null)?.let { pending ->
