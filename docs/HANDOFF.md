@@ -1,4 +1,75 @@
-# 이어서 작업하기 (2026-12-21 기준)
+# 이어서 작업하기 (2026-12-22 16:20 KST 기준)
+
+브랜치 `claude/project-thread-favsyj` (ccs21/piggy_emul). 최신 테스트 APK **0.7.4** (커밋 0b4f393):
+`test-builds/Piggy3DS-latest-test.apk` (Git LFS). 푸시 직후엔 캐시 때문에 옛 파일이 올 수 있으니
+`https://github.com/ccs21/piggy_emul/raw/<커밋>/test-builds/Piggy3DS-latest-test.apk` 처럼 커밋을 지정해서 받기.
+
+## 빌드
+- 리컴파일 엔진: 서브모듈 `engine`(pocket-native 0.7.1, 9753379) + `patches/engine-piggy.patch`.
+  패치 다시 만들기: `cd engine && git add -A <경로> && git diff --cached --binary 9753379 > ../patches/engine-piggy.patch`
+  빌드: `source ~/android/env.sh; LLVM_ZIP=.../llvm-18.1.8-android.zip bash scripts/build-native.sh`
+- 일반 실행 엔진(Azahar): `AZAHAR_DIR=<azahar 소스> AZ_BUILD=<빌드 폴더> bash scripts/build-azahar.sh`
+  Azahar 코어 수정은 `patches/azahar-piggy.patch`(스크립트가 자동 적용): 암호화 롬 읽는 순간 복호화,
+  "암호화 표시만 남은 풀린 롬" 평문 처리.
+- 앱: `./gradlew assembleRelease`, 버전은 app/build.gradle.kts의 기본 versionName.
+- 메뉴 글꼴: `python3 engine/tools/bake_font.py MPLUSRounded1c-Medium.ttf engine/assets/fonts/menu.font GowunDodum-Regular.ttf`
+  (google/fonts에서 받음). faces 0,1 = 15/13(상태 표시 등), 2,3,4 = 40/32/48(메뉴 전용, 반 크기로 그림).
+
+## 오늘(12/22) 끝낸 것
+- 0.6.3~0.6.4: 암호화 롬 일반 실행(FE 각성, SRW BX 켜짐). 실패하면 이유 대화상자.
+- 0.6.5~0.7.4: 리컴파일 게임 중 메뉴를 앱 설정 모양으로(화면 전체, 카드, 분홍 테두리, 큰 글자),
+  터치 조작(누르기, 밀기, 제목/키 줄 누르면 뒤로), 상태 저장 맨 위, 차 있는 슬롯 덮어쓰기 확인.
+- 0.6.8: 리컴파일 오른쪽 스틱 기본 C스틱(ZL/ZR = L2/R2).
+- 0.6.9~0.7.1: 일반 실행 게임 메뉴 = 앱 설정 화면(AzMenuActivity, :az 프로세스). 상태 저장·불러오기 맨 위,
+  슬롯은 하위 화면. 메뉴 닫으면 config.ini 다시 쓰고 reloadSettings.
+
+## 다음 할 일: 리컴파일 메뉴 설정 분류 바꾸기 (사용자 요청 12/22 16:19, 계획만 세워 둠)
+사용자: "리컴파일쪽 설정의 분류를 바꿀 수 있어?" → 앱 설정과 같은 카테고리로.
+
+메인: 상태 저장, 상태 불러오기, 상태 슬롯 / 계속하기, 설정, 멀티플레이, 이 게임 / 리셋, 끝내기
+설정: 디스플레이, 오디오, 게임패드, 그래픽, 시스템, 성능 (앱과 같은 이름·순서)
+
+항목 배치 (`engine/frontend/src/menu.rs`의 `every()`; Toggle 0~38이 한 번씩만 나와야 함)
+- 디스플레이
+  - 바로 적용(리듬게임용 묶음은 사용자가 예전과 같은 묶음을 원함 → 디스플레이 맨 위에 그대로 두는 걸 먼저 제안):
+    Toggle 0, 29, 30, 37, SoundSync, 38, FrameSkip
+  - 배치와 필터: Layout, SmallCorner, SmallSize, SmallSolid, EditLayout, Open(Filters), OwnScreens, SetDefault
+  - 화면: Aspect, Widescreen, Resolution, Smooth, Stretch, Interpolate, Rotation
+  - 오버레이: ShowFps, ShowClock, ShowBuilding, ShowSaving
+- 오디오: Toggle 37(저지연 사운드), SoundSync (바로 적용 묶음과 겹치면 어느 쪽에 둘지 사용자에게 확인)
+- 게임패드(Page::Controls): Open(Buttons), Open(Sticks), Open(Shortcuts), Buttons / 터치: TouchControls,
+  EditControls, TouchSpeed, Cursor / 기울기: ReverseTiltX, ReverseTiltY
+- 그래픽: Renderer, GpuDriver, ImportDriver / 재시작 후 적용: Toggle 12~18, 31, 19~22, 28, 33
+- 시스템: 재시작 후 적용: Language, Region, Name, Toggle 32 / 본체: PlayCoins
+- 성능: 속도: FrameCap, Toggle 36, Power, FastForward / Open(Hacks)=1~11, Open(Cpu)=23,24,34,35,
+  Open(Loading)=25~27 / 맨 아래: Restart, Compatible, Defaults
+
+코드 작업
+1. `Page`에 Display, Audio, Performance 추가(Device, Advanced는 정리). `parent()`, `heading()`, `label()`,
+   `help()`(Field::Open 설명), `ko.rs` 번역. 새 한글이 있으면 메뉴 글꼴 다시 굽기.
+2. 테스트(PAGES 목록, `parent().parent() == Main`, "Speed"/"Graphics" 직접 찾는 부분) 고치기,
+   Toggle 0~38이 한 번씩 나오는지 테스트 추가.
+3. 초안: `docs/wip/menu-categories-draft.diff` = 메인에 카테고리를 바로 늘어놓는 다른 안(설정 단계 없음).
+   빌드는 됐지만 기기 확인 안 함. `git apply docs/wip/menu-categories-draft.diff`로 patches 파일에 얹어서 씀.
+   위 계획(설정 아래 카테고리)과 다르니 쓸 부분만 가져올 것.
+
+기기 확인: MHXX 리컴파일 모드에서 새 화면을 위 표와 하나씩 맞춰 빠진 항목 찾기, 터치·패드로
+설정 › 디스플레이 › 필터까지 들어갔다 나오기, 값 하나 바꿨다 되돌리기, 다시 켜도 설정 유지.
+
+## 남은 작은 것 (급하지 않음)
+- 리컴파일 메뉴: 관성 스크롤 없음, 터치인데 "A 한 번 더" 문구, 하위 화면이 살짝 내려간 채 열림(↑ 표시),
+  한글이 앱보다 가늚(굵은 한글 글꼴 필요), 게임 중 가상 Select 버튼과 온도 표시 겹침.
+- 미확인: 차 있는 슬롯 "덮어쓸까요?" 확인, C스틱·ZL/ZR 게임 안 반응(사냥터 카메라), 리컴파일 끝내기 후 세이브 유지.
+- 끝내기 때 리컴파일 엔진 FORTIFY(destroyed mutex) 비정상 종료: 원본 엔진에도 있음, 사용자는 신경 안 씀.
+- 일반 실행 속도 최적화는 맨 뒤로(사용자 결정). 느린 게임은 리컴파일 모드로.
+- 시험용 세이브스테이트: SRW BX 일반 실행 슬롯 2(테스트 때 만든 것, 지울지 사용자 확인 필요).
+
+## 기기 연결
+- 집: 듀오 라이트가 JW-Home(`E:\클로드 작업`)에 연결. 회사: EeCS08(`C:\asdasd`).
+- 스크린샷은 PC 폴더에만(공개 저장소에 올리지 않음).
+
+---
+# 예전 기록 (2026-12-21)
 
 브랜치: `claude/project-thread-favsyj` (ccs21/piggy_emul). 최신 테스트 APK는 항상
 `test-builds/Piggy3DS-latest-test.apk` (Git LFS, 지금 0.2.9).

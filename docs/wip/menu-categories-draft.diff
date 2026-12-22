@@ -1,0 +1,314 @@
+diff --git a/patches/engine-piggy.patch b/patches/engine-piggy.patch
+index d194631..07f9f04 100644
+--- a/patches/engine-piggy.patch
++++ b/patches/engine-piggy.patch
+@@ -24789,10 +24789,10 @@ index 600c446..c5540d0 100644
+      fn a_trimui_pad_is_found_under_spruceos() {
+ diff --git a/frontend/src/ko.rs b/frontend/src/ko.rs
+ new file mode 100644
+-index 0000000..604427a
++index 0000000..d0f412c
+ --- /dev/null
+ +++ b/frontend/src/ko.rs
+-@@ -0,0 +1,697 @@
++@@ -0,0 +1,703 @@
+ +//! the menu and the screens over the game in Korean, when the system's
+ +//! language is (POCKET_NATIVE_LANG, which the Android app sets from the
+ +//! device's, else LANG): each English text the menu draws looked up whole,
+@@ -24886,6 +24886,12 @@ index 0000000..604427a
+ +/// characters, two lines of the menu.
+ +pub(crate) const KO: &[(&str, &str)] = &[
+ +    ("Off", "끔"),
+++    ("Gamepad", "게임패드"),
+++    ("GPU details", "GPU 세부 설정"),
+++    ("Quick settings, layout, filter, screens and overlay.", "바로 적용, 화면 배치, 필터, 화면, 오버레이."),
+++    ("Renderer, GPU driver and GPU details.", "렌더러, GPU 드라이버, GPU 세부 설정."),
+++    ("Buttons, sticks, shortcuts, touch and tilt.", "버튼, 스틱, 단축키, 터치, 기울기."),
+++    ("Frame cap, fast forward, speed hacks, CPU and loading.", "프레임 제한, 빨리 감기, 속도 핵, CPU, 불러오기."),
+ +    ("Overwrite the saved state?", "저장된 상태를 덮어쓸까요?"),
+ +    ("LCD grid", "LCD 격자"),
+ +    ("Scanlines", "스캔라인"),
+@@ -25010,7 +25016,7 @@ index 0000000..604427a
+ +    ("Korea", "한국"),
+ +    ("Taiwan", "대만"),
+ +    // sections
+-+    ("Display", "화면"),
+++    ("Display", "디스플레이"),
+ +    ("Performance", "성능"),
+ +    ("This game", "이 게임"),
+ +    ("Controls", "조작"),
+@@ -25838,7 +25844,7 @@ index cc9046d..d5c56ab 100644
+              // a game this far behind stays four frames behind, so the next
+              // frame still skips, rather than catching up after a long stall
+ diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
+-index 0b76b00..2df6b11 100644
++index 0b76b00..98f114c 100644
+ --- a/frontend/src/menu.rs
+ +++ b/frontend/src/menu.rs
+ @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
+@@ -25899,16 +25905,48 @@ index 0b76b00..2df6b11 100644
+  ];
+  
+  /// the paused page, the pages it opens and the pages those open.
+-@@ -237,7 +243,7 @@ impl Page {
++@@ -203,6 +209,7 @@ enum Page {
++     Multiplayer,
++     Game,
++     Advanced,
+++    Performance,
++     Hacks,
++     Graphics,
++     Cpu,
++@@ -223,7 +230,9 @@ impl Page {
++     /// the page B goes back to.
++     fn parent(self) -> Page {
++         match self {
++-            Page::Hacks | Page::Graphics | Page::Cpu | Page::Loading | Page::System => Page::Advanced,
+++            // Piggy: grouped as the app's settings
+++            Page::Hacks | Page::Cpu | Page::Loading => Page::Performance,
+++            Page::Graphics => Page::Device,
++             Page::Buttons | Page::Sticks | Page::Shortcuts => Page::Controls,
++             Page::Cheats | Page::Mods => Page::Game,
++             Page::Adding => Page::Cheats,
++@@ -237,15 +246,16 @@ impl Page {
+      /// the heading, and what the top line says it is for.
+      fn heading(self) -> (&'static str, &'static str) {
+          match self {
+ -            Page::Main => ("Pocket Native", "Paused"),
++-            Page::Settings => ("Settings", "Paused"),
++-            Page::Device => ("Device", "Paused"),
++-            Page::Controls => ("Controls", "Paused"),
+ +            Page::Main => ("Piggy 3DS", "Paused"),
+-             Page::Settings => ("Settings", "Paused"),
+-             Page::Device => ("Device", "Paused"),
+-             Page::Controls => ("Controls", "Paused"),
+-@@ -342,6 +348,21 @@ pub struct Menu {
+++            Page::Settings => ("Display", "Paused"),
+++            Page::Device => ("Graphics", "Paused"),
+++            Page::Controls => ("Gamepad", "Paused"),
+++            Page::Performance => ("Performance", "This game"),
++             Page::Multiplayer => ("Multiplayer", "All games"),
++             Page::Game => ("This game", "Paused"),
++             Page::Advanced => ("Advanced", "This game"),
++             Page::Hacks => ("Speed hacks", "This game"),
++-            Page::Graphics => ("Graphics", "This game"),
+++            Page::Graphics => ("GPU details", "This game"),
++             Page::Cpu => ("CPU", "This game"),
++             Page::Loading => ("Loading", "This game"),
++             Page::System => ("System", "This game"),
++@@ -342,6 +352,21 @@ pub struct Menu {
+      /// the save state slot picked, from 0, and when each was saved.
+      slot: usize,
+      slots: [Option<std::time::SystemTime>; STATE_SLOTS],
+@@ -25930,14 +25968,16 @@ index 0b76b00..2df6b11 100644
+  }
+  
+  pub const STATE_SLOTS: usize = 3;
+-@@ -453,15 +474,17 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
++@@ -453,21 +478,27 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+      let restart = "Requires restart";
+      match page {
+          Page::Main => vec![
++-            ("", vec![Field::Resume, Field::Open(Page::Settings), Field::Open(Page::Device), Field::Open(Page::Controls), Field::Open(Page::Multiplayer), Field::Open(Page::Game), Field::Open(Page::Advanced)]),
++-            ("", vec![Field::StateSlot, Field::SaveState, Field::LoadState]),
+ +            // Piggy: save states at the top, as the normal mode's menu
+ +            ("", vec![Field::SaveState, Field::LoadState, Field::StateSlot]),
+-             ("", vec![Field::Resume, Field::Open(Page::Settings), Field::Open(Page::Device), Field::Open(Page::Controls), Field::Open(Page::Multiplayer), Field::Open(Page::Game), Field::Open(Page::Advanced)]),
+--            ("", vec![Field::StateSlot, Field::SaveState, Field::LoadState]),
+++            ("", vec![Field::Resume]),
+++            ("", vec![Field::Open(Page::Settings), Field::Open(Page::Controls), Field::Open(Page::Device), Field::Open(Page::System), Field::Open(Page::Performance), Field::Open(Page::Multiplayer), Field::Open(Page::Game), Field::Open(Page::Advanced)]),
+              ("", vec![Field::Reset, Field::Quit]),
+          ],
+          Page::Settings => vec![
+@@ -25946,11 +25986,44 @@ index 0b76b00..2df6b11 100644
+              ("Screens", vec![Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::Rotation]),
+              ("Overlay", vec![Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving]),
+ -            ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Power, Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip, Field::FastForward]),
+++            back,
+++        ],
+++        Page::Performance => vec![
+ +            ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Power, Field::FastForward]),
+++            ("", [Page::Hacks, Page::Cpu, Page::Loading].map(Field::Open).to_vec()),
+              back,
+          ],
+          Page::Device => vec![
+-@@ -754,6 +777,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
++-            ("Touch", vec![Field::TouchControls, Field::EditControls, Field::TouchSpeed, Field::Cursor]),
++-            ("Console", vec![Field::PlayCoins]),
++             ("Graphics", vec![Field::Renderer, Field::GpuDriver, Field::ImportDriver]),
+++            ("", vec![Field::Open(Page::Graphics)]),
++             back,
++         ],
++         Page::Multiplayer => {
++@@ -516,19 +547,19 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
++         }
++         Page::Controls => vec![
++             ("", vec![Field::Open(Page::Buttons), Field::Open(Page::Sticks), Field::Open(Page::Shortcuts), Field::Buttons]),
+++            ("Touch", vec![Field::TouchControls, Field::EditControls, Field::TouchSpeed, Field::Cursor]),
++             ("Tilt", vec![Field::ReverseTiltX, Field::ReverseTiltY]),
++             back,
++         ],
++         Page::Game => vec![("Options", (0..profile.options.len()).map(Field::Option).collect()), ("", vec![Field::Amiibo, Field::Open(Page::Cheats), Field::Open(Page::Mods), Field::Back])],
++         Page::Advanced => vec![
++-            ("", [Page::Hacks, Page::Graphics, Page::Cpu, Page::Loading, Page::System].map(Field::Open).to_vec()),
++             ("", vec![Field::Restart, Field::Compatible, Field::Defaults, Field::Back]),
++         ],
++         Page::Hacks => vec![(restart, toggles(1..=11)), back],
++         Page::Graphics => vec![(restart, [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()), back],
++         Page::Cpu => vec![(restart, [toggles(23..=24), toggles(34..=35)].concat()), back],
++         Page::Loading => vec![(restart, toggles(25..=27)), back],
++-        Page::System => vec![(restart, vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]), back],
+++        Page::System => vec![(restart, vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]), ("Console", vec![Field::PlayCoins]), back],
++         Page::Buttons => vec![
++             ("", vec![Field::Layer]),
++             ("Buttons", [0, 1, 2, 3, 4, 5, 8, 9, 6, 7].map(Field::Map).to_vec()),
++@@ -754,6 +785,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+              let mut advanced = Advanced::of(game, profile);
+              return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
+          }
+@@ -25961,7 +26034,7 @@ index 0b76b00..2df6b11 100644
+          Field::FrameSkip => {
+              let skip = Advanced::of(game, profile).frame_skip;
+              ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
+-@@ -1009,6 +1036,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
++@@ -1009,6 +1044,11 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
+              *setting = !*setting;
+              game.advanced = Some(advanced);
+          }
+@@ -25973,7 +26046,7 @@ index 0b76b00..2df6b11 100644
+          Field::FrameSkip => {
+              let mut advanced = Advanced::of(game, profile);
+              advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
+-@@ -1093,6 +1125,7 @@ fn help(field: Field, profile: &Profile) -> &str {
++@@ -1093,6 +1133,7 @@ fn help(field: Field, profile: &Profile) -> &str {
+          Field::Reset => "Restart the game from the beginning.",
+          Field::Quit => if cfg!(target_os = "android") { "Return to the game list." } else { "Return to EmulationStation." },
+          Field::Toggle(index) => TOGGLES[index].3,
+@@ -25981,7 +26054,22 @@ index 0b76b00..2df6b11 100644
+          Field::FrameSkip => "Skips up to this many frames when the GPU falls behind. Off is smoother.",
+          Field::Language => "System language reported to the game.",
+          Field::Region => "System region reported to the game.",
+-@@ -1247,21 +1280,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
++@@ -1132,10 +1173,10 @@ fn help(field: Field, profile: &Profile) -> &str {
++         Field::Back => "Previous page.",
++         Field::Open(page) => match page {
++             Page::Main => "",
++-            Page::Settings => "Display, overlay and speed.",
++-            Page::Device if zakuro_gpu::VULKAN_BUILT => "Touch controls, touch cursor, Play Coins and graphics.",
++-            Page::Device => "Touch controls, touch cursor and Play Coins.",
++-            Page::Controls => "Buttons, sticks, shortcuts and tilt.",
+++            Page::Settings => "Quick settings, layout, filter, screens and overlay.",
+++            Page::Device => "Renderer, GPU driver and GPU details.",
+++            Page::Controls => "Buttons, sticks, shortcuts, touch and tilt.",
+++            Page::Performance => "Frame cap, fast forward, speed hacks, CPU and loading.",
++             Page::Multiplayer => "Local wireless and players.",
++             Page::Game => "Game options, amiibo, cheats and mods.",
++             Page::Advanced => "Per-game tweaks for speed and compatibility.",
++@@ -1247,21 +1288,26 @@ pub fn next_layout(settings: &mut Settings) -> &'static str {
+  /// text cut short with "..." to be no wider than width.
+  fn shortened(canvas: &Canvas, face: usize, text: &str, width: f32) -> String {
+      let mut text = text.to_owned();
+@@ -26012,7 +26100,7 @@ index 0b76b00..2df6b11 100644
+                  line.push(' ');
+                  line.push_str(word);
+              }
+-@@ -1397,6 +1435,68 @@ impl Menu {
++@@ -1397,6 +1443,68 @@ impl Menu {
+              self.cursor = 0;
+          }
+          (self.open, self.page, self.confirm, self.binding, self.said) = (true, Page::Main, None, None, None);
+@@ -26081,7 +26169,7 @@ index 0b76b00..2df6b11 100644
+      }
+  
+      /// whether a row waits for a key to bind, which the shortcuts leave be.
+-@@ -1443,6 +1543,10 @@ impl Menu {
++@@ -1443,6 +1551,10 @@ impl Menu {
+  
+      /// the keys held this frame, d-pad presses repeating while held.
+      pub fn input(&mut self, keys: &HashSet<u16>, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
+@@ -26092,7 +26180,7 @@ index 0b76b00..2df6b11 100644
+          // a driver the picker put in, chosen
+          match picked_news() {
+              Some(Picked::Installed(name)) => {
+-@@ -1538,6 +1642,11 @@ impl Menu {
++@@ -1538,6 +1650,11 @@ impl Menu {
+                  Action::Redraw
+              }
+              Field::Reset | Field::Restart => Action::Reset,
+@@ -26104,7 +26192,7 @@ index 0b76b00..2df6b11 100644
+              Field::SaveState => Action::SaveState,
+              Field::LoadState => Action::LoadState,
+              Field::Name => Action::EditName,
+-@@ -1716,7 +1825,7 @@ impl Menu {
++@@ -1716,7 +1833,7 @@ impl Menu {
+              }
+              Field::Layer => ("Apply to".into(), if self.all_games { "All games" } else { "This game" }.into(), false),
+              Field::StateSlot => {
+@@ -26113,7 +26201,7 @@ index 0b76b00..2df6b11 100644
+                  ("State slot".into(), format!("{} \u{b7} {saved}", self.slot + 1), false)
+              }
+              Field::Unmap if self.all_games => ("Reset to defaults".into(), String::new(), false),
+-@@ -1752,79 +1861,138 @@ impl Menu {
++@@ -1752,79 +1869,138 @@ impl Menu {
+          }
+      }
+  
+@@ -26219,8 +26307,13 @@ index 0b76b00..2df6b11 100644
+ -                (y, index) = (y + ROW, index + 1);
+ +                rows.push((y, height, Some((index, field)), "", lines, warn));
+ +                (y, index) = (y + height + 6.0, index + 1);
+-+            }
+-+        }
++             }
++         }
++-        // two lines of help above the footer
++-        let help_top = y1 - 66.0;
++-        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
++-        let scroll = (selected + ROW - height).max(0.0);
++-        let more = match (scroll > 0.0, y - scroll > height) {
+ +        let (top, bottom) = (72.0, h - 30.0);
+ +        let view = bottom - top;
+ +        // the selected row moves first, the list only once it would leave
+@@ -26231,13 +26324,8 @@ index 0b76b00..2df6b11 100644
+ +            }
+ +            if selected.0 + selected.1 + 8.0 > scroll + view {
+ +                scroll = selected.0 + selected.1 + 8.0 - view;
+-             }
+-         }
+--        // two lines of help above the footer
+--        let help_top = y1 - 66.0;
+--        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
+--        let scroll = (selected + ROW - height).max(0.0);
+--        let more = match (scroll > 0.0, y - scroll > height) {
+++            }
+++        }
+ +        let scroll = scroll.min((y - view).max(0.0)).max(0.0);
+ +        self.scroll.set(scroll);
+ +        self.title_hit.set([0.0, 0.0, w, top - 4.0]);
+@@ -26297,7 +26385,7 @@ index 0b76b00..2df6b11 100644
+              if self.confirm == Some(index) {
+                  let ask = match field {
+                      Field::Quit => "Quit? Unsaved progress is lost",
+-@@ -1833,70 +2001,91 @@ impl Menu {
++@@ -1833,70 +2009,91 @@ impl Menu {
+                      Field::Block => "Block this player?",
+                      Field::Blocked(_) => "Unblock this player?",
+                      Field::Identity => "Make a new address?",
+@@ -26421,7 +26509,7 @@ index 0b76b00..2df6b11 100644
+  /// the screen a start shows while it builds the shaders the game's list
+  /// and the kit's precache list hold, how many of how many and about how
+  /// long is left, before the game itself.
+-@@ -1907,7 +2096,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
++@@ -1907,7 +2104,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+      canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
+      centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
+      let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
+@@ -26430,7 +26518,7 @@ index 0b76b00..2df6b11 100644
+      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
+      let count = match remaining.map(|time| time.as_secs()) {
+          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
+-@@ -2095,6 +2284,31 @@ mod tests {
++@@ -2095,6 +2292,31 @@ mod tests {
+          assert!(long.is_empty(), "{long:#?}");
+      }
+  
