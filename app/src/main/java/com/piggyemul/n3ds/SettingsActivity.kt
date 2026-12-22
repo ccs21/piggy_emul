@@ -86,7 +86,7 @@ open class SettingsActivity : RowsActivity() {
             }
             "graphics" -> {
                 opt(Options.RENDERER)
-                row("GPU 드라이버", "Vulkan일 때 써요. Turnip이 앱에 들어 있어요.", { driverLabel() }) { nextDriver() }
+                row("GPU 드라이버", "Vulkan일 때 써요. Mesa Turnip이 앱에 들어 있어요.", { driverLabel() }) { nextDriver() }
                 if (game == null) {
                     row("드라이버 추가", "드라이버 zip 파일을 골라요.") {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
@@ -143,8 +143,9 @@ open class SettingsActivity : RowsActivity() {
     }
 
     private fun driverName(id: String): String {
-        if (id == "system" || id.isEmpty()) return "기기 기본"
-        return Drivers.list(this).firstOrNull { it.id == id }?.name ?: "기기 기본"
+        val system = "기기 기본 · ${Drivers.systemLabel()}".removeSuffix(" · 기기 기본")
+        if (id == "system" || id.isEmpty()) return system
+        return Drivers.list(this).firstOrNull { it.id == id }?.name ?: system
     }
 
     private fun nextDriver() {

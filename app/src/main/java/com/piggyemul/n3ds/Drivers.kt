@@ -26,15 +26,9 @@ object Drivers {
         if (stamp.isFile && stamp.readText() == version) return
         target.deleteRecursively()
         target.mkdirs()
-        context.assets.open("drivers/$BUNDLED.zip").use { input ->
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    val name = File(e.name).name
-                    if (e.isDirectory || name.isEmpty()) continue
-                    File(target, name).outputStream().use { zip.copyTo(it) }
-                }
-            }
+        // 리컴파일 엔진과 같은 원본(assets/drivers/turnip): 한 벌만 넣는다
+        for (name in context.assets.list("drivers/turnip").orEmpty()) {
+            context.assets.open("drivers/turnip/$name").use { input -> File(target, name).outputStream().use { input.copyTo(it) } }
         }
         stamp.writeText(version)
     }
@@ -48,9 +42,60 @@ object Drivers {
             val j = JSONObject(meta.readText())
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
-            else Driver(folder.name, if (folder.name == BUNDLED) "Turnip (앱 기본 포함)" else j.optString("name", folder.name), lib)
+            else Driver(folder.name, label(j, folder.name) + if (folder.name == BUNDLED) " (내장)" else "", lib)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** 드라이버 이름 + 버전. "27.0.0-devel-a650-98bc…" 같은 긴 버전은 앞의 번호 부분만. */
+    fun label(meta: JSONObject, fallback: String): String {
+        val name = meta.optString("name", fallback).ifBlank { fallback }
+        val version = shortVersion(meta.optString("driverVersion", ""))
+        return if (version.isEmpty() || name.contains(version)) name else "$name $version"
+    }
+
+    fun shortVersion(full: String): String {
+        val parts = full.trim().split('-')
+        val kept = parts.takeWhile { p -> p.isNotEmpty() && (p.all { it.isDigit() || it == '.' } || p == "devel" || p == "rc" || p.matches(Regex("rc\\d+"))) }
+        return (if (kept.isEmpty()) full.trim() else kept.joinToString("-")).take(24)
+    }
+
+    /** 기기 기본 GPU 드라이버 이름·버전(예: "Qualcomm Adreno 610 · V@0615.65"). 처음 한 번 EGL로 읽는다. */
+    @Volatile private var systemLabel: String? = null
+
+    fun systemLabel(): String {
+        systemLabel?.let { return it }
+        val label = try { readSystemDriver() } catch (_: Throwable) { null } ?: "기기 기본"
+        systemLabel = label
+        return label
+    }
+
+    private fun readSystemDriver(): String? {
+        val egl = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
+        if (!android.opengl.EGL14.eglInitialize(egl, IntArray(1), 0, IntArray(1), 0)) return null
+        try {
+            val attrs = intArrayOf(android.opengl.EGL14.EGL_RENDERABLE_TYPE, 4 /* ES2 */, android.opengl.EGL14.EGL_SURFACE_TYPE, android.opengl.EGL14.EGL_PBUFFER_BIT, android.opengl.EGL14.EGL_NONE)
+            val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+            val n = IntArray(1)
+            if (!android.opengl.EGL14.eglChooseConfig(egl, attrs, 0, configs, 0, 1, n, 0) || n[0] == 0) return null
+            val ctx = android.opengl.EGL14.eglCreateContext(egl, configs[0], android.opengl.EGL14.EGL_NO_CONTEXT, intArrayOf(android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, android.opengl.EGL14.EGL_NONE), 0)
+            val surf = android.opengl.EGL14.eglCreatePbufferSurface(egl, configs[0], intArrayOf(android.opengl.EGL14.EGL_WIDTH, 1, android.opengl.EGL14.EGL_HEIGHT, 1, android.opengl.EGL14.EGL_NONE), 0)
+            try {
+                if (!android.opengl.EGL14.eglMakeCurrent(egl, surf, surf, ctx)) return null
+                val renderer = android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER)?.trim().orEmpty()
+                val version = android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_VERSION).orEmpty()
+                // "OpenGL ES 3.2 V@0615.65 (GIT@…)" → "V@0615.65", 다른 회사는 ES 버전 뒤 첫 낱말
+                val driver = Regex("V@[0-9.]+").find(version)?.value
+                    ?: version.removePrefix("OpenGL ES").trim().split(' ').drop(1).firstOrNull().orEmpty()
+                return listOf(renderer, driver).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
+            } finally {
+                android.opengl.EGL14.eglMakeCurrent(egl, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_CONTEXT)
+                android.opengl.EGL14.eglDestroySurface(egl, surf)
+                android.opengl.EGL14.eglDestroyContext(egl, ctx)
+            }
+        } finally {
+            // eglTerminate는 하지 않는다: 같은 프로세스(:az)에서 게임이 EGL을 쓰고 있을 수 있다
         }
     }
 

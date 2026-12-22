@@ -266,7 +266,7 @@ class AzActivity : Activity(), AzNative.Listener {
             AzMenuActivity.LOAD -> quickLoad(slot)
             AzMenuActivity.RECOMPILE -> confirmRecompile()
             AzMenuActivity.QUIT -> confirm("게임 끝내기", "게임을 끝낼까요?\n저장하지 않은 진행은 사라져요.", "끝내기") { quit() }
-            AzMenuActivity.RESET -> confirm("리셋", "게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.", "리셋") { AzNative.reset() }
+            AzMenuActivity.RESET -> confirm("재시작", "게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.", "재시작") { AzNative.reset() }
         }
     }
 

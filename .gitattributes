@@ -1,1 +1,2 @@
 test-builds/*.apk filter=lfs diff=lfs merge=lfs -text
+app/src/main/assets/drivers/**/*.so filter=lfs diff=lfs merge=lfs -text

@@ -44,7 +44,7 @@ class AzMenuActivity : RowsActivity() {
     private fun root() {
         page("게임 메뉴", gameName)
         row("게임 끝내기") { done(QUIT) }
-        row("리셋", "게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요") { done(RESET) }
+        row("재시작", "게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요") { done(RESET) }
         category("상태 저장", "지금 장면을 슬롯 ${AzActivity.SLOTS}개 중 하나에 저장") { openSlots(SAVE) }
         category("상태 불러오기", "저장한 장면으로 돌아가기") { openSlots(LOAD) }
         row("계속하기") { finish() }

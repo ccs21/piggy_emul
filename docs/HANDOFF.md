@@ -1,8 +1,8 @@
 # 이어서 작업하기 (2026-12-22 16:20 KST 기준)
 
 브랜치 `claude/project-thread-favsyj` (ccs21/piggy_emul). 최신 테스트 APK **0.7.4** (커밋 0b4f393):
-`test-builds/Piggy3DS-latest-test.apk` (Git LFS). 푸시 직후엔 캐시 때문에 옛 파일이 올 수 있으니
-`https://github.com/ccs21/piggy_emul/raw/<커밋>/test-builds/Piggy3DS-latest-test.apk` 처럼 커밋을 지정해서 받기.
+`test-builds/PiggyDDDS-latest-test.apk` (Git LFS). 푸시 직후엔 캐시 때문에 옛 파일이 올 수 있으니
+`https://github.com/ccs21/piggy_emul/raw/<커밋>/test-builds/PiggyDDDS-latest-test.apk` 처럼 커밋을 지정해서 받기.
 
 ## 빌드
 - 리컴파일 엔진: 서브모듈 `engine`(pocket-native 0.7.1, 9753379) + `patches/engine-piggy.patch`.
@@ -72,8 +72,8 @@
 # 예전 기록 (2026-12-21)
 
 브랜치: `claude/project-thread-favsyj` (ccs21/piggy_emul). 최신 테스트 APK는 항상
-`test-builds/Piggy3DS-latest-test.apk` (Git LFS, 지금 0.2.9).
-기기에서 받기: https://github.com/ccs21/piggy_emul/raw/claude/project-thread-favsyj/test-builds/Piggy3DS-latest-test.apk
+`test-builds/PiggyDDDS-latest-test.apk` (Git LFS, 지금 0.2.9).
+기기에서 받기: https://github.com/ccs21/piggy_emul/raw/claude/project-thread-favsyj/test-builds/PiggyDDDS-latest-test.apk
 
 ## 지금 하던 일: 리컴파일 속도 (clang → Cranelift)
 - 목표(사용자): 듀오 라이트에서 MHXX가 **길어도 10~20분 안에** 리컴파일 끝나고 실행.
