@@ -67,7 +67,7 @@ class SetupActivity : RowsActivity() {
             3 -> {
                 page("그래픽", "처음 설정 ${step + 1}/$steps")
                 choice(Options.RENDERER)
-                note("Vulkan이 대부분 더 빨라요. 화면이 깨지거나 게임이 안 켜지면 OpenGL ES로 바꿔 보세요.")
+                note("어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요.")
                 row("GPU 드라이버", "모르면 \"기기 기본\"을 두세요.", { driverName(Options.driver(this, null)) }) { pickDriver() }
                 note("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.\nMesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요. Adreno가 아닌 기기에서는 쓸 수 없어요.")
                 nav()

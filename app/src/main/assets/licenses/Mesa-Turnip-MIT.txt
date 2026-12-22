@@ -1,4 +1,4 @@
-Mesa Turnip (Vulkan driver for Qualcomm Adreno) — bundled as drivers/turnip-piggy.zip
+Mesa Turnip (Vulkan driver for Qualcomm Adreno) — bundled as assets/drivers/turnip (from drivers/turnip-piggy.zip in the source repo)
 
 Source: official Mesa 26.3.3 release (https://mesa3d.org), unmodified source.
 Built by Piggy for low-end Adreno devices: release build, -O3, NDEBUG,

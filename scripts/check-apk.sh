@@ -8,7 +8,7 @@ need=(
   lib/arm64-v8a/libadrenotools.so
   lib/arm64-v8a/libhook_impl.so lib/arm64-v8a/libmain_hook.so lib/arm64-v8a/libfile_redirect_hook.so lib/arm64-v8a/libgsl_alloc_hook.so
   assets/adrenotools/libhook_impl.so assets/adrenotools/libmain_hook.so assets/adrenotools/libfile_redirect_hook.so assets/adrenotools/libgsl_alloc_hook.so
-  assets/drivers/turnip-piggy.zip assets/drivers/turnip/meta.json assets/drivers/turnip/libvulkan_freedreno.so
+assets/drivers/turnip/meta.json assets/drivers/turnip/libvulkan_freedreno.so
   assets/AZAHAR-LICENSE.txt assets/POCKET-NATIVE-LICENSE.txt assets/licenses/Mesa-Turnip-MIT.txt
 )
 list="$(unzip -Z1 "$apk")"

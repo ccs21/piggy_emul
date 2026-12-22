@@ -16,37 +16,34 @@ object Drivers {
 
     data class Driver(val id: String, val name: String, val library: File)
 
-    /** 앱에 같이 넣은 드라이버(assets/drivers 의 zip, 공식 Mesa Turnip을 저사양용으로 빌드, MIT). 처음 한 번 풀어 둔다. */
-    const val BUNDLED = "turnip-piggy"
+    /**
+     * 앱에 같이 넣은 드라이버(공식 Mesa Turnip을 저사양용으로 빌드, MIT). 리컴파일 엔진과 같은 자리(drivers/turnip)에
+     * 같은 파일(assets/drivers/turnip)로 풀어, 두 모드의 드라이버 목록에 한 번씩만 나오게 한다.
+     * 엔진처럼 meta.json이 다를 때만 다시 푼다.
+     */
+    const val BUNDLED = "turnip"
 
-    /** 예전 버전이 풀어 둔 드라이버(스컬에서 가져온 것). 더 이상 넣지 않으므로 지운다. */
-    private const val OLD_BUNDLED = "turnip-skull-v53"
+    /** 예전 버전이 풀어 둔 드라이버(스컬에서 가져온 것 등). 더 이상 넣지 않으므로 지운다. */
+    private val OLD = listOf("turnip-skull-v53", "turnip-piggy")
 
     fun ensureBundled(context: Context) {
+        for (old in OLD) File(dir(context), old).deleteRecursively()
         val target = File(dir(context), BUNDLED)
-        val stamp = File(target, ".version")
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
-        if (stamp.isFile && stamp.readText() == version) return
-        File(dir(context), OLD_BUNDLED).deleteRecursively()
+        val meta = context.assets.open("drivers/turnip/meta.json").use { it.readBytes() }
+        val have = File(target, "meta.json")
+        if (have.isFile && have.readBytes().contentEquals(meta) && File(target, "libvulkan_freedreno.so").isFile) return
         target.deleteRecursively()
         target.mkdirs()
-        context.assets.open("drivers/$BUNDLED.zip").use { input ->
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    val name = File(e.name).name
-                    if (e.isDirectory || name.isEmpty()) continue
-                    File(target, name).outputStream().use { zip.copyTo(it) }
-                }
-            }
+        context.assets.open("drivers/turnip/libvulkan_freedreno.so").use { input ->
+            File(target, "libvulkan_freedreno.so").outputStream().use { input.copyTo(it) }
         }
-        stamp.writeText(version)
+        have.writeBytes(meta)
     }
 
     /** 내장 Turnip은 Adreno 전용: 다른 GPU(Mali 등)에서는 목록에 보이지 않게 한다. */
     fun list(context: Context): List<Driver> {
         val adreno = systemLabel().contains("Adreno")
-        return dir(context).listFiles { f -> f.isDirectory && f.name != "turnip" && f.name != OLD_BUNDLED && (adreno || f.name != BUNDLED) }
+        return dir(context).listFiles { f -> f.isDirectory && f.name !in OLD && (adreno || f.name != BUNDLED) }
             .orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
     }
 

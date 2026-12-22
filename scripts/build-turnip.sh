@@ -1,5 +1,5 @@
 #!/bin/bash
-# 앱에 넣는 Turnip(app/src/main/assets/drivers/turnip-piggy.zip)을 공식 Mesa 소스로 다시 만든다.
+# 앱에 넣는 Turnip(drivers/turnip-piggy.zip)을 공식 Mesa 소스로 다시 만든다.
 # 저사양 Adreno(610 등)용: release -O3, NDEBUG, Cortex-A53/A73 튜닝, KGSL, Vulkan만.
 # 필요: ANDROID_NDK_HOME(source ~/android/env.sh), pip install meson mako pyyaml packaging, ninja
 set -e
@@ -50,6 +50,6 @@ cat > "$pkg/meta.json" <<J
   "libraryName": "libvulkan_freedreno.so"
 }
 J
-rm -f "$repo/app/src/main/assets/drivers/turnip-piggy.zip"
-(cd "$pkg" && zip -q -9 "$repo/app/src/main/assets/drivers/turnip-piggy.zip" meta.json libvulkan_freedreno.so)
-echo "완료: app/src/main/assets/drivers/turnip-piggy.zip ($version)"
+rm -f "$repo/drivers/turnip-piggy.zip"
+(cd "$pkg" && zip -q -9 "$repo/drivers/turnip-piggy.zip" meta.json libvulkan_freedreno.so)
+echo "완료: drivers/turnip-piggy.zip ($version)"
