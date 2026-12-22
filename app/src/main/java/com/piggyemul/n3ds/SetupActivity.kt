@@ -3,18 +3,17 @@ package com.piggyemul.n3ds
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.widget.EditText
 
 /**
  * 처음 켤 때 나오는 설정 마법사(도움말 겸). 한 단계에 한 주제만, 언제든 건너뛸 수 있다.
- * 단계: 환영 → 국가·언어·이름 → 화면 → 그래픽 → 롬 폴더 → 리컴파일 안내 4쪽(그림은 앱 화면을 예시 데이터로 그린 것).
+ * 단계: 환영 → 국가·언어·이름 → 화면 배치 → 해상도·그래픽 백엔드 → GPU 드라이버 → 롬 폴더 → 리컴파일 안내 4쪽(그림은 앱 화면을 예시 데이터로 그린 것).
  * 고른 값은 앱 설정(모든 게임 공통)에 그대로 저장되고, 나중에 설정 › 업데이트·정보에서 다시 열 수 있다.
  */
 class SetupActivity : RowsActivity() {
     private var step = 0
-    private val steps = 9
+    private val steps = 10
 
     companion object {
         private const val DONE_KEY = "setupDone"
@@ -35,8 +34,7 @@ class SetupActivity : RowsActivity() {
         out.putInt("step", step)
     }
 
-    private fun dualScreen(): Boolean =
-        (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).isNotEmpty()
+    private fun dualScreen(): Boolean = LayoutPreview.dualScreen(this)
 
     private fun show() {
         val name = getString(R.string.app_name)
@@ -56,27 +54,30 @@ class SetupActivity : RowsActivity() {
                 nav()
             }
             2 -> {
-                page("화면", "처음 설정 ${step + 1}/$steps")
-                // 화면이 둘인 기기는 배치를 고를 게 없으니 묻지 않는다. 화면이 하나인 기기만 배치를 고른다.
-                if (dualScreen()) {
-                    note("이 기기는 화면이 둘이라 3DS 위 화면은 기기 위 화면에, 아래 화면은 기기 아래 화면에 자동으로 나와요.")
-                } else {
-                    note("3DS는 화면이 두 개예요. 이 기기 한 화면에 두 화면을 어떻게 놓을지 고르세요.")
-                    choice(Options.LAYOUT, "위아래: 3DS처럼 위·아래로 · 큰 화면 + 작은 화면: 위 화면을 크게 · 좌우: 나란히 · 한 화면씩: 한 화면만 크게")
-                }
-                choice(Options.RESOLUTION)
-                note("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요.")
+                page("화면 배치", "처음 설정 ${step + 1}/$steps")
+                screenLayout()
                 nav()
             }
             3 -> {
-                page("그래픽", "처음 설정 ${step + 1}/$steps")
+                page("해상도·그래픽 백엔드", "처음 설정 ${step + 1}/$steps")
+                choice(Options.RESOLUTION)
+                note("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요.")
                 choice(Options.RENDERER)
-                note("어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요.")
-                row("GPU 드라이버", "모르면 \"기기 기본\"을 두세요.", { driverName(Options.driver(this, null)) }) { pickDriver() }
-                note("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.\nMesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요. Adreno가 아닌 기기에서는 쓸 수 없어요.")
+                note("그래픽 백엔드: 어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요.")
                 nav()
             }
             4 -> {
+                page("GPU 드라이버", "처음 설정 ${step + 1}/$steps")
+                note("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 \"기기 기본\"을 두세요.")
+                row("GPU 드라이버", null, { driverName(Options.driver(this, null)) }) { pickDriver() }
+                row("드라이버 설치", "미리 받아 둔 드라이버 zip 파일을 고르면 설치하고 바로 선택해요.") {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
+                }
+                note("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.")
+                if (Drivers.systemLabel().contains("Adreno")) note("Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요.")
+                nav()
+            }
+            5 -> {
                 page("롬 폴더", "처음 설정 ${step + 1}/$steps")
                 note("3DS 게임 파일(.3ds .cci .cxi .cia)이 든 폴더를 고르세요. 폴더는 나중에 더 추가할 수 있어요.")
                 note("고르고 나면 이어서 리컴파일 실행 안내가 나와요.")
@@ -85,7 +86,7 @@ class SetupActivity : RowsActivity() {
                 }
                 nav()
             }
-            5 -> {
+            6 -> {
                 page("리컴파일 실행이 뭐예요?", "리컴파일 안내 1/4 · 처음 설정 ${step + 1}/$steps")
                 note("게임은 기본으로 \"일반 실행\"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요.")
                 note("\"리컴파일 실행\"은 게임 코드를 이 기기에 맞게 미리 번역해 두는 방식이에요. 일반 실행에서 느리거나 소리가 늘어지는 게임이 훨씬 빨라질 수 있어요.")
@@ -94,7 +95,7 @@ class SetupActivity : RowsActivity() {
                 caption("게임 카드 아래 표시로 지금 어느 방식인지 알 수 있어요.")
                 nav()
             }
-            6 -> {
+            7 -> {
                 page("리컴파일 켜는 방법", "리컴파일 안내 2/4 · 처음 설정 ${step + 1}/$steps")
                 note("① 게임 목록에서 게임을 고르고 Y를 누르세요. 터치라면 게임을 길게 누르세요. 그 게임의 설정이 열려요.")
                 illustration { card("일반 실행", Ui.MUTED, highlight = true) }
@@ -106,9 +107,9 @@ class SetupActivity : RowsActivity() {
                 illustration { card("리컴파일: 첫 실행 때", Ui.ACCENT) }
                 nav()
             }
-            7 -> {
+            8 -> {
                 page("처음 한 번은 오래 걸려요", "리컴파일 안내 3/4 · 처음 설정 ${step + 1}/$steps")
-                note("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 10~20분, 큰 게임은 그 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요.")
+                note("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 수십 분 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요.")
                 note("리컴파일 실행으로 바꾼 게임을 처음 켜면 두 가지 중에 고르는 화면이 나와요.")
                 illustration { button("리컴파일만 하기 (가장 빠름, 화면 켜 두기)", highlight = true) }
                 illustration { button("리컴파일하면서 게임하기 (게임이 느려짐)") }
@@ -123,13 +124,45 @@ class SetupActivity : RowsActivity() {
                 note("• 상태 저장(세이브스테이트)은 방식마다 따로예요. 일반 실행에서 만든 상태 저장은 리컴파일 실행에서 불러올 수 없어요.")
                 note("• 리컴파일 실행에서 문제가 있으면 같은 곳(게임 설정 › 실행 모드)에서 \"일반 실행\"으로 되돌리면 돼요.")
                 note("• 다 끝낸 게임은 게임 설정 › \"리컴파일 결과 지우기\"로 용량을 비울 수 있어요. 세이브는 남아요.")
-                note("• 리컴파일 실행 중 설정은 게임 중 메뉴(SELECT+START)에서 바꿔요.")
+                note("• 게임 중 메뉴는 기기의 뒤로가기(버튼이나 제스처)로 열어요. 컨트롤러가 있으면 SELECT+START로도 열려요. 리컴파일 실행에서는 화면의 \"메뉴\" 터치 버튼으로도 열 수 있어요. 리컴파일 실행의 설정은 이 메뉴에서 바꿔요.")
                 note("이 안내는 설정 › 업데이트·정보 › \"처음 설정 다시 하기\"에서 다시 볼 수 있어요.")
                 nav(last = true)
             }
         }
     }
 
+
+    /** 화면 배치: 화면이 둘인 기기는 그림 안내만, 하나인 기기는 방향과 배치를 그림을 보며 고른다. */
+    private fun screenLayout() {
+        if (dualScreen()) {
+            note("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요. 따로 정할 건 없어요.")
+            illustration { LayoutPreview(this).apply { kind = LayoutPreview.Kind.DUAL } }
+            return
+        }
+        note("3DS는 화면이 두 개예요. 이 기기 한 화면에 두 화면을 어떻게 놓을지 정해요.")
+        val orientations = listOf("auto" to "자동(기기 방향 따라)", "landscape" to "가로", "portrait" to "세로")
+        row("기기 방향", "게임할 때 기기를 어떻게 들지 골라요.", { orientations.first { it.first == Library.orientation(this) }.second }) {
+            val cur = orientations.indexOfFirst { it.first == Library.orientation(this) }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("기기 방향")
+                .setSingleChoiceItems(orientations.map { it.second }.toTypedArray(), cur) { d, i ->
+                    Library.prefs(this).edit().putString("orientation", orientations[i].first).apply()
+                    d.dismiss()
+                    show()
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+        val o = Library.orientation(this)
+        if (o != "portrait") {
+            choice(Options.LAYOUT, "위아래: 3DS처럼 위·아래로 · 큰 화면 + 작은 화면: 위 화면을 크게, 아래 화면은 옆에 작게 · 좌우: 나란히 · 한 화면씩: 위 화면만 크게")
+            illustration { LayoutPreview(this).also { v -> v.kind = LayoutPreview.Kind.LANDSCAPE; onRefresh { v.layout = Options.global(this, Options.LAYOUT) } } }
+        }
+        if (o != "landscape") {
+            choice(Options.PORTRAIT_LAYOUT)
+            illustration { LayoutPreview(this).also { v -> v.kind = LayoutPreview.Kind.PORTRAIT; onRefresh { v.layout = Options.global(this, Options.PORTRAIT_LAYOUT) } } }
+        }
+    }
 
     // ── 안내 그림: 앱의 실제 카드·줄 모양을 예시 데이터로 그린 것(눌러도 아무것도 바뀌지 않음) ──
 
@@ -167,8 +200,8 @@ class SetupActivity : RowsActivity() {
             }, android.widget.LinearLayout.LayoutParams(Ui.dp(ctx, 56), Ui.dp(ctx, 56)).apply { marginEnd = Ui.dp(ctx, 12) })
             addView(android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                addView(Ui.text(ctx, "예시 게임", 15f, Ui.TEXT, bold = true))
-                addView(Ui.text(ctx, "0004000000000000", 11f, Ui.MUTED))
+                addView(Ui.text(ctx, "예시 게임", 18f, Ui.TEXT, bold = true))
+                addView(Ui.text(ctx, "0004000000000000", 14f, Ui.MUTED))
                 addView(android.widget.LinearLayout(ctx).apply { addView(Ui.chip(ctx, chip, color)) })
             }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
             if (highlight) addView(Ui.text(ctx, "Y / 길게 누르기", Ui.SIZE_HELP, Ui.ACCENT, bold = true))
@@ -266,6 +299,21 @@ class SetupActivity : RowsActivity() {
         val tree = data?.data
         if (request == 1 && result == RESULT_OK && tree != null) {
             Library.addRomFolder(this, tree)
+            refreshAll()
+        }
+        // 드라이버 설치: 성공하면 바로 그 드라이버를 고른다. 실패하면 이유를 알리고 고른 값은 그대로.
+        if (request == 2 && result == RESULT_OK && tree != null) {
+            val id = try { Drivers.import(this, tree) } catch (_: Exception) { null }
+            if (id != null) {
+                Options.setDriver(this, null, id)
+                android.widget.Toast.makeText(this, "설치하고 선택했어요", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("드라이버를 설치하지 못했어요")
+                    .setMessage("드라이버 zip 파일이 아닌 것 같아요. zip 안에 meta.json과 드라이버 .so 파일이 있어야 해요. 고른 드라이버는 그대로예요.")
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
             refreshAll()
         }
     }

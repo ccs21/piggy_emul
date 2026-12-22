@@ -24,8 +24,10 @@ object Options {
 
     // ── 디스플레이 ──
     val RESOLUTION = Opt("resolution", "내부 해상도", "높을수록 선명하지만 무거워요.", c("1" to "1배", "2" to "2배", "3" to "3배", "4" to "4배"), "2")
-    val LAYOUT = Opt("layout", "화면 배치", "화면이 하나인 기기에서 두 화면을 놓는 방식이에요. 화면이 둘인 기기는 위아래 화면에 따로 나와요.",
+    val LAYOUT = Opt("layout", "가로일 때 화면 배치", "기기를 가로로 들었을 때 3DS 두 화면을 한 화면에 놓는 방식이에요.",
         c("0" to "위아래", "2" to "큰 화면 + 작은 화면", "3" to "좌우", "1" to "한 화면씩"), "0")
+    val PORTRAIT_LAYOUT = Opt("portrait_layout", "세로일 때 화면 배치", "기기를 세로로 들었을 때 3DS 두 화면을 위아래로 놓는 방식이에요.",
+        c("0" to "폭에 꽉 차게", "2" to "3DS 원래 크기 비율"), "0")
     val RIGHT_EYE = Opt("no_right_eye", "오른쪽 눈 그리기 끄기", "입체 3D의 오른쪽 눈 화면을 그리지 않아 GPU 부담을 줄여요. 2D로만 보면 차이가 없어요.", ON_OFF, "1")
     val FILTER = Opt("linear_filter", "화면 부드럽게", "확대할 때 픽셀 경계를 부드럽게 해요.", ON_OFF, "1")
     val VSYNC = Opt("vsync", "수직 동기화", "화면 찢김을 막아요.", ON_OFF, "1")

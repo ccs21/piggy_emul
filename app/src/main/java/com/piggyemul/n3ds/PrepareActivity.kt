@@ -37,16 +37,16 @@ class PrepareActivity : Activity() {
         }
         root.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
             LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        title = Ui.text(this, "${rom.displayName}\n처음 실행 준비 중", 20f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+        title = Ui.text(this, "${rom.displayName}\n처음 실행 준비 중", 23f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
         root.addView(title)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             progressTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
         }
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 24)).apply { topMargin = Ui.dp(this@PrepareActivity, 24) })
-        status = Ui.text(this, "게임 코드를 이 기기에 맞게 리컴파일합니다. 한 번만 하면 다음부터 바로 켜집니다.", 14f, Ui.MUTED).apply { gravity = Gravity.CENTER }
+        status = Ui.text(this, "게임 코드를 이 기기에 맞게 리컴파일합니다. 한 번만 하면 다음부터 바로 켜집니다.", 17f, Ui.MUTED).apply { gravity = Gravity.CENTER }
         root.addView(status)
-        hint = Ui.text(this, "B 버튼: 뒤에서 계속하기", 12f, Ui.MUTED)
+        hint = Ui.text(this, "B 버튼: 뒤에서 계속하기", 15f, Ui.MUTED)
         root.addView(hint.apply {
             gravity = Gravity.CENTER
             setPadding(0, Ui.dp(this@PrepareActivity, 24), 0, 0)

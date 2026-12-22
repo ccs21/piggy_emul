@@ -38,8 +38,8 @@ class MainActivity : Activity() {
         }
         header.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
             LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)).apply { rightMargin = Ui.dp(this@MainActivity, 8) })
-        header.addView(Ui.text(this, getString(R.string.app_name), 24f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        count = Ui.text(this, "", 13f, Ui.MUTED)
+        header.addView(Ui.text(this, getString(R.string.app_name), 26f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        count = Ui.text(this, "", 16f, Ui.MUTED)
         header.addView(count)
         val gap = Ui.dp(this, 8)
         header.addView(Ui.button(this, "롬 폴더") { pickFolder() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         header.addView(Ui.button(this, "설정") { SettingsActivity.open(this) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
         root.addView(header)
 
-        empty = Ui.text(this, "롬 폴더를 추가하면 3DS 게임이 여기에 나옵니다.\n(.3ds .cci .cxi .cia)", 15f, Ui.MUTED).apply {
+        empty = Ui.text(this, "롬 폴더를 추가하면 3DS 게임이 여기에 나옵니다.\n(.3ds .cci .cxi .cia)", 18f, Ui.MUTED).apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
@@ -58,7 +58,7 @@ class MainActivity : Activity() {
 
         grid = GridView(this).apply {
             numColumns = GridView.AUTO_FIT
-            columnWidth = Ui.dp(this@MainActivity, 280)
+            columnWidth = Ui.dp(this@MainActivity, 320)
             horizontalSpacing = gap * 2
             verticalSpacing = gap * 2
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
@@ -185,7 +185,7 @@ class MainActivity : Activity() {
                 val p = Ui.dp(ctx, 12)
                 setPadding(p, p, p, p)
                 // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 132))
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 160))
                 addView(android.widget.ImageView(ctx).apply {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
@@ -193,8 +193,8 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(Ui.dp(ctx, 72), Ui.dp(ctx, 72)).apply { marginEnd = Ui.dp(ctx, 12); gravity = Gravity.CENTER_VERTICAL })
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(Ui.text(ctx, "", 15f, Ui.TEXT, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-                    addView(Ui.text(ctx, "", 11f, Ui.MUTED).apply { maxLines = 1 })
+                    addView(Ui.text(ctx, "", 18f, Ui.TEXT, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    addView(Ui.text(ctx, "", 14f, Ui.MUTED).apply { maxLines = 1 })
                     addView(LinearLayout(ctx))
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
             }

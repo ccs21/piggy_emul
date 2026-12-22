@@ -56,6 +56,8 @@ object AzConfig {
             appendLine("[Layout]")
             // 화면이 두 개인 기기: 첫 화면엔 위 화면만(SingleScreen), 아래 화면은 두 번째 화면에.
             appendLine("layout_option = ${if (secondScreen) 1 else s(Options.LAYOUT)}")
+            // 세로로 들었을 때는 Azahar가 portrait_layout_option을 쓴다(0 폭에 꽉 차게, 2 원래 크기 비율)
+            appendLine("portrait_layout_option = ${s(Options.PORTRAIT_LAYOUT)}")
             appendLine("[Audio]")
             appendLine("enable_audio_stretching = ${b(Options.STRETCH)}")
             appendLine("enable_realtime_audio = ${b(Options.REALTIME)}")

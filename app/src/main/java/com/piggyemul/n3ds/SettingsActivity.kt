@@ -58,13 +58,25 @@ open class SettingsActivity : RowsActivity() {
         when (cat) {
             "display" -> {
                 opt(Options.RESOLUTION)
-                opt(Options.LAYOUT)
-                if (game == null) {
+                // 화면 배치: 화면이 둘인 기기는 안내 그림만, 하나인 기기는 방향과 배치(그림으로 미리보기)
+                if (LayoutPreview.dualScreen(this)) {
+                    section("화면 배치")
+                    note("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요.")
+                    preview(LayoutPreview.Kind.DUAL, null)
+                } else {
+                    section("화면 배치")
                     val orientations = listOf("auto" to "자동", "landscape" to "가로", "portrait" to "세로")
-                    row("화면 방향", null, { orientations.first { it.first == Library.orientation(this) }.second }) {
-                        val i = orientations.indexOfFirst { it.first == Library.orientation(this) }
-                        Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
+                    if (game == null) {
+                        row("기기 방향", "게임할 때 기기를 어떻게 들지 골라요.", { orientations.first { it.first == Library.orientation(this) }.second }) {
+                            val i = orientations.indexOfFirst { it.first == Library.orientation(this) }
+                            Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
+                        }
                     }
+                    opt(Options.LAYOUT)
+                    preview(LayoutPreview.Kind.LANDSCAPE, Options.LAYOUT)
+                    opt(Options.PORTRAIT_LAYOUT)
+                    preview(LayoutPreview.Kind.PORTRAIT, Options.PORTRAIT_LAYOUT)
+                    section("기타")
                 }
                 opt(Options.RIGHT_EYE)
                 opt(Options.FILTER)
@@ -86,9 +98,9 @@ open class SettingsActivity : RowsActivity() {
             }
             "graphics" -> {
                 opt(Options.RENDERER)
-                row("GPU 드라이버", "Vulkan일 때 써요. Mesa Turnip이 앱에 들어 있어요.", { driverLabel() }) { nextDriver() }
+                row("GPU 드라이버", if (Drivers.systemLabel().contains("Adreno")) "Vulkan일 때 써요. Adreno용 Mesa Turnip이 앱에 들어 있어요." else "Vulkan일 때 써요.", { driverLabel() }) { nextDriver() }
                 if (game == null) {
-                    row("드라이버 추가", "드라이버 zip 파일을 골라요.") {
+                    row("드라이버 설치", "드라이버 zip 파일을 고르면 설치하고 바로 선택해요.") {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
                     }
                 }
@@ -126,6 +138,13 @@ open class SettingsActivity : RowsActivity() {
                 }
             }
         }
+    }
+
+    /** 화면 배치 미리보기 그림(현재 값, 게임별이면 이 게임 값). */
+    private fun preview(kind: LayoutPreview.Kind, opt: Options.Opt?) {
+        val v = LayoutPreview(this).apply { this.kind = kind; isFocusable = false }
+        list.addView(v, android.widget.LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@SettingsActivity, 6) })
+        if (opt != null) onRefresh { v.layout = Options.get(this, game, opt) }
     }
 
     /** 값 줄 하나: 누를 때마다 다음 값. 게임별이면 "공통 설정 따름"이 맨 앞. */
@@ -222,7 +241,7 @@ open class SettingsActivity : RowsActivity() {
                     Toast.makeText(this, "드라이버 zip을 읽을 수 없어요 (meta.json 필요)", Toast.LENGTH_LONG).show()
                 } else {
                     Options.setDriver(this, null, id)
-                    Toast.makeText(this, "드라이버를 넣었어요", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "설치하고 선택했어요", Toast.LENGTH_SHORT).show()
                 }
             }
             2 -> try {

@@ -21,6 +21,11 @@ abstract class RowsActivity : Activity() {
     private val rows = ArrayList<android.view.View>()
 
     protected fun page(title: String, subtitle: String? = null) {
+        // 같은 화면에서 쪽을 바꿔 그릴 때(마법사) 이전 쪽의 줄·갱신을 버린다
+        rows.clear()
+        refreshers.clear()
+        focused = false
+        firstRow = null
         val pad = Ui.dp(this, 20)
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -119,6 +124,9 @@ abstract class RowsActivity : Activity() {
     }
 
     protected fun refreshAll() = refreshers.forEach { it() }
+
+    /** 값이 바뀔 때마다 다시 그릴 것(미리보기 그림 등). */
+    protected fun onRefresh(f: () -> Unit) { refreshers.add(f); f() }
 
     override fun onResume() {
         super.onResume()

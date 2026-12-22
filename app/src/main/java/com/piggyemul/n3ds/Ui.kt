@@ -20,14 +20,14 @@ object Ui {
     const val CARD_FOCUS = 0xFF2A2F3A.toInt()  // 고른 줄
     const val ACCENT = 0xFFFF8FB3.toInt()      // 강조(값, 포커스 테두리)
     const val TEXT = 0xFFF2F3F5.toInt()        // 글자
-    const val MUTED = 0xFF9AA0AA.toInt()       // 설명 글자
+    const val MUTED = 0xFFB8BEC8.toInt()       // 설명 글자
     const val OK = 0xFF7EE0B5.toInt()
     // 글자 크기(sp)·간격(dp)
-    const val SIZE_TITLE = 22f
-    const val SIZE_LABEL = 17f
-    const val SIZE_VALUE = 15f
-    const val SIZE_HELP = 13f
-    const val SIZE_SECTION = 13f
+    const val SIZE_TITLE = 25f
+    const val SIZE_LABEL = 20f
+    const val SIZE_VALUE = 19f
+    const val SIZE_HELP = 17f
+    const val SIZE_SECTION = 16f
     const val PAD = 16
     const val RADIUS = 12
     const val FOCUS_STROKE = 2
@@ -62,7 +62,7 @@ object Ui {
         text = label
         isAllCaps = false
         setTextColor(TEXT)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         background = cardBackground(context)
         setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
         minHeight = 0
@@ -74,7 +74,7 @@ object Ui {
 
     fun chip(context: Context, label: String, color: Int) = TextView(context).apply {
         text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(color)
         background = rounded(0x22FFFFFF, dp(context, 8).toFloat())
         setPadding(dp(context, 8), dp(context, 2), dp(context, 8), dp(context, 2))
