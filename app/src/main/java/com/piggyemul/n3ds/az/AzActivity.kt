@@ -136,6 +136,8 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun showSecondScreen() {
         val other = secondDisplay() ?: return
         val p = Presentation(this, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        // 아래 화면을 터치해도 버튼 입력이 게임 화면에 그대로 오게(리컴파일 쪽 SecondScreen과 같음)
+        p.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val view = SurfaceView(p.context)
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) {}
@@ -339,7 +341,21 @@ class AzActivity : Activity(), AzNative.Listener {
 
     override fun onPause() {
         super.onPause()
+        releaseAll()
         AzNative.pause(true)
+    }
+
+    /** 입력이 다른 창으로 넘어가면 누른 채 남은 버튼·스틱을 모두 뗀다(계속 눌린 채로 움직이는 것 방지). */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) releaseAll()
+    }
+
+    private fun releaseAll() {
+        selectHeld = false
+        for (b in BUTTONS.values.toSet()) AzNative.button(b, false)
+        AzNative.stick(STICK_LEFT, 0f, 0f)
+        AzNative.stick(STICK_C, 0f, 0f)
     }
 
     /** 확인 창이 떠 있는 동안은 돌아와도 게임을 멈춘 채로 둔다. */
