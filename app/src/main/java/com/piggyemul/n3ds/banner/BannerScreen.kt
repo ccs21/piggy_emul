@@ -45,7 +45,12 @@ class BannerScreen(private val activity: Activity) {
         if (presentation != null) return
         val other = secondDisplay() ?: return
         try {
-            val p = Presentation(activity, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+            // 아래 화면을 터치해도 입력(방향키)이 목록 화면에 그대로 가게: 포커스를 받지 않고, 혹시 온 키는 목록으로 넘긴다
+            val p = object : Presentation(activity, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
+                override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = activity.dispatchKeyEvent(event)
+                override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean = activity.dispatchGenericMotionEvent(ev)
+            }
+            p.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             val ctx = p.context
             val root = FrameLayout(ctx).apply { setBackgroundColor(Ui.BG) }
                         val r = BannerRenderer(bgImage(), BG_COLOR) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
