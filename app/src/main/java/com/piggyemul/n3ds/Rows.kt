@@ -15,6 +15,8 @@ import android.widget.TextView
  */
 abstract class RowsActivity : Activity() {
     protected lateinit var list: LinearLayout
+    /** 화면 맨 아래에 고정되는 버튼 줄(마법사의 다음/이전). 쓰지 않으면 숨김. */
+    protected lateinit var bar: LinearLayout
     private val refreshers = ArrayList<() -> Unit>()
     private var focused = false
     private var firstRow: android.view.View? = null
@@ -33,7 +35,7 @@ abstract class RowsActivity : Activity() {
         }
         list.addView(Ui.text(this, title, Ui.SIZE_TITLE, Ui.TEXT, bold = true))
         if (subtitle != null) list.addView(Ui.text(this, subtitle, Ui.SIZE_HELP, Ui.MUTED))
-        setContentView(ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(Ui.BG)
             isFillViewport = true
             // 패드로 열었을 때 화면 전체가 포커스를 잡아 회색으로 덮이지 않게: 첫 줄이 포커스
@@ -41,6 +43,18 @@ abstract class RowsActivity : Activity() {
             defaultFocusHighlightEnabled = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             addView(list)
+        }
+        bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Ui.BG)
+            setPadding(pad, Ui.dp(this@RowsActivity, 8), pad, Ui.dp(this@RowsActivity, 12))
+            visibility = android.view.View.GONE
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.BG)
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bar, LinearLayout.LayoutParams(-1, -2))
         })
         list.isFocusable = false
         list.post { firstRow?.requestFocus() }
@@ -103,6 +117,19 @@ abstract class RowsActivity : Activity() {
         }
         row.setOnClickListener { onClick(); refreshAll() }
         add(row)
+    }
+
+    /** 아래 고정 줄의 버튼. weight 1씩 나눠 가진다. */
+    protected fun barButton(label: String, onClick: () -> Unit) {
+        val b = card().apply { gravity = Gravity.CENTER }
+        b.addView(Ui.text(this, label, Ui.SIZE_LABEL, Ui.TEXT, bold = true))
+        b.setOnClickListener { onClick() }
+        bar.visibility = android.view.View.VISIBLE
+        bar.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            if (bar.childCount > 0) marginStart = Ui.dp(this@RowsActivity, 8)
+        })
+        rows.add(b)
+        if (!focused) { firstRow = b; b.requestFocus(); focused = true }
     }
 
     /** 방향키 순환: 첫 줄에서 위 → 마지막 줄, 마지막 줄에서 아래 → 첫 줄. */

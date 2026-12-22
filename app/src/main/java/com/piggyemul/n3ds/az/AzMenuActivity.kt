@@ -53,7 +53,7 @@ class AzMenuActivity : RowsActivity() {
             if (!perGame || game.isEmpty()) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, game, gameName) }
         }
-        note("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 API·드라이버·New 3DS·지역·언어는 다음 실행부터예요.")
+        note("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 백엔드·드라이버·New 3DS·지역·언어는 다음 실행부터예요.")
         section("게임")
         row("리컴파일하기", "게임을 끝내고 리컴파일 모드로 바꿔요") { done(RECOMPILE) }
     }

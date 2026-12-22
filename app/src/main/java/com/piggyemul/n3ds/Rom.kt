@@ -51,6 +51,18 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             null to 0
         }
 
+        /** ExeFS의 "banner"(CBMD, 압축된 3D 배너) 원본. 암호화된 롬·CIA·없으면 null. */
+        fun banner(context: Context, uri: Uri): ByteArray? = try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val header = Header(input)
+                header.wantBanner = true
+                header.parse()
+                header.banner
+            }
+        } catch (e: Exception) {
+            null
+        }
+
         fun nameOf(context: Context, uri: Uri): String {
             if (uri.scheme == "file") return uri.lastPathSegment ?: "game.3ds"
             try {
@@ -69,6 +81,8 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
         var encrypted = false
         var title: String? = null
         var icon: ByteArray? = null
+        var wantBanner = false
+        var banner: ByteArray? = null
         /** SMDH 지역 잠금 비트(일본 1, 미국 2, 유럽 4, 호주 8, 중국 0x10, 한국 0x20, 대만 0x40). */
         var regions: Int? = null
         /** 확장 헤더 ARM11 플래그: flag1(L2 캐시·804MHz), flag2(New 3DS 메모리 모드). */
@@ -135,6 +149,17 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             val exefs = ncchOffset + le32(ncch, 0x1A0) * 0x200
             if (exefs == ncchOffset) return
             val head = readAt(exefs, 0x200) ?: return
+            if (wantBanner) {
+                for (i in 0 until 10) {
+                    if (String(head, i * 16, 8, Charsets.US_ASCII).trimEnd('\u0000') != "banner") continue
+                    val off = le32(head, i * 16 + 8)
+                    val size = le32(head, i * 16 + 12)
+                    if (size <= 0 || size > 8L * 1024 * 1024) return
+                    banner = readAt(exefs + 0x200 + off, size.toInt())
+                    return
+                }
+                return
+            }
             for (i in 0 until 10) {
                 val fname = String(head, i * 16, 8, Charsets.US_ASCII).trimEnd('\u0000')
                 if (fname == "icon") {

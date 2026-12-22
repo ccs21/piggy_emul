@@ -20,6 +20,8 @@ class MainActivity : Activity() {
     private lateinit var grid: GridView
     private lateinit var empty: TextView
     private lateinit var count: TextView
+    /** 화면이 둘인 기기: 고른 게임의 3D 배너를 아래 화면에 */
+    private val banner by lazy { com.piggyemul.n3ds.banner.BannerScreen(this) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -73,6 +75,10 @@ class MainActivity : Activity() {
                 Launch.playChecked(this@MainActivity, roms[i])
             }
             setOnItemLongClickListener { _, _, i, _ -> openSettings(roms[i]); true }
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, i: Int, id: Long) { banner.select(roms.getOrNull(i)) }
+                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+            }
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -101,7 +107,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        banner.start()
         refresh()
+    }
+
+    override fun onPause() {
+        // 게임을 켜거나 다른 화면으로 가면 아래 화면을 바로 놓아준다
+        banner.stop()
+        super.onPause()
     }
 
     private fun refresh() {
@@ -115,6 +128,7 @@ class MainActivity : Activity() {
                 grid.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
                 count.text = if (found.isEmpty()) "" else "${found.size}개"
                 if (found.isNotEmpty() && !grid.hasFocus()) grid.requestFocus()
+                banner.select(found.getOrNull(grid.selectedItemPosition))
             }
         }
     }
@@ -185,7 +199,7 @@ class MainActivity : Activity() {
                 val p = Ui.dp(ctx, 12)
                 setPadding(p, p, p, p)
                 // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 160))
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 116))
                 addView(android.widget.ImageView(ctx).apply {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
@@ -194,8 +208,7 @@ class MainActivity : Activity() {
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(Ui.text(ctx, "", 18f, Ui.TEXT, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-                    addView(Ui.text(ctx, "", 14f, Ui.MUTED).apply { maxLines = 1 })
-                    addView(LinearLayout(ctx))
+                    addView(LinearLayout(ctx), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 6) })
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
             }
             val icon = card.getChildAt(0) as android.widget.ImageView
@@ -207,8 +220,7 @@ class MainActivity : Activity() {
             }
             val info = card.getChildAt(1) as LinearLayout
             (info.getChildAt(0) as TextView).text = rom.displayName
-            (info.getChildAt(1) as TextView).text = rom.titleId ?: rom.fileName
-            val chips = info.getChildAt(2) as LinearLayout
+            val chips = info.getChildAt(1) as LinearLayout
             chips.removeAllViews()
             val recompile = Library.recompile(this@MainActivity, rom)
             chips.addView(

@@ -232,10 +232,10 @@ class SetupActivity : RowsActivity() {
 
     /** 이전 / 다음(또는 시작하기) / 건너뛰기 줄. */
     private fun nav(back: Boolean = true, last: Boolean = false) {
-        section("")
-        row(if (last) "시작하기" else "다음") { if (last) finishSetup() else go(step + 1) }
-        if (back) row("이전") { go(step - 1) }
-        if (!last) row("건너뛰기", "나머지는 기본값으로 두고 바로 시작해요.") { finishSetup() }
+        // 글씨가 커져도 늘 보이게 화면 맨 아래에 고정
+        if (back) barButton("이전") { go(step - 1) }
+        if (!last) barButton("건너뛰기") { finishSetup() }
+        barButton(if (last) "시작하기" else "다음") { if (last) finishSetup() else go(step + 1) }
     }
 
     private fun go(to: Int) {

@@ -43,7 +43,7 @@ object Options {
     val DEAD_ZONE = Opt("dead_zone", "스틱 데드존", "스틱이 저절로 움직이면 올리세요.", c("5" to "5%", "10" to "10%", "15" to "15%", "20" to "20%", "25" to "25%"), "10")
 
     // ── 그래픽 ──
-    val RENDERER = Opt("renderer", "그래픽 API", null, c("vulkan" to "Vulkan", "opengl" to "OpenGL ES"), "vulkan")
+    val RENDERER = Opt("renderer", "그래픽 백엔드", null, c("vulkan" to "Vulkan", "opengl" to "OpenGL ES"), "vulkan")
     val ASYNC_SHADERS = Opt("async_shaders", "비동기 셰이더", "처음 보는 장면에서 멈추는 대신 잠깐 덜 그려져요.", ON_OFF, "1")
     val SHADER_CACHE = Opt("shader_cache", "셰이더 캐시", "만든 셰이더를 저장해 다음 실행부터 바로 써요.", ON_OFF, "1")
     val ACCURATE_MUL = Opt("accurate_mul", "정확한 셰이더 계산", "그래픽이 깨지는 게임에서만 켜세요. 느려져요.", ON_OFF, "0")
