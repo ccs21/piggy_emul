@@ -148,7 +148,8 @@ class MainActivity : Activity() {
         if (keyCode == KeyEvent.KEYCODE_BUTTON_B) return true
         if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
             // B를 '뒤로'로 바꿔 보낸 것(대체 키)만 막는다. 기기의 진짜 뒤로가기 버튼은 패드 장치에서 와도 종료 처리.
-            if (event.flags and KeyEvent.FLAG_FALLBACK != 0) return true
+            // 레트로이드처럼 B 버튼 자체가 BACK으로 매핑된 기기: 리눅스 게임패드 버튼 스캔코드(BTN_SOUTH..BTN_THUMBR, 0x130~0x13F)면 B로 본다.
+            if (event.flags and KeyEvent.FLAG_FALLBACK != 0 || event.scanCode in 0x130..0x13F) return true
             val now = android.os.SystemClock.uptimeMillis()
             if (now - backAt < 2000) { finish(); return true }
             backAt = now
