@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         count = Ui.text(this, "", 16f, Ui.MUTED)
         header.addView(count)
         val gap = Ui.dp(this, 8)
-        header.addView(Ui.button(this, "롬 폴더") { pickFolder() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
+        header.addView(Ui.button(this, "롬 폴더") { folders() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
         header.addView(Ui.button(this, "CIA 설치") {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
@@ -133,6 +133,32 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 등록된 롬 폴더 보기: 누르면 삭제(목록에서만 빠짐), 아래에 폴더 추가. */
+    private fun folders() {
+        val list = Library.romFolders(this)
+        val names = list.map { folderName(it) }.toTypedArray()
+        val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("롬 폴더")
+            .setPositiveButton("폴더 추가") { _, _ -> pickFolder() }
+            .setNegativeButton("닫기", null)
+        if (list.isEmpty()) b.setMessage("등록된 폴더가 없습니다.")
+        else b.setItems(names) { _, i ->
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("${names[i]} 폴더를 삭제할까요?\n목록에서만 빠지고, 폴더와 게임 파일은 지워지지 않아요.")
+                .setPositiveButton("삭제") { _, _ -> Library.removeRomFolder(this, list[i]); refresh(); folders() }
+                .setNegativeButton("취소") { _, _ -> folders() }
+                .show()
+        }
+        b.show()
+    }
+
+    private fun folderName(tree: Uri): String = try {
+        val id = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val path = id.substringAfter(':', "")
+        val vol = id.substringBefore(':')
+        (if (vol == "primary") "내장 저장소" else "SD카드") + if (path.isEmpty()) "" else " / $path"
+    } catch (_: Exception) { tree.toString() }
+
     private fun pickFolder() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
     }
@@ -152,6 +178,7 @@ class MainActivity : Activity() {
         if (request == 1 && result == RESULT_OK && tree != null) {
             Library.addRomFolder(this, tree)
             refresh()
+            folders()
         }
     }
 
