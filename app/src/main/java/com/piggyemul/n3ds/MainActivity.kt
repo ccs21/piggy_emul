@@ -41,7 +41,11 @@ class MainActivity : Activity() {
         }
         header.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
             LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)).apply { rightMargin = Ui.dp(this@MainActivity, 8) })
-        header.addView(Ui.text(this, getString(R.string.app_name), 26f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(Ui.text(this, getString(R.string.app_name), 26f, Ui.TEXT, bold = true))
+        // 앱 이름 옆 작은 글씨로 현재 버전
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { null }
+        header.addView(Ui.text(this, version?.let { "v$it" } ?: "", 14f, Ui.MUTED).apply { gravity = Gravity.BOTTOM },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(this@MainActivity, 8); gravity = Gravity.BOTTOM; bottomMargin = Ui.dp(this@MainActivity, 4) })
         count = Ui.text(this, "", 16f, Ui.MUTED)
         header.addView(count)
         val gap = Ui.dp(this, 8)
