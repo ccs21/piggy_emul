@@ -181,12 +181,16 @@ public final class Game extends NativeActivity {
                     Intent again = new Intent("com.piggyemul.n3ds.REPLAY")
                             .setClassName(getPackageName(), "com.piggyemul.n3ds.MainActivity")
                             .putExtra("rom", getIntent().getStringExtra("rom"))
+                            .putExtra("fromLauncher", getIntent().getBooleanExtra("fromLauncher", false))
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     String rom = getIntent().getStringExtra("rom");
                     if (rom != null && rom.startsWith("content:")) {
                         again.setData(Uri.parse(rom));
                     }
                     startActivity(again);
+                } else if (getIntent().getBooleanExtra("fromLauncher", false)) {
+                    // 런처에서 켠 게임: 앱까지 닫아 런처로 돌아간다
+                    com.piggyemul.n3ds.Launch.exitToLauncher(Game.this);
                 }
                 finish();
                 done.countDown();

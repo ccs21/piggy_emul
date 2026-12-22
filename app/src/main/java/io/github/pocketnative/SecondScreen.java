@@ -84,7 +84,7 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 if (shown != null) {
                     return;
                 }
-                Presentation presentation = new Presentation(activity, target);
+                Presentation presentation = new Presentation(activity, target, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
                 SurfaceView view = new SurfaceView(presentation.getContext());
                 SecondScreen screen = new SecondScreen();
                 view.getHolder().addCallback(screen);
@@ -104,6 +104,23 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 try {
                     presentation.show();
                     shown = presentation;
+                    // Piggy: the whole display, with no navigation bar strip
+                    // (it showed as a white bar under the bottom screen)
+                    if (window != null) {
+                        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF000000));
+                        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+                        if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            window.setDecorFitsSystemWindows(false);
+                            android.view.WindowInsetsController insets = window.getInsetsController();
+                            if (insets != null) {
+                                insets.hide(android.view.WindowInsets.Type.systemBars());
+                                insets.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                            }
+                        }
+                        WindowManager.LayoutParams attributes = window.getAttributes();
+                        attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                        window.setAttributes(attributes);
+                    }
                 } catch (WindowManager.InvalidDisplayException error) {
                     Log.w("PocketNative", "could not show the second screen", error);
                 }

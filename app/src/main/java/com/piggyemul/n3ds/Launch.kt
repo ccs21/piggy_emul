@@ -40,6 +40,23 @@ object Launch {
         }
     }
 
+    /** 게임 목록·게임 설정에서 켤 때: 새 릴리스가 있으면 먼저 물어본다(최대 2초 기다림). */
+    fun playChecked(activity: Activity, rom: Rom) {
+        Updater.check(activity, force = false) { play(activity, rom) }
+    }
+
+    /** 런처에서 켠 게임이면 끝날 때 Piggy 앱도 같이 닫는다(런처로 바로 돌아감). */
+    @JvmStatic
+    fun exitToLauncher(activity: Activity) {
+        try {
+            val am = activity.getSystemService(android.app.ActivityManager::class.java)
+            for (task in am.appTasks) {
+                try { task.finishAndRemoveTask() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     fun buildInBackground(context: Context, rom: Rom) {
         Library.markBuilding(context, rom, true)
         val build = Intent(context, Builder::class.java)
@@ -62,16 +79,27 @@ object Launch {
         Library.migrateData(context, rom)
         SaveShare.link(context, rom)
         copyEngineLog(context, rom)
+        val prefs = Library.prefs(context)
+        val fromLauncher = prefs.getBoolean("fromLauncher", false)
+        prefs.edit().remove("fromLauncher").apply()
         val intent = if (!forceNormal && Library.recompile(context, rom)) {
             val folder = Library.gameDir(context, rom)
             folder.mkdirs()
+            // 지역·언어·이름: 앱 설정을 리컴파일 엔진의 처음 값으로(게임 중 메뉴에서 바꾸면 그쪽이 우선)
             Intent(context, Game::class.java).putExtra("game", folder.absolutePath)
                 .putExtra("root", context.filesDir.absolutePath)
+                .putExtra("piggy_language", Options.get(context, rom.key, Options.LANGUAGE))
+                .putExtra("piggy_region", Options.get(context, rom.key, Options.REGION))
+                .putExtra("piggy_name", Options.name(context))
         } else {
+            val (regions, n3ds) = Rom.details(context, rom.uri)
             Intent(context, AzActivity::class.java)
                 .putExtra("key", rom.key)
                 .putExtra("titleId", rom.titleId)
+                .putExtra("regions", regions ?: -1)
+                .putExtra("n3ds", n3ds)
         }
+        intent.putExtra("fromLauncher", fromLauncher)
         intent.putExtra("rom", rom.uri.toString())
             .putExtra("orientation", Library.orientation(context))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

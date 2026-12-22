@@ -2,6 +2,7 @@ package com.piggyemul.n3ds.az
 
 import android.content.Context
 import com.piggyemul.n3ds.Library
+import com.piggyemul.n3ds.Options
 import java.io.File
 
 /**
@@ -11,38 +12,61 @@ import java.io.File
 object AzConfig {
     fun userDir(context: Context): File = File(context.filesDir, "az").apply { mkdirs() }
 
-    fun write(context: Context, gameKey: String?, titleId: String?, secondScreen: Boolean) {
+    /**
+     * regions: 게임의 지역 잠금 비트(-1 모름). n3ds: 0 없음, 1 New 3DS 강화, 2 New 3DS 메모리 모드 필요.
+     * 돌려주는 값: 실제로 New 3DS 모드를 켰는지와, 사용자가 끔인데 켠 경우의 안내.
+     */
+    fun write(context: Context, gameKey: String?, titleId: String?, secondScreen: Boolean, regions: Int = -1, n3ds: Int = 0): String? {
         val user = userDir(context)
-        fun s(key: String, def: String) = Library.forGameStr(context, gameKey, key, def)
-        fun b(key: String, def: Boolean) = if (Library.forGameKey(context, gameKey, key, def)) "1" else "0"
+        fun s(opt: Options.Opt) = Options.get(context, gameKey, opt)
+        fun b(opt: Options.Opt) = if (Options.on(context, gameKey, opt)) "1" else "0"
 
+        var notice: String? = null
+        val new3ds = when (s(Options.NEW3DS)) {
+            "1" -> true
+            "0" -> if (n3ds == 2) { notice = "이 게임은 New 3DS가 필요해서 New 3DS 모드로 켰어요"; true } else false
+            else -> n3ds > 0
+        }
+        // 지역: 게임이 고른 지역을 지원하면 그 지역, 아니면 게임의 지역(자동)
+        val preferred = s(Options.REGION).toIntOrNull() ?: -1
+        val region = when {
+            preferred < 0 -> -1
+            regions < 0 -> preferred
+            regions and (1 shl preferred) != 0 -> preferred
+            else -> -1
+        }
+        val speed = s(Options.SPEED).toIntOrNull() ?: 100
         val ini = buildString {
             appendLine("[Core]")
             appendLine("use_cpu_jit = 1")
-            appendLine("cpu_clock_percentage = ${s("cpu_clock", "100")}")
+            appendLine("cpu_clock_percentage = ${s(Options.CPU_CLOCK)}")
             appendLine("[Renderer]")
-            appendLine("graphics_api = ${if (s("renderer", "vulkan") == "opengl") 1 else 2}")
-            appendLine("resolution_factor = ${s("resolution", "1")}")
-            appendLine("async_shader_compilation = ${b("async_shaders", true)}")
-            appendLine("use_disk_shader_cache = ${b("shader_cache", true)}")
+            appendLine("graphics_api = ${if (s(Options.RENDERER) == "opengl") 1 else 2}")
+            appendLine("resolution_factor = ${s(Options.RESOLUTION)}")
+            appendLine("async_shader_compilation = ${b(Options.ASYNC_SHADERS)}")
+            appendLine("use_disk_shader_cache = ${b(Options.SHADER_CACHE)}")
             appendLine("use_hw_shader = 1")
-            appendLine("shaders_accurate_mul = ${b("accurate_mul", false)}")
-            appendLine("use_vsync = ${b("vsync", true)}")
-            appendLine("frame_limit = ${s("frame_limit", "100")}")
+            appendLine("shaders_accurate_mul = ${b(Options.ACCURATE_MUL)}")
+            appendLine("use_vsync = ${b(Options.VSYNC)}")
+            appendLine("frame_limit = $speed")
+            appendLine("use_skip_duplicate_frames = ${b(Options.SKIP_DUPLICATE)}")
+            appendLine("disable_right_eye_render = ${b(Options.RIGHT_EYE)}")
+            appendLine("filter_mode = ${b(Options.FILTER)}")
             appendLine("texture_filter = 0")
             appendLine("[Layout]")
             // 화면이 두 개인 기기: 첫 화면엔 위 화면만(SingleScreen), 아래 화면은 두 번째 화면에.
-            appendLine("layout_option = ${if (secondScreen) 1 else 0}")
+            appendLine("layout_option = ${if (secondScreen) 1 else s(Options.LAYOUT)}")
             appendLine("[Audio]")
-            appendLine("enable_audio_stretching = ${b("audio_stretch", false)}")
-            appendLine("enable_realtime_audio = ${b("realtime_audio", false)}")
+            appendLine("enable_audio_stretching = ${b(Options.STRETCH)}")
+            appendLine("enable_realtime_audio = ${b(Options.REALTIME)}")
+            appendLine("volume = ${(s(Options.VOLUME).toIntOrNull() ?: 100) / 100.0}")
             appendLine("[Camera]")
             appendLine("camera_outer_right_name = blank")
             appendLine("camera_outer_left_name = blank")
             appendLine("camera_inner_name = blank")
             appendLine("[System]")
-            appendLine("is_new_3ds = ${b("new3ds", true)}")
-            appendLine("region_value = -1")
+            appendLine("is_new_3ds = ${if (new3ds) 1 else 0}")
+            appendLine("region_value = $region")
         }
         File(user, "config").apply { mkdirs() }.resolve("config.ini").writeText(ini)
 
@@ -53,5 +77,6 @@ object AzConfig {
             target.parentFile?.mkdirs()
             keys.copyTo(target, overwrite = true)
         }
+        return notice
     }
 }

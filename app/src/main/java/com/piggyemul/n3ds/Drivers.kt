@@ -58,7 +58,7 @@ object Drivers {
     fun selected(context: Context, gameKey: String?): File? {
         try { ensureBundled(context) } catch (_: Exception) {}
         // 기본값은 앱에 들어 있는 Turnip(듀오 라이트 측정: FPS는 같고 그래픽 스레드 CPU가 절반). "system" = 기기 기본.
-        val id = Library.forGameStr(context, gameKey, "driver", BUNDLED).let { if (it == "system") "" else it }
+        val id = Options.driver(context, gameKey).let { if (it == "system") "" else it }
         if (id.isEmpty()) return null
         return load(File(dir(context), id))?.library
     }

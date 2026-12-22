@@ -36,6 +36,21 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             return Rom(uri, name, id, encrypted, title)
         }
 
+        /** 게임을 켤 때 쓰는 정보: 지역 잠금 비트(모르면 null), New 3DS 기능 여부(0 없음, 1 강화, 2 New 3DS 메모리 모드 필요). */
+        fun details(context: Context, uri: Uri): Pair<Int?, Int> = try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val header = Header(input)
+                header.parse()
+                header.regions to when {
+                    header.n3dsFlag2 and 0x0F != 0 -> 2
+                    header.n3dsFlag1 and 0x03 != 0 -> 1
+                    else -> 0
+                }
+            } ?: (null to 0)
+        } catch (e: Exception) {
+            null to 0
+        }
+
         fun nameOf(context: Context, uri: Uri): String {
             if (uri.scheme == "file") return uri.lastPathSegment ?: "game.3ds"
             try {
@@ -54,6 +69,11 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
         var encrypted = false
         var title: String? = null
         var icon: ByteArray? = null
+        /** SMDH 지역 잠금 비트(일본 1, 미국 2, 유럽 4, 호주 8, 중국 0x10, 한국 0x20, 대만 0x40). */
+        var regions: Int? = null
+        /** 확장 헤더 ARM11 플래그: flag1(L2 캐시·804MHz), flag2(New 3DS 메모리 모드). */
+        var n3dsFlag1 = 0
+        var n3dsFlag2 = 0
         private var pos = 0L
 
         private fun readAt(offset: Long, size: Int): ByteArray? {
@@ -100,6 +120,13 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             if (encrypted) return
             // ExeFS의 "icon"(SMDH): 게임 제목과 48x48 아이콘
             val ncchOffset = if (magic == "NCSD") le32(first, 0x120) * 0x200 else 0L
+            // 확장 헤더(NCCH 바로 뒤): ARM11 로컬 시스템 능력의 New 3DS 플래그
+            if (le32(ncch, 0x180) >= 0x400) {
+                readAt(ncchOffset + 0x200, 0x400)?.let { ex ->
+                    n3dsFlag1 = ex[0x20C].toInt() and 0xFF
+                    n3dsFlag2 = ex[0x20D].toInt() and 0xFF
+                }
+            }
             val exefs = ncchOffset + le32(ncch, 0x1A0) * 0x200
             if (exefs == ncchOffset) return
             val head = readAt(exefs, 0x200) ?: return
@@ -110,6 +137,7 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
                     val smdh = readAt(exefs + 0x200 + off, 0x36C0) ?: return
                     if (String(smdh, 0, 4, Charsets.US_ASCII) != "SMDH") return
                     title = smdhTitle(smdh)
+                    regions = le32(smdh, 0x2018).toInt()
                     icon = smdh.copyOfRange(0x24C0, 0x24C0 + 48 * 48 * 2)
                     return
                 }

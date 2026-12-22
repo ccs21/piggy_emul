@@ -23,6 +23,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Options.migrate(this)
         val pad = Ui.dp(this, 20)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -38,7 +39,7 @@ class MainActivity : Activity() {
         header.addView(count)
         val gap = Ui.dp(this, 8)
         header.addView(Ui.button(this, "롬 폴더") { pickFolder() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
-        header.addView(Ui.button(this, "설정") { startActivity(Intent(this, SettingsActivity::class.java)) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
+        header.addView(Ui.button(this, "설정") { SettingsActivity.open(this) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
         root.addView(header)
 
         empty = Ui.text(this, "롬 폴더를 추가하면 3DS 게임이 여기에 나옵니다.\n(.3ds .cci .cxi .cia)", 15f, Ui.MUTED).apply {
@@ -59,7 +60,10 @@ class MainActivity : Activity() {
             clipToPadding = false
             setPadding(0, gap * 2, 0, pad)
             adapter = Adapter()
-            setOnItemClickListener { _, _, i, _ -> Launch.play(this@MainActivity, roms[i]) }
+            setOnItemClickListener { _, _, i, _ ->
+                Library.prefs(this@MainActivity).edit().remove("fromLauncher").apply()
+                Launch.playChecked(this@MainActivity, roms[i])
+            }
             setOnItemLongClickListener { _, _, i, _ -> openSettings(roms[i]); true }
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -81,6 +85,7 @@ class MainActivity : Activity() {
     private fun handleReplay(intent: Intent?) {
         if (intent?.action != "com.piggyemul.n3ds.REPLAY") return
         val uri = intent.getStringExtra("rom")?.let(Uri::parse) ?: return
+        if (intent.getBooleanExtra("fromLauncher", false)) Library.prefs(this).edit().putBoolean("fromLauncher", true).apply()
         Launch.start(this, Rom.read(this, uri))
     }
 
@@ -121,12 +126,32 @@ class MainActivity : Activity() {
         startActivity(Intent(this, GameSettingsActivity::class.java).setData(rom.uri).putExtra("name", rom.fileName))
     }
 
+    private var backAt = 0L
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // 패드 B는 앱을 끄지 않는다(안드로이드가 B를 '뒤로'로 바꾸지 않게 여기서 먹는다)
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) return true
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            // 패드에서 온 '뒤로'(B를 뒤로로 보내는 기기)도 끄지 않는다
+            val fromPad = event.source and android.view.InputDevice.SOURCE_GAMEPAD == android.view.InputDevice.SOURCE_GAMEPAD ||
+                event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK
+            if (fromPad) return true
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - backAt < 2000) { finish(); return true }
+            backAt = now
+            android.widget.Toast.makeText(this, "한 번 더 누르면 종료됩니다", android.widget.Toast.LENGTH_SHORT).show()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_Y || keyCode == KeyEvent.KEYCODE_MENU) {
             val i = grid.selectedItemPosition
             if (i >= 0 && i < roms.size) { openSettings(roms[i]); return true }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     private inner class Adapter : BaseAdapter() {

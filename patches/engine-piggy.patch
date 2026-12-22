@@ -5164,10 +5164,10 @@ index f136f53..1d07f49 100644
              extras: picked.as_deref(),
          };
 diff --git a/android/src/lib.rs b/android/src/lib.rs
-index 0ca55c6..0a53b18 100644
+index 0ca55c6..fd52353 100644
 --- a/android/src/lib.rs
 +++ b/android/src/lib.rs
-@@ -58,10 +58,55 @@ fn android_main(app: AndroidApp) {
+@@ -58,10 +58,61 @@ fn android_main(app: AndroidApp) {
      let _ = KEYBOARD.set(keys::read(&own.join("config").join("keyboard.txt")));
      set_up(&own, &folder, &root, &data);
      unpack_drivers(&app, &own);
@@ -5178,6 +5178,12 @@ index 0ca55c6..0a53b18 100644
 +        std::env::set_var("ZAKURO_RECOMPILED", code);
 +    }
 +    // the device's language, which the menu speaks when it is Korean
++    // Piggy: the app's console language, region and name
++    for (extra, name) in [("piggy_language", "PIGGY_LANGUAGE"), ("piggy_region", "PIGGY_REGION"), ("piggy_name", "PIGGY_NAME")] {
++        if let Ok(Some(value)) = string_extra(&app, extra) {
++            std::env::set_var(name, value);
++        }
++    }
 +    if let Ok(Some(lang)) = string_extra(&app, "lang") {
 +        std::env::set_var("POCKET_NATIVE_LANG", lang);
 +    }
@@ -5225,7 +5231,7 @@ index 0ca55c6..0a53b18 100644
      }));
  
      // the screens can only go up once the activity has its window
-@@ -176,6 +221,24 @@ fn android_main(app: AndroidApp) {
+@@ -176,6 +227,24 @@ fn android_main(app: AndroidApp) {
      }
  }
  
@@ -5250,7 +5256,7 @@ index 0ca55c6..0a53b18 100644
  /// the frontend's places and switches, as engine/run gives them on ArkOS.
  fn set_up(own: &Path, folder: &Path, root: &Folders, data: &Path) {
      let _ = std::env::set_current_dir(folder);
-@@ -321,11 +384,20 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) ->
+@@ -321,11 +390,20 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) ->
              }
              match key.action() {
                  KeyAction::Down => {
@@ -5274,7 +5280,7 @@ index 0ca55c6..0a53b18 100644
                  }
                  _ => {}
              }
-@@ -379,10 +451,17 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) ->
+@@ -379,10 +457,17 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) ->
                      (UP, axis(Axis::HatY) < -0.5),
                      (DOWN, axis(Axis::HatY) > 0.5),
                  ];
@@ -5293,7 +5299,7 @@ index 0ca55c6..0a53b18 100644
                          pad.keys.remove(&code);
                      }
                  }
-@@ -478,6 +557,11 @@ fn finish(code: i32) {
+@@ -478,6 +563,11 @@ fn finish(code: i32) {
      }
  }
  
@@ -12916,7 +12922,7 @@ index 0000000..e762fc7
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..df04e0d 100644
+index cc9046d..30a6469 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -12941,13 +12947,57 @@ index cc9046d..df04e0d 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -267,6 +273,15 @@ pub fn run(mut args: Vec<String>) {
+@@ -248,8 +254,42 @@ pub fn run(mut args: Vec<String>) {
+     let mut game: GameSettings = settings::load(&game_path);
+     // a game made only for Europe or Australia starts on a console of its own
+     // region, one only for Korea, China or Taiwan in its language too
+-    let told = settings::told(&game_path);
++    let mut told = settings::told(&game_path);
+     layout::set_flat(game.flat == Some(true));
++    // Piggy: the app's console language and region as the game's first
++    // ones, and again while the game's own still are what the app last gave
++    // it: one changed in this menu stays the game's own
++    let piggy = |name: &str| std::env::var(name).ok().and_then(|value| value.trim().parse::<u8>().ok());
++    let applied_path = data.join("piggy-system.txt");
++    let applied: Vec<u8> = std::fs::read_to_string(&applied_path).unwrap_or_default().split_whitespace().filter_map(|value| value.parse().ok()).collect();
++    let piggy_language = piggy("PIGGY_LANGUAGE");
++    let piggy_region = piggy("PIGGY_REGION");
++    if let Some(language) = piggy_language {
++        if !told.0 || applied.first() == Some(&game.language) {
++            game.language = language;
++            told.0 = true;
++        }
++    }
++    let mut piggy_regions = None;
++    if let Some(preferred) = piggy_region {
++        if !told.1 || applied.get(1) == Some(&game.region) {
++            told.1 = false;
++            piggy_regions = Some(preferred);
++        }
++    }
++    if let (Some(preferred), Some(regions)) = (piggy_regions, loader::region_lockout(&path)) {
++        // the app's region if the game is sold there, else one of its own
++        let own = [1u8, 0, 2, 3, 5, 4, 6].into_iter().find(|region| regions & (1 << region) != 0);
++        game.region = if preferred < 7 && regions & (1 << preferred) != 0 { preferred } else { own.unwrap_or(game.region) };
++        if game.region == 5 && piggy_language.is_none() {
++            game.language = zakuro_core::services::cfg::LANGUAGE_KOREAN;
++        }
++        log::info!("Piggy: console region {} and language {}", game.region, game.language);
++        told.1 = true;
++    }
++    if piggy_language.is_some() || piggy_region.is_some() {
++        let _ = std::fs::write(&applied_path, format!("{} {}\n", game.language, game.region));
++    }
+     if let (false, Some(regions)) = (told.1, loader::region_lockout(&path)) {
+         let (region, language, name) = match regions {
+             _ if regions & 2 != 0 => (game.region, game.language, ""),
+@@ -267,6 +307,15 @@ pub fn run(mut args: Vec<String>) {
              }
              log::info!("a game for {name}, it starts on a console of its region");
          }
 +        // on a Korean device the console speaks Korean, and is Korean for a
 +        // game sold there: a game of another region keeps its own
-+        if ko::korean() {
++        if ko::korean() && piggy_language.is_none() {
 +            game.language = zakuro_core::services::cfg::LANGUAGE_KOREAN;
 +            if regions & 0x20 != 0 {
 +                game.region = zakuro_core::services::cfg::REGION_KOREA;
@@ -12957,7 +13007,26 @@ index cc9046d..df04e0d 100644
      }
      let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
      let advanced = Advanced::of(&game, &profile);
-@@ -299,6 +314,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -275,6 +324,18 @@ pub fn run(mut args: Vec<String>) {
+     let settings_path = config_dir.join("settings.toml");
+     let mut settings: Settings = settings::load(&settings_path);
+     settings.upgrade();
++    // Piggy: the app's console name, while the name still is the default or
++    // the one the app last gave
++    if let Ok(name) = std::env::var("PIGGY_NAME") {
++        let name: String = name.trim().chars().take(10).collect();
++        let applied_name = config_dir.join("piggy-name.txt");
++        let last = std::fs::read_to_string(&applied_name).unwrap_or_default();
++        if !name.is_empty() && (settings.name == "Player" || settings.name == last.trim()) && settings.name != name {
++            settings.name = name.clone();
++            settings::save(&settings_path, &settings);
++        }
++        let _ = std::fs::write(&applied_name, name);
++    }
+     // what draws, once GL names the GPU, Vulkan marked as it starts so that
+     // a crash shows at the next start, which draws with OpenGL ES, a player's
+     // own choice of Vulkan turned back too for the game to start at all
+@@ -299,6 +360,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -12968,7 +13037,7 @@ index cc9046d..df04e0d 100644
      settings.show_screens_of(&mut game);
      // on any display, the programs the start prepares made able to widen
      if settings.widescreen == Widescreen::On {
-@@ -326,6 +345,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -326,6 +391,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -12980,7 +13049,7 @@ index cc9046d..df04e0d 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -335,6 +359,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -335,6 +405,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -12988,7 +13057,7 @@ index cc9046d..df04e0d 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -408,6 +433,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -408,6 +479,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -12998,7 +13067,7 @@ index cc9046d..df04e0d 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -603,10 +631,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,10 +677,18 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -13017,7 +13086,7 @@ index cc9046d..df04e0d 100644
      // ZAKURO_PROBE_PACED keeps a probe to the panel's pace, for loads that take real time
      let paced = probe.is_none() || std::env::var_os("ZAKURO_PROBE_PACED").is_some();
      loop {
-@@ -614,8 +650,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -614,8 +696,16 @@ pub fn run(mut args: Vec<String>) {
          let saving = zakuro_core::services::host_archive::saving(&data);
          let (mut keys, mut axes, fingers, second_touch, pad_used, motion) = {
              let mut pad = pad.lock().unwrap();
@@ -13035,7 +13104,7 @@ index cc9046d..df04e0d 100644
              pad.let_go.clear();
              pad.lifted.clear();
              (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.motion)
-@@ -870,6 +914,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +960,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -13045,7 +13114,7 @@ index cc9046d..df04e0d 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1285,7 +1332,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1378,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -13061,7 +13130,7 @@ index cc9046d..df04e0d 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1363,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1409,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -13069,7 +13138,7 @@ index cc9046d..df04e0d 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1381,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1427,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -13079,7 +13148,7 @@ index cc9046d..df04e0d 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1429,6 +1487,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1533,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -13107,7 +13176,7 @@ index cc9046d..df04e0d 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1539,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1585,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -13119,7 +13188,7 @@ index cc9046d..df04e0d 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..3660bf2 100644
+index 0b76b00..223cfcf 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -103,6 +103,7 @@ enum Field {
@@ -13148,12 +13217,15 @@ index 0b76b00..3660bf2 100644
  ];
  
  /// the paused page, the pages it opens and the pages those open.
-@@ -461,7 +464,8 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+@@ -458,10 +461,11 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+             ("", vec![Field::Reset, Field::Quit]),
+         ],
+         Page::Settings => vec![
++            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::Toggle(37), Field::SoundSync, Field::Toggle(38), Field::FrameSkip]),
              ("Layout and filter", vec![Field::Layout, Field::SmallCorner, Field::SmallSize, Field::SmallSolid, Field::EditLayout, Field::Open(Page::Filters), Field::OwnScreens, Field::SetDefault]),
              ("Screens", vec![Field::Aspect, Field::Widescreen, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::Rotation]),
              ("Overlay", vec![Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving]),
 -            ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Power, Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip, Field::FastForward]),
-+            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::Toggle(37), Field::SoundSync, Field::Toggle(38), Field::FrameSkip]),
 +            ("Speed", vec![Field::FrameCap, Field::Toggle(36), Field::Power, Field::FastForward]),
              back,
          ],
@@ -13352,9 +13424,27 @@ index d9e2953..48b2813 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index c46f419..d47d576 100644
+index c46f419..75c4c07 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
+@@ -411,7 +411,7 @@ impl Default for Settings {
+             stretched: Stretch::Off,
+             aspect: Aspect::Original,
+             widescreen: Widescreen::Auto,
+-            resolution: if strong() { 2.0 } else { 1.0 },
++            resolution: 2.0,
+             interpolation: false,
+             interpolate_to: 0,
+             show_fps: false,
+@@ -419,7 +419,7 @@ impl Default for Settings {
+             show_building: true,
+             show_saving: true,
+             rotation: Rotation::Auto,
+-            frame_cap: if strong() { 60 } else { 30 },
++            frame_cap: 60,
+             power: Power::Performance,
+             fast_forward: 2,
+             touch_speed: Speed::Normal,
 @@ -814,6 +814,15 @@ pub struct Advanced {
      /// the console's second core so too, slower for most games: what runs
      /// there is mostly what the first waits for.

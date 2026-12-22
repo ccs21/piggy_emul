@@ -1,89 +1,224 @@
 package com.piggyemul.n3ds
 
+import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.widget.EditText
 import android.widget.Toast
+import com.piggyemul.n3ds.az.CiaActivity
 import java.io.File
 
-/** 전역 설정: 새 게임의 기본 실행 모드, 화면 방향, 콘솔 키, 롬 폴더, 업데이트. */
+/**
+ * 설정. extra가 없으면 카테고리 목록, "cat"이 있으면 그 카테고리의 항목.
+ * "game"(게임 키)이 있으면 그 게임만의 값: 각 항목의 기본은 "공통 설정 따름".
+ */
 class SettingsActivity : RowsActivity() {
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        page("설정", "Piggy 3DS " + packageManager.getPackageInfo(packageName, 0).versionName)
+    private var game: String? = null
+    private var gameName: String? = null
 
-        section("실행")
-        row("기본 실행 모드", "게임별 설정이 없는 게임에 적용됩니다.", { if (Library.global(this, "recompile", false)) "리컴파일 실행" else "일반 실행" }) {
-            Library.setGlobal(this, "recompile", !Library.global(this, "recompile", false))
-        }
-        val orientations = listOf("auto" to "자동", "landscape" to "가로", "portrait" to "세로")
-        row("화면 방향", null, { orientations.first { it.first == Library.orientation(this) }.second }) {
-            val i = orientations.indexOfFirst { it.first == Library.orientation(this) }
-            Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
-        }
+    companion object {
+        /** 카테고리: id, 이름, 설명, 게임별로도 있는지. 사용자가 자주 만지는 것부터. */
+        val CATEGORIES = listOf(
+            Triple("display", "디스플레이", "해상도, 화면 배치, 오른쪽 눈, FPS 표시") to true,
+            Triple("audio", "오디오", "음량, 소리 늘이기, 실시간 오디오") to true,
+            Triple("gamepad", "게임패드", "버튼 배치, 스틱 데드존, 단축키") to true,
+            Triple("graphics", "그래픽", "Vulkan/OpenGL, GPU 드라이버, 셰이더") to true,
+            Triple("system", "시스템", "New 3DS 모드, 지역, 언어, 사용자 이름") to true,
+            Triple("performance", "성능", "게임 속도, CPU 클럭") to true,
+            Triple("mode", "실행 모드", "새 게임의 기본 실행 모드, 화면 방향") to false,
+            Triple("files", "파일", "롬 폴더, CIA 설치, 콘솔 키") to false,
+            Triple("about", "업데이트·정보", "업데이트 확인, 버전") to false,
+        )
 
-        section("일반 실행 (그래픽)")
-        cycle("렌더러", "renderer", listOf("vulkan" to "Vulkan", "opengl" to "OpenGL ES"))
-        row("그래픽 드라이버", "Vulkan일 때 씁니다. Turnip이 앱에 기본으로 들어 있어요.", { driverName() }) {
-            Drivers.ensureBundled(this)
-            val ids = listOf("system") + Drivers.list(this).map { it.id }
-            val i = ids.indexOf(Library.globalStr(this, "driver", Drivers.BUNDLED))
-            Library.setGlobalStr(this, "driver", ids[(i + 1) % ids.size])
-        }
-        row("드라이버 추가", "드라이버 zip 파일을 고릅니다.") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
-        }
-        cycle("내부 해상도", "resolution", listOf("1" to "1배 (가장 가벼움)", "2" to "2배", "3" to "3배"))
-        toggle("비동기 셰이더 컴파일", "처음 보는 장면에서 멈추는 대신 잠깐 덜 그려집니다.", "async_shaders", true)
-        toggle("FPS 표시", "게임 화면 오른쪽 위에 초당 프레임과 속도를 표시합니다. 게임 메뉴에서도 켜고 끌 수 있어요.", "show_fps", false)
-        toggle("셰이더 캐시", "한 번 만든 셰이더를 저장해 다음 실행부터 바로 씁니다.", "shader_cache", true)
-
-        section("파일")
-        row("롬 폴더", null, { "${Library.romFolders(this).size}개" }) {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
-        }
-        row("콘솔 키 (aes_keys.txt)", "암호화된 게임과 .cia를 리컴파일할 때 필요합니다.", { if (Library.keysFile(this).isFile) "있음" else "없음" }) {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
-        }
-
-        section("업데이트")
-        row("지금 업데이트 확인", "GitHub 릴리스(ccs21/piggy_emul)에서 받습니다.") { Updater.check(this, force = true, then = null) }
-        row("앱을 켤 때 자동 확인", null, { if (Library.global(this, "autoUpdate", true)) "켬" else "끔" }) {
-            Library.setGlobal(this, "autoUpdate", !Library.global(this, "autoUpdate", true))
+        fun open(context: Context, category: String? = null, game: String? = null, gameName: String? = null) {
+            context.startActivity(Intent(context, SettingsActivity::class.java)
+                .putExtra("cat", category).putExtra("game", game).putExtra("gameName", gameName))
         }
     }
 
-    private fun driverName(): String {
-        val id = Library.globalStr(this, "driver", Drivers.BUNDLED)
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        Options.migrate(this)
+        game = intent.getStringExtra("game")
+        gameName = intent.getStringExtra("gameName")
+        val cat = intent.getStringExtra("cat")
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        if (cat == null) {
+            page("설정", "Piggy 3DS $version · 모든 게임에 적용")
+            for ((info, _) in CATEGORIES) category(info.second, info.third) { open(this, info.first) }
+            return
+        }
+        val title = CATEGORIES.first { it.first.first == cat }.first.second
+        page(title, if (game != null) "$gameName · 이 게임만" else "모든 게임에 적용")
+        when (cat) {
+            "display" -> {
+                opt(Options.RESOLUTION)
+                opt(Options.LAYOUT)
+                if (game == null) {
+                    val orientations = listOf("auto" to "자동", "landscape" to "가로", "portrait" to "세로")
+                    row("화면 방향", null, { orientations.first { it.first == Library.orientation(this) }.second }) {
+                        val i = orientations.indexOfFirst { it.first == Library.orientation(this) }
+                        Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
+                    }
+                }
+                opt(Options.RIGHT_EYE)
+                opt(Options.FILTER)
+                opt(Options.VSYNC)
+                opt(Options.SHOW_FPS)
+                note("프레임 제한은 성능 › 게임 속도 제한(100% = 60fps)으로 정해요.")
+            }
+            "audio" -> {
+                opt(Options.VOLUME)
+                opt(Options.STRETCH)
+                opt(Options.REALTIME)
+                note("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(SELECT+START) › 설정 › 바로 적용에 있어요.")
+            }
+            "gamepad" -> {
+                opt(Options.BUTTONS)
+                opt(Options.DEAD_ZONE)
+                section("단축키 (일반 실행)")
+                note("SELECT + START: 게임 메뉴\nSELECT + L: 상태 저장(슬롯 1)\nSELECT + R: 상태 불러오기(슬롯 1)\n뒤로: 게임 메뉴")
+            }
+            "graphics" -> {
+                opt(Options.RENDERER)
+                row("GPU 드라이버", "Vulkan일 때 써요. Turnip이 앱에 들어 있어요.", { driverLabel() }) { nextDriver() }
+                if (game == null) {
+                    row("드라이버 추가", "드라이버 zip 파일을 골라요.") {
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
+                    }
+                }
+                opt(Options.ASYNC_SHADERS)
+                opt(Options.SHADER_CACHE)
+                opt(Options.ACCURATE_MUL)
+            }
+            "system" -> {
+                opt(Options.NEW3DS)
+                opt(Options.REGION)
+                opt(Options.LANGUAGE)
+                if (game == null) {
+                    row("사용자 이름", "게임에 보이는 본체 이름이에요(최대 10자).", { Options.name(this) }) { editName() }
+                }
+                note("지역·언어·이름은 리컴파일 실행에도 처음 값으로 넘어가요. 게임 중 메뉴에서 바꾸면 그 게임은 바꾼 값을 써요.")
+            }
+            "performance" -> {
+                opt(Options.SPEED)
+                opt(Options.CPU_CLOCK)
+                opt(Options.SKIP_DUPLICATE)
+                note("메모리: New 3DS 모드를 켜면 게임이 쓸 수 있는 메모리가 늘어나요(시스템). 리컴파일 실행의 작은 텍스처 캐시 등은 게임 중 메뉴 › 고급 설정에 있어요.")
+            }
+            "mode" -> {
+                row("기본 실행 모드", "게임별 설정이 없는 게임에 적용돼요.", { if (Library.global(this, "recompile", false)) "리컴파일 실행" else "일반 실행" }) {
+                    Library.setGlobal(this, "recompile", !Library.global(this, "recompile", false))
+                }
+            }
+            "files" -> files()
+            "about" -> {
+                row("버전", null, { version ?: "" }) {}
+                row("지금 업데이트 확인", "GitHub 릴리스(ccs21/piggy_emul)에서 받아요.") { Updater.check(this, force = true, then = null) }
+                row("앱·게임을 켤 때 자동 확인", null, { if (Library.global(this, "autoUpdate", true)) "켬" else "끔" }) {
+                    Library.setGlobal(this, "autoUpdate", !Library.global(this, "autoUpdate", true))
+                }
+            }
+        }
+    }
+
+    /** 값 줄 하나: 누를 때마다 다음 값. 게임별이면 "공통 설정 따름"이 맨 앞. */
+    private fun opt(opt: Options.Opt) {
+        val g = game
+        row(opt.label, opt.help, {
+            if (g == null) Options.label(opt, Options.global(this, opt))
+            else Options.own(this, g, opt)?.let { Options.label(opt, it) } ?: "공통 (${Options.label(opt, Options.global(this, opt))})"
+        }) { Options.next(this, g, opt) }
+    }
+
+    private fun driverLabel(): String {
+        val g = game
+        if (g != null && Options.ownDriver(this, g) == null) return "공통 (${driverName(Options.driver(this, null))})"
+        return driverName(Options.driver(this, g))
+    }
+
+    private fun driverName(id: String): String {
         if (id == "system" || id.isEmpty()) return "기기 기본"
         return Drivers.list(this).firstOrNull { it.id == id }?.name ?: "기기 기본"
     }
 
-    private fun cycle(label: String, key: String, options: List<Pair<String, String>>, help: String? = null) {
-        row(label, help, { options.firstOrNull { it.first == Library.globalStr(this, key, options[0].first) }?.second ?: options[0].second }) {
-            val i = options.indexOfFirst { it.first == Library.globalStr(this, key, options[0].first) }
-            Library.setGlobalStr(this, key, options[(i + 1) % options.size].first)
+    private fun nextDriver() {
+        Drivers.ensureBundled(this)
+        val ids = listOf("system") + Drivers.list(this).map { it.id }
+        val g = game
+        if (g == null) {
+            val i = ids.indexOf(Options.driver(this, null))
+            Options.setDriver(this, null, ids[(i + 1) % ids.size])
+        } else {
+            val own = Options.ownDriver(this, g)
+            val i = if (own == null) -1 else ids.indexOf(own)
+            Options.setDriver(this, g, if (i + 1 >= ids.size) null else ids[i + 1])
         }
     }
 
-    private fun toggle(label: String, help: String?, key: String, default: Boolean) {
-        row(label, help, { if (Library.global(this, key, default)) "켬" else "끔" }) {
-            Library.setGlobal(this, key, !Library.global(this, key, default))
+    private fun editName() {
+        val input = EditText(this).apply { setText(Options.name(this@SettingsActivity)); setSingleLine() }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("사용자 이름")
+            .setView(input)
+            .setPositiveButton("저장") { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun files() {
+        section("롬 폴더")
+        for (tree in Library.romFolders(this)) {
+            row(folderName(tree), "누르면 목록에서 빼요(파일은 그대로).") {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("${folderName(tree)} 폴더를 목록에서 뺄까요? 파일은 지워지지 않아요.")
+                    .setPositiveButton("빼기") { _, _ -> Library.removeRomFolder(this, tree); recreate() }
+                    .setNegativeButton("취소", null)
+                    .show()
+            }
+        }
+        row("+ 롬 폴더 추가", "여러 폴더를 등록할 수 있어요.") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
+        }
+        section("설치")
+        row("CIA 설치", "게임 업데이트·DLC·게임(.cia)을 설치해요. 일반 실행에서 쓰여요.") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
+        }
+        row("콘솔 키 (aes_keys.txt)", "암호화된 게임·CIA에 필요해요.", { if (Library.keysFile(this).isFile) "있음" else "없음" }) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
         }
     }
+
+    private fun folderName(tree: Uri): String = try {
+        DocumentsContract.getTreeDocumentId(tree).substringAfterLast(':').ifEmpty { "SD카드" }
+    } catch (_: Exception) { tree.toString() }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
-        val uri = data?.data ?: return
-        if (result != RESULT_OK) return
+        if (result != RESULT_OK || data == null) return
+        if (request == 4) {
+            val uris = ArrayList<Uri>()
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
+            if (uris.isEmpty()) data.data?.let(uris::add)
+            if (uris.isNotEmpty()) startActivity(Intent(this, CiaActivity::class.java)
+                .putParcelableArrayListExtra("uris", uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .also { i -> i.clipData = android.content.ClipData.newRawUri("cia", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } } })
+            return
+        }
+        val uri = data.data ?: return
         when (request) {
-            1 -> Library.addRomFolder(this, uri)
+            1 -> { Library.addRomFolder(this, uri); recreate() }
             3 -> {
                 val id = try { Drivers.import(this, uri) } catch (e: Exception) { null }
                 if (id == null) {
-                    Toast.makeText(this, "드라이버 zip을 읽을 수 없습니다 (meta.json 필요)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "드라이버 zip을 읽을 수 없어요 (meta.json 필요)", Toast.LENGTH_LONG).show()
                 } else {
-                    Library.setGlobalStr(this, "driver", id)
-                    Toast.makeText(this, "드라이버를 넣었습니다", Toast.LENGTH_SHORT).show()
+                    Options.setDriver(this, null, id)
+                    Toast.makeText(this, "드라이버를 넣었어요", Toast.LENGTH_SHORT).show()
                 }
             }
             2 -> try {
@@ -92,7 +227,7 @@ class SettingsActivity : RowsActivity() {
                     File(to.path + ".part").outputStream().use { input.copyTo(it) }
                     File(to.path + ".part").renameTo(to)
                 }
-                Toast.makeText(this, "콘솔 키를 넣었습니다", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "콘솔 키를 넣었어요", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this, "읽을 수 없음: ${e.message}", Toast.LENGTH_LONG).show()
             }

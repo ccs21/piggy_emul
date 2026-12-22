@@ -7,10 +7,16 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** 설정 화면 공통: 제목 + 카드 줄 목록. 줄을 누르면 값이 바뀌고 오른쪽에 현재 값이 보인다. */
+/**
+ * 설정 화면 공통: 제목 + 줄 목록.
+ * - 카테고리 줄: 큰 제목, 설명 한 줄, 오른쪽 ›
+ * - 값 줄: 이름(왼쪽), 현재 값(오른쪽, 강조색), 설명(아래 한 줄)
+ * 패드 포커스는 강조색 테두리 하나. 애니메이션 없음.
+ */
 abstract class RowsActivity : Activity() {
     protected lateinit var list: LinearLayout
     private val refreshers = ArrayList<() -> Unit>()
+    private var focused = false
 
     protected fun page(title: String, subtitle: String? = null) {
         val pad = Ui.dp(this, 20)
@@ -18,42 +24,77 @@ abstract class RowsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        list.addView(Ui.text(this, title, 22f, Ui.TEXT, bold = true))
-        if (subtitle != null) list.addView(Ui.text(this, subtitle, 13f, Ui.MUTED))
+        list.addView(Ui.text(this, title, Ui.SIZE_TITLE, Ui.TEXT, bold = true))
+        if (subtitle != null) list.addView(Ui.text(this, subtitle, Ui.SIZE_HELP, Ui.MUTED))
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Ui.BG)
+            isFillViewport = true
             addView(list)
         })
     }
 
     protected fun section(name: String) {
-        list.addView(Ui.text(this, name, 13f, Ui.ACCENT, bold = true).apply { setPadding(0, Ui.dp(this@RowsActivity, 18), 0, Ui.dp(this@RowsActivity, 6)) })
+        list.addView(Ui.text(this, name, Ui.SIZE_SECTION, Ui.ACCENT, bold = true).apply {
+            setPadding(Ui.dp(this@RowsActivity, 4), Ui.dp(this@RowsActivity, 18), 0, Ui.dp(this@RowsActivity, 6))
+        })
+    }
+
+    protected fun note(text: String) {
+        list.addView(Ui.text(this, text, Ui.SIZE_HELP, Ui.MUTED).apply {
+            setPadding(Ui.dp(this@RowsActivity, 4), Ui.dp(this@RowsActivity, 6), 0, Ui.dp(this@RowsActivity, 6))
+        })
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = Ui.cardBackground(this@RowsActivity)
+        val p = Ui.dp(this@RowsActivity, Ui.PAD)
+        setPadding(p, p, p, p)
+        isFocusable = true
+        isClickable = true
+    }
+
+    private fun add(row: LinearLayout) {
+        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@RowsActivity, 6) })
+        if (!focused) { row.requestFocus(); focused = true }
+    }
+
+    /** 카테고리(하위 메뉴로 들어가는 줄). */
+    protected fun category(label: String, help: String?, onClick: () -> Unit) {
+        val row = card()
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(Ui.text(this, label, Ui.SIZE_LABEL + 1, Ui.TEXT, bold = true))
+        if (help != null) texts.addView(Ui.text(this, help, Ui.SIZE_HELP, Ui.MUTED))
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.text(this, "›", 26f, Ui.MUTED))
+        row.setOnClickListener { onClick() }
+        add(row)
     }
 
     /** 누를 수 있는 줄. value가 있으면 오른쪽에 현재 값을 보여 준다. */
     protected fun row(label: String, help: String? = null, value: (() -> String)? = null, onClick: () -> Unit) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = Ui.cardBackground(this@RowsActivity)
-            val p = Ui.dp(this@RowsActivity, 14)
-            setPadding(p, p, p, p)
-            isFocusable = true
-            isClickable = true
-        }
+        val row = card()
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(Ui.text(this, label, 16f, Ui.TEXT))
-        if (help != null) texts.addView(Ui.text(this, help, 12f, Ui.MUTED))
+        texts.addView(Ui.text(this, label, Ui.SIZE_LABEL, Ui.TEXT))
+        if (help != null) texts.addView(Ui.text(this, help, Ui.SIZE_HELP, Ui.MUTED))
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (value != null) {
-            val shown: TextView = Ui.text(this, value(), 14f, Ui.ACCENT, bold = true)
+            val shown: TextView = Ui.text(this, value(), Ui.SIZE_VALUE, Ui.ACCENT, bold = true).apply {
+                setPadding(Ui.dp(this@RowsActivity, 12), 0, 0, 0)
+                gravity = Gravity.END
+            }
             row.addView(shown)
             refreshers.add { shown.text = value() }
         }
-        row.setOnClickListener { onClick(); refreshers.forEach { it() } }
-        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@RowsActivity, 8) })
-        if (list.childCount <= 4) row.requestFocus()
+        row.setOnClickListener { onClick(); refreshAll() }
+        add(row)
     }
 
     protected fun refreshAll() = refreshers.forEach { it() }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAll()
+    }
 }

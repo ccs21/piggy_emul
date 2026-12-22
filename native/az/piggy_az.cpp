@@ -26,6 +26,10 @@
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/hle/service/am/am.h"
+#include "core/hle/service/cfg/cfg.h"
+#include "core/hw/aes/key.h"
+#include "common/string_util.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/loader/loader.h"
 #include "core/movie.h"
@@ -47,6 +51,11 @@
 #endif
 
 #define JNI_FN(name) Java_com_piggyemul_n3ds_az_AzNative_##name
+
+// Piggy: 앱 설정의 본체 언어·사용자 이름(게임을 켤 때 CFG 세이브에 넣는다). -1/빈 값이면 그대로.
+static int s_language = -1;
+static std::u16string s_username;
+static jmethodID s_on_cia{};
 
 namespace {
 
@@ -268,6 +277,17 @@ Core::System::ResultStatus Run(const std::string& filepath) {
         return load_result;
     }
 
+    // Piggy: 본체 언어·사용자 이름 (게임 코드가 돌기 전에)
+    if (auto cfg = Service::CFG::GetModule(system); cfg && (s_language >= 0 || !s_username.empty())) {
+        if (s_language >= 0) {
+            cfg->SetSystemLanguage(static_cast<Service::CFG::SystemLanguage>(s_language));
+        }
+        if (!s_username.empty()) {
+            cfg->SetUsername(s_username);
+        }
+        cfg->UpdateConfigNANDSavegame();
+    }
+
     stop_run = false;
     pause_emulation = false;
 
@@ -346,6 +366,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     s_class = reinterpret_cast<jclass>(env->NewGlobalRef(cls));
     s_on_exit = env->GetStaticMethodID(s_class, "onExit", "(I)V");
     s_on_progress = env->GetStaticMethodID(s_class, "onProgress", "(III)V");
+    s_on_cia = env->GetStaticMethodID(s_class, "onCiaProgress", "(JJ)V");
     // 파일 입출력 콜백(사용자 폴더, 빌드 종류 등)은 같은 클래스의 정적 메서드로 받는다.
     AndroidUtils::InitJNI(env, s_class);
     return JNI_VERSION_1_6;
@@ -530,6 +551,21 @@ JNIEXPORT jlongArray JNICALL JNI_FN(saveStateTimes)(JNIEnv* env, jclass, jint co
     }
     env->SetLongArrayRegion(out, 0, count, times.data());
     return out;
+}
+
+JNIEXPORT void JNICALL JNI_FN(setSystemInfo)(JNIEnv* env, jclass, jint language, jstring name) {
+    s_language = language;
+    s_username = Common::UTF8ToUTF16(GetJString(env, name)).substr(0, 10);
+}
+
+/** CIA(업데이트·DLC·게임) 설치. 돌려주는 값은 Service::AM::InstallStatus. */
+JNIEXPORT jint JNICALL JNI_FN(installCia)(JNIEnv* env, jclass, jstring j_path) {
+    const std::string path = GetJString(env, j_path);
+    HW::AES::InitKeys();
+    const auto result = Service::AM::InstallCIA(path, [env](std::size_t done, std::size_t total) {
+        env->CallStaticVoidMethod(s_class, s_on_cia, static_cast<jlong>(done), static_cast<jlong>(total));
+    });
+    return static_cast<jint>(result);
 }
 
 } // extern "C"

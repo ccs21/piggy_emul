@@ -42,6 +42,16 @@ public final class AzNative {
     public static native void saveState(int slot);
     public static native void loadState(int slot);
     public static native long[] saveStateTimes(int count);
+    public static native void setSystemInfo(int language, String name);
+    public static native int installCia(String path);
+
+    public interface CiaProgress { void onProgress(long done, long total); }
+    public static volatile CiaProgress ciaProgress;
+
+    static void onCiaProgress(long done, long total) {
+        CiaProgress p = ciaProgress;
+        if (p != null) p.onProgress(done, total);
+    }
 
     // ---- 네이티브에서 부르는 콜백 ----
     static void onExit(int result) {

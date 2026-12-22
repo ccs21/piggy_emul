@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.piggyemul.n3ds.Drivers
 import com.piggyemul.n3ds.Library
+import com.piggyemul.n3ds.Options
 import java.io.File
 
 /**
@@ -55,11 +56,16 @@ class AzActivity : Activity(), AzNative.Listener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val user = AzConfig.userDir(this)
-        AzConfig.write(this, intent.getStringExtra("key"), intent.getStringExtra("titleId"), secondDisplay() != null)
+        val gameKey = intent.getStringExtra("key")
+        val notice = AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
+            intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
+        xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
+        deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
         AzNative.load(user.absolutePath)
         AzNative.init()
+        AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))
         val custom = AzNative.initializeGpuDriver(
             applicationInfo.nativeLibraryDir + "/",
@@ -92,8 +98,8 @@ class AzActivity : Activity(), AzNative.Listener {
         }
         root.addView(fps, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END))
         setContentView(root)
-        setFps(Library.global(this, "show_fps", false))
-        status.text = driverLabel
+        setFps(Options.on(this, gameKey, Options.SHOW_FPS))
+        status.text = if (notice != null) "$driverLabel\n$notice" else driverLabel
         status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
         hideBars()
         showSecondScreen()
@@ -154,6 +160,8 @@ class AzActivity : Activity(), AzNative.Listener {
     }
 
     private var selectHeld = false
+    private var xbox = false
+    private var deadZone = 0.1f
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
@@ -171,7 +179,8 @@ class AzActivity : Activity(), AzNative.Listener {
                 KeyEvent.KEYCODE_BUTTON_START -> { showMenu(); return true }
             }
         }
-        val button = BUTTONS[event.keyCode] ?: return super.dispatchKeyEvent(event)
+        val code = if (xbox) SWAP[event.keyCode] ?: event.keyCode else event.keyCode
+        val button = BUTTONS[code] ?: return super.dispatchKeyEvent(event)
         if (event.repeatCount > 0) return true
         when (event.action) {
             KeyEvent.ACTION_DOWN -> AzNative.button(button, true)
@@ -184,11 +193,19 @@ class AzActivity : Activity(), AzNative.Listener {
         if (event.source and InputDevice.SOURCE_JOYSTICK == 0 || event.action != MotionEvent.ACTION_MOVE) {
             return super.dispatchGenericMotionEvent(event)
         }
-        AzNative.stick(STICK_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
-        AzNative.stick(STICK_C, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
+        stick(STICK_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
+        stick(STICK_C, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
         hat(event.getAxisValue(MotionEvent.AXIS_HAT_X), DPAD_LEFT, DPAD_RIGHT)
         hat(event.getAxisValue(MotionEvent.AXIS_HAT_Y), DPAD_UP, DPAD_DOWN)
         return true
+    }
+
+    /** 데드존 안의 작은 움직임은 0으로, 밖은 0..1로 다시 늘린다. */
+    private fun stick(axis: Int, x: Float, y: Float) {
+        val r = Math.hypot(x.toDouble(), y.toDouble()).toFloat()
+        if (r <= deadZone) { AzNative.stick(axis, 0f, 0f); return }
+        val k = ((r - deadZone) / (1f - deadZone)).coerceAtMost(1f) / r
+        AzNative.stick(axis, x * k, y * k)
     }
 
     private fun hat(v: Float, neg: Int, pos: Int) {
@@ -239,9 +256,15 @@ class AzActivity : Activity(), AzNative.Listener {
         for (i in 0 until SLOTS) { items.add("상태 저장  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickSave(i + 1) } }
         for (i in 0 until SLOTS) if (times[i] != 0L) { items.add("상태 불러오기  슬롯 ${i + 1}  (${label(i)})"); actions.add { quickLoad(i + 1) } }
         val fpsOn = fps.visibility == View.VISIBLE
-        items.add(if (fpsOn) "FPS 표시 끄기" else "FPS 표시 켜기"); actions.add { Library.setGlobal(this, "show_fps", !fpsOn); setFps(!fpsOn) }
+        items.add(if (fpsOn) "FPS 표시 끄기" else "FPS 표시 켜기"); actions.add {
+            val key = intent.getStringExtra("key")
+            val value = if (fpsOn) "0" else "1"
+            if (key != null && Options.own(this, key, Options.SHOW_FPS) != null) Options.setOwn(this, key, Options.SHOW_FPS, value)
+            else Options.setGlobal(this, Options.SHOW_FPS, value)
+            setFps(!fpsOn)
+        }
         items.add("리컴파일하기 (게임 종료)"); actions.add { confirmRecompile() }
-        items.add("게임 끝내기"); actions.add { finish() }
+        items.add("게임 끝내기"); actions.add { quit() }
         android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("게임 메뉴")
             .setItems(items.toTypedArray()) { _, which -> actions[which]() }
@@ -273,6 +296,12 @@ class AzActivity : Activity(), AzNative.Listener {
             .show()
     }
 
+    /** 게임 끝: 런처에서 켰으면 앱까지 닫아 런처로 돌아간다. */
+    private fun quit() {
+        if (intent.getBooleanExtra("fromLauncher", false)) com.piggyemul.n3ds.Launch.exitToLauncher(this)
+        finish()
+    }
+
     private fun setFps(on: Boolean) {
         fps.removeCallbacks(fpsTick)
         fps.visibility = if (on) View.VISIBLE else View.GONE
@@ -302,7 +331,7 @@ class AzActivity : Activity(), AzNative.Listener {
 
     override fun onExit(result: Int) {
         Log.i(TAG, "엔진 종료: $result")
-        runOnUiThread { if (!isFinishing) finish() }
+        runOnUiThread { if (!isFinishing) quit() }
     }
 
     override fun onProgress(stage: Int, value: Int, max: Int) {
@@ -327,6 +356,11 @@ class AzActivity : Activity(), AzNative.Listener {
 
     companion object {
         private const val TAG = "PiggyAz"
+        /** Xbox 배치: A↔B, X↔Y */
+        private val SWAP = mapOf(
+            KeyEvent.KEYCODE_BUTTON_A to KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B to KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_X to KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_Y to KeyEvent.KEYCODE_BUTTON_X,
+        )
         const val SLOTS = 5
         // Azahar 버튼 번호 (NativeLibrary.ButtonType)
         const val A = 700; const val B = 701; const val X = 702; const val Y = 703

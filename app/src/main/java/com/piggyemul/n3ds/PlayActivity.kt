@@ -16,7 +16,7 @@ class PlayActivity : Activity() {
         super.onCreate(state)
         val uri = romUri() ?: return finish()
         Launch.keepAccess(this, uri, intent.flags)
-        Library.prefs(this).edit().putString("resume", uri.toString()).apply()
+        Library.prefs(this).edit().putString("resume", uri.toString()).putBoolean("fromLauncher", true).apply()
         Updater.check(this, force = false) {
             Library.prefs(this).edit().remove("resume").apply()
             Launch.play(this, Rom.read(this, uri))

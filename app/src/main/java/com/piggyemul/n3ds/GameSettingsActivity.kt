@@ -13,7 +13,7 @@ class GameSettingsActivity : RowsActivity() {
         rom = Rom.read(this, uri, intent.getStringExtra("name"))
         page(rom.displayName, rom.titleId ?: rom.fileName)
 
-        section("실행 모드")
+        section("리컴파일")
         row("실행 모드", "리컴파일 실행: 처음 한 번 이 기기에서 리컴파일하고, 이후 빠르게 실행.\n일반 실행: 리컴파일 없이 JIT 엔진으로 바로 실행.", { modeLabel() }) {
             // 전역 따름 → 리컴파일 → 일반 → 전역 따름
             val next: Boolean? = when {
@@ -48,14 +48,32 @@ class GameSettingsActivity : RowsActivity() {
                 .show()
         }
 
+        section("설정")
+        for ((info, perGame) in SettingsActivity.CATEGORIES) {
+            if (!perGame) continue
+            category(info.second, info.third) { SettingsActivity.open(this, info.first, rom.key, rom.displayName) }
+        }
+        note("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(SELECT+START)에서 바꿔요.")
+
+        section("설치된 업데이트·DLC")
+        val low = rom.titleId?.takeLast(8)?.lowercase()
+        val titles = java.io.File(com.piggyemul.n3ds.az.AzConfig.userDir(this), "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title")
+        val update = low != null && java.io.File(titles, "0004000e/$low").isDirectory
+        val dlc = low != null && java.io.File(titles, "0004008c/$low").isDirectory
+        note(when {
+            update && dlc -> "업데이트와 DLC가 설치돼 있어요."
+            update -> "업데이트가 설치돼 있어요."
+            dlc -> "DLC가 설치돼 있어요."
+            else -> "설치된 게 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요."
+        })
+
         section("게임")
-        row("실행", null) { Launch.play(this, rom) }
-        list.addView(Ui.text(this, "그래픽·오디오·입력(저지연 오디오, 연타, 싱크, 최신 화면 우선 등) 세부 설정은 게임 중 메뉴에서 바꾸며, 게임마다 따로 저장됩니다.", 12f, Ui.MUTED))
+        row("실행", null) { Launch.playChecked(this, rom) }
     }
 
     private fun modeLabel(): String {
         val own = Library.hasOwn(this, rom, "recompile")
         val mode = if (Library.recompile(this, rom)) "리컴파일 실행" else "일반 실행"
-        return if (own) mode else "전역 따름 ($mode)"
+        return if (own) mode else "공통 설정 따름 ($mode)"
     }
 }
