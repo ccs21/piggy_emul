@@ -22,6 +22,9 @@
 #include "common/arch.h"
 #include "common/dynamic_library.h"
 #include "common/file_util.h"
+#ifdef PIGGY_RF
+#include "common/checked.h"
+#endif
 #include "common/logging/backend.h"
 #include "common/logging/log.h"
 #include "common/scope_exit.h"
@@ -227,6 +230,9 @@ void EnsureWorkingRenderer() {
 }
 
 Core::System::ResultStatus Run(const std::string& filepath) {
+#ifdef PIGGY_RF
+    Common::Checked::SetRole(Common::Checked::Role::Emulation);
+#endif
     std::scoped_lock lock(running_mutex);
     LOG_INFO(Frontend, "Piggy (Azahar core) starting: {}", filepath);
 
@@ -334,12 +340,23 @@ Core::System::ResultStatus Run(const std::string& filepath) {
                          system.GetStatusDetails());
             return result;
         }
+#ifdef PIGGY_RF
+        {
+            // 멈춘 동안 소리가 새지 않게 (RF 코어엔 SetOutputPaused가 없음)
+            const float volume = Settings::values.volume.GetValue();
+            SCOPE_EXIT({ Settings::values.volume = volume; });
+            Settings::values.volume = 0;
+            std::unique_lock pause_lock{paused_mutex};
+            running_cv.wait(pause_lock, [] { return !pause_emulation || stop_run; });
+        }
+#else
         system.DSP().SetOutputPaused(true);
         {
             std::unique_lock pause_lock{paused_mutex};
             running_cv.wait(pause_lock, [] { return !pause_emulation || stop_run; });
         }
         system.DSP().SetOutputPaused(false);
+#endif
         window->PollEvents();
     }
     return Core::System::ResultStatus::Success;
@@ -394,6 +411,11 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
     Common::Log::Initialize();
     Common::Log::Start();
     Config{};
+#ifdef PIGGY_RF
+    // RF 코어는 세이브스테이트 형식이 달라서 기존 코어 것과 섞이지 않게 따로 둔다.
+    FileUtil::UpdateUserPath(FileUtil::UserPath::StatesDir,
+                             FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "states-rf/");
+#endif
 }
 
 JNIEXPORT jboolean JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,

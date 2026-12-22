@@ -3,7 +3,7 @@
 set -euo pipefail
 apk="${1:-app/build/outputs/apk/release/app-release.apk}"
 need=(
-  lib/arm64-v8a/libpiggyaz.so
+  lib/arm64-v8a/libpiggyaz.so lib/arm64-v8a/libpiggyazrf.so assets/AZAHAR-RF-LICENSE.txt
   lib/arm64-v8a/libpocketnative.so
   lib/arm64-v8a/libadrenotools.so
   lib/arm64-v8a/libhook_impl.so lib/arm64-v8a/libmain_hook.so lib/arm64-v8a/libfile_redirect_hook.so lib/arm64-v8a/libgsl_alloc_hook.so

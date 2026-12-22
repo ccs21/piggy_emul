@@ -4,10 +4,19 @@
 # 필요: Android NDK r27c (ANDROID_NDK_HOME), cmake, ninja.
 # AZAHAR_DIR: Azahar 소스(기본 engine-az 서브모듈, 하위 서브모듈까지 받아 둘 것).
 # AZ_BUILD: 빌드 폴더(기본 build/az).
+# AZ_VARIANT=rf: 아드레노용 Azahar RF 코어(rfandango/azahar-rf, 서브모듈 engine-azrf)로 libpiggyazrf.so를 만든다.
+#   이때 adrenotools 훅 .so와 라이선스는 정식 코어 빌드 것을 그대로 쓴다.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 ndk="${ANDROID_NDK_HOME:?ANDROID_NDK_HOME에 NDK 경로}"
-az="${AZAHAR_DIR:-$repo/engine-az}"
+variant="${AZ_VARIANT:-}"
+if [ "$variant" = rf ]; then
+    az="${AZAHAR_DIR:-$repo/engine-azrf}"
+    lib=piggyazrf
+else
+    az="${AZAHAR_DIR:-$repo/engine-az}"
+    lib=piggyaz
+fi
 build="${AZ_BUILD:-$repo/build/az}"
 jni="$az/src/android/app/src/main/jni/CMakeLists.txt"
 # Piggy 코어 수정(암호화 롬 바로 풀기 등): 아직 안 들어갔으면 적용
@@ -26,11 +35,18 @@ cmake -S "$az" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DENABLE_QT=0 -DENABLE_SDL2=0 -DENABLE_GDBSTUB=OFF -DENABLE_WEB_SERVICE=OFF \
     -DENABLE_SCRIPTING=OFF -DENABLE_OPENAL=OFF -DENABLE_TESTS=OFF -DENABLE_ROOM=OFF \
     -DENABLE_BUILTIN_KEYBLOB=ON -DCITRA_WARNINGS_AS_ERRORS=OFF -DENABLE_LTO=ON \
-    -DPIGGY_AZ_DIR="$repo/native/az"
-ninja -C "$build" -j "${JOBS:-$(nproc)}" piggyaz hook_impl main_hook file_redirect_hook gsl_alloc_hook
+    -DPIGGY_AZ_DIR="$repo/native/az" $([ "$variant" = rf ] && echo "-DPIGGY_RF=ON -DENABLE_OPENGL=OFF" || echo "-DPIGGY_RF=OFF")
 out="$repo/app/build/native/arm64-v8a"
-mkdir -p "$out"
+mkdir -p "$out" "$repo/app/build/native-assets"
 strip="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+if [ "$variant" = rf ]; then
+    ninja -C "$build" -j "${JOBS:-$(nproc)}" piggyaz
+    "$strip" -o "$out/libpiggyazrf.so" "$(find "$build" -name libpiggyaz.so | head -1)"
+    cp "$az/LICENSE.txt" "$repo/app/build/native-assets/AZAHAR-RF-LICENSE.txt" 2>/dev/null || true
+    ls -l "$out/libpiggyazrf.so"
+    exit 0
+fi
+ninja -C "$build" -j "${JOBS:-$(nproc)}" piggyaz hook_impl main_hook file_redirect_hook gsl_alloc_hook
 "$strip" -o "$out/libpiggyaz.so" "$(find "$build" -name libpiggyaz.so | head -1)"
 for h in hook_impl main_hook file_redirect_hook gsl_alloc_hook; do
     "$strip" -o "$out/lib$h.so" "$(find "$build" -name "lib$h.so" | head -1)"

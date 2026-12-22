@@ -63,7 +63,7 @@ class AzActivity : Activity(), AzNative.Listener {
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
-        AzNative.load(user.absolutePath)
+        AzNative.load(user.absolutePath, Options.get(this, gameKey, Options.RENDERER) != "opengl")
         AzNative.init()
         AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))

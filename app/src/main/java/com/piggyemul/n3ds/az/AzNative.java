@@ -19,9 +19,56 @@ public final class AzNative {
         void onProgress(int stage, int value, int max);
     }
 
+    /** 지금 쓰는 코어: 아드레노 GPU면 Azahar RF(아드레노 전용 튜닝), 아니면 정식 Azahar. */
+    public static volatile boolean rfCore = false;
+
     public static void load(String dir) {
+        load(dir, true);
+    }
+
+    /** allowRf=false: OpenGL ES를 골랐을 때(RF 코어는 Vulkan 전용). */
+    public static void load(String dir, boolean allowRf) {
         userDir = dir;
+        rfCore = allowRf && isAdreno();
+        if (rfCore) {
+            try {
+                System.loadLibrary("piggyazrf");
+                return;
+            } catch (UnsatisfiedLinkError e) {
+                rfCore = false;
+            }
+        }
         System.loadLibrary("piggyaz");
+    }
+
+    /** 잠깐 EGL 컨텍스트를 만들어 GL_RENDERER에 "Adreno"가 있는지 본다. */
+    static boolean isAdreno() {
+        android.opengl.EGLDisplay dpy = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);
+        if (dpy == android.opengl.EGL14.EGL_NO_DISPLAY) return false;
+        int[] ver = new int[2];
+        if (!android.opengl.EGL14.eglInitialize(dpy, ver, 0, ver, 1)) return false;
+        android.opengl.EGLContext ctx = android.opengl.EGL14.EGL_NO_CONTEXT;
+        android.opengl.EGLSurface surf = android.opengl.EGL14.EGL_NO_SURFACE;
+        try {
+            int[] attrs = {android.opengl.EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGL14.EGL_OPENGL_ES2_BIT,
+                    android.opengl.EGL14.EGL_SURFACE_TYPE, android.opengl.EGL14.EGL_PBUFFER_BIT, android.opengl.EGL14.EGL_NONE};
+            android.opengl.EGLConfig[] cfg = new android.opengl.EGLConfig[1];
+            int[] n = new int[1];
+            if (!android.opengl.EGL14.eglChooseConfig(dpy, attrs, 0, cfg, 0, 1, n, 0) || n[0] == 0) return false;
+            ctx = android.opengl.EGL14.eglCreateContext(dpy, cfg[0], android.opengl.EGL14.EGL_NO_CONTEXT,
+                    new int[]{android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, android.opengl.EGL14.EGL_NONE}, 0);
+            surf = android.opengl.EGL14.eglCreatePbufferSurface(dpy, cfg[0],
+                    new int[]{android.opengl.EGL14.EGL_WIDTH, 1, android.opengl.EGL14.EGL_HEIGHT, 1, android.opengl.EGL14.EGL_NONE}, 0);
+            if (!android.opengl.EGL14.eglMakeCurrent(dpy, surf, surf, ctx)) return false;
+            String r = android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER);
+            return r != null && r.contains("Adreno");
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            android.opengl.EGL14.eglMakeCurrent(dpy, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_CONTEXT);
+            if (surf != android.opengl.EGL14.EGL_NO_SURFACE) android.opengl.EGL14.eglDestroySurface(dpy, surf);
+            if (ctx != android.opengl.EGL14.EGL_NO_CONTEXT) android.opengl.EGL14.eglDestroyContext(dpy, ctx);
+        }
     }
 
     public static native void init();
