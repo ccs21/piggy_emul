@@ -17,10 +17,10 @@ import kotlin.math.sqrt
  * 배너 모델을 GLES 3.0으로 그린다. 뼈 스키닝은 CPU에서(배너는 정점이 적다), 30fps로 제한.
  * 애니메이션이 없는 배너는 좌우로 천천히 흔든다.
  */
-class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private val onError: (String) -> Unit) : GLSurfaceView.Renderer {
+class BannerRenderer(private val bgImage: android.graphics.Bitmap?, private val bgColor: Int, private val onError: (String) -> Unit) : GLSurfaceView.Renderer {
+    private var bgTex = 0
     private var bgProgram = 0
     private var bgVao = 0
-    private val bgStart = SystemClock.uptimeMillis()
     @Volatile private var pending: List<BModel>? = null
     @Volatile private var pendingSet = false
     private var model: List<BModel>? = null
@@ -41,6 +41,7 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
         // 컨텍스트가 새로 생기면 예전 GL 객체는 무효
         gpu = null
         bgProgram = 0
+        bgTex = 0
         if (model != null && !pendingSet) { pending = model; pendingSet = true }
         model = null
     }
@@ -86,21 +87,36 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
         }
     }
 
-    /** 바탕: 위에서 아래로 바뀌는 그라데이션(화면 전체 삼각형 하나). */
+    /** 바탕: 사용자가 만든 배경 그림을 화면에 꽉 차게(가운데 맞춰 잘라서). 그림이 없으면 단색. */
     private fun background() {
+        val img = bgImage
         try {
+            if (img == null) throw IllegalStateException("no image")
             if (bgProgram == 0) {
                 bgProgram = link(BG_VS, BG_FS)
                 val v = IntArray(1)
                 GLES30.glGenVertexArrays(1, v, 0)
                 bgVao = v[0]
+                val t = IntArray(1)
+                GLES30.glGenTextures(1, t, 0)
+                bgTex = t[0]
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bgTex)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, img, 0)
             }
             GLES30.glUseProgram(bgProgram)
-            fun c(x: Int, sh: Int) = (x shr sh and 0xFF) / 255f
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_top"), c(bgTop, 16), c(bgTop, 8), c(bgTop, 0))
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_bottom"), c(bgBottom, 16), c(bgBottom, 8), c(bgBottom, 0))
-            GLES30.glUniform2f(GLES30.glGetUniformLocation(bgProgram, "u_size"), width.toFloat(), height.toFloat())
-            GLES30.glUniform1f(GLES30.glGetUniformLocation(bgProgram, "u_time"), ((SystemClock.uptimeMillis() - bgStart) % 3_600_000L) / 1000f)
+            // 가운데 맞춰 자르기: 화면과 그림의 가로세로 비율 차이만큼 uv를 줄인다
+            val screen = width.toFloat() / height
+            val pic = img.width.toFloat() / img.height
+            val sx = if (screen < pic) screen / pic else 1f
+            val sy = if (screen > pic) pic / screen else 1f
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(bgProgram, "u_scale"), sx, sy)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bgTex)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(bgProgram, "u_tex"), 0)
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glDisable(GLES30.GL_BLEND)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -110,7 +126,7 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
             GLES30.glBindVertexArray(0)
             GLES30.glDepthMask(true)
         } catch (e: Throwable) {
-            GLES30.glClearColor(0.6f, 0.65f, 0.72f, 1f)
+            GLES30.glClearColor((bgColor shr 16 and 0xFF) / 255f, (bgColor shr 8 and 0xFF) / 255f, (bgColor and 0xFF) / 255f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         }
     }
@@ -540,50 +556,21 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
 
     companion object {
         private const val BG_VS = """#version 300 es
-out float v_y;
+uniform vec2 u_scale;
+out vec2 v_uv;
 void main() {
     vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-    v_y = p.y * 0.5 + 0.5;
+    // 그림은 윗줄부터 올라가므로 v를 뒤집는다
+    v_uv = vec2(0.5 + p.x * 0.5 * u_scale.x, 0.5 - p.y * 0.5 * u_scale.y);
     gl_Position = vec4(p, 0.0, 1.0);
 }
 """
         private const val BG_FS = """#version 300 es
 precision mediump float;
-uniform vec3 u_top;
-uniform vec3 u_bottom;
-uniform vec2 u_size;
-uniform float u_time;
-in float v_y;
+uniform sampler2D u_tex;
+in vec2 v_uv;
 out vec4 o_color;
-float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-void main() {
-    // 밝은 흰빛 바탕: 가운데가 가장 밝고 가장자리로 갈수록 연한 회색
-    vec2 uv = gl_FragCoord.xy / u_size;
-    vec2 d = uv - 0.5;
-    float v = 1.0 - smoothstep(0.0, 0.85, length(d * vec2(0.9, 1.2)));
-    vec3 c = mix(u_bottom, u_top, v);
-    // 천천히 떠다니는 하얀 둥근 사각 틀(입체감: 아래쪽 그림자, 위쪽 밝은 면)
-    float aspect = u_size.x / u_size.y;
-    vec2 p = vec2(d.x * aspect, d.y);
-    for (int i = 0; i < 9; i++) {
-        float fi = float(i);
-        float s = mix(0.035, 0.11, h(fi + 1.0));
-        float speed = mix(0.006, 0.02, h(fi + 7.0));
-        float x = mix(-0.55, 0.55, h(fi + 3.0)) * aspect;
-        float y = mod(h(fi + 5.0) + u_time * speed, 1.3) - 0.65;
-        x += 0.02 * sin(u_time * 0.3 + fi);
-        vec2 q = p - vec2(x, y);
-        float k = box(q, vec2(s * 1.15, s * 0.9), s * 0.35);
-        float ring = abs(k + s * 0.18) - s * 0.18;
-        float shadow = abs(box(q + vec2(0.0, s * 0.12), vec2(s * 1.15, s * 0.9), s * 0.35) + s * 0.18) - s * 0.18;
-        c = mix(c, c * 0.88, (1.0 - smoothstep(0.0, s * 0.12, shadow)) * 0.5);
-        float face = 1.0 - smoothstep(-0.0015, 0.0015, ring);
-        vec3 white = mix(vec3(0.86, 0.87, 0.9), vec3(1.0), clamp(0.5 + q.y / (s * 2.0), 0.0, 1.0));
-        c = mix(c, white, face);
-    }
-    o_color = vec4(c, 1.0);
-}
+void main() { o_color = vec4(texture(u_tex, v_uv).rgb, 1.0); }
 """
         /** 배너 애니메이션은 60fps 기준 프레임 */
         private const val FPS = 60f

@@ -48,7 +48,7 @@ class BannerScreen(private val activity: Activity) {
             val p = Presentation(activity, other, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
             val ctx = p.context
             val root = FrameLayout(ctx).apply { setBackgroundColor(Ui.BG) }
-                        val r = BannerRenderer(BG_TOP, BG_BOTTOM) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
+                        val r = BannerRenderer(bgImage(), BG_COLOR) { msg -> BannerLog.write(activity, msg); handler.post { showFallback(true) } }
             val view = GLSurfaceView(ctx).apply {
                 setEGLContextClientVersion(3)
                 setEGLConfigChooser(8, 8, 8, 8, 24, 0)
@@ -81,6 +81,12 @@ class BannerScreen(private val activity: Activity) {
             stop()
         }
     }
+
+    /** 사용자가 만든 아래 화면 배경 그림(res/drawable-nodpi/banner_bg). */
+    private fun bgImage(): android.graphics.Bitmap? = try {
+        android.graphics.BitmapFactory.decodeResource(activity.resources, com.piggyemul.n3ds.R.drawable.banner_bg,
+            android.graphics.BitmapFactory.Options().apply { inScaled = false })
+    } catch (_: Throwable) { null }
 
     /** onPause·게임 시작 때. 두 번째 화면을 바로 놓아준다. */
     fun stop() {
@@ -137,8 +143,6 @@ class BannerScreen(private val activity: Activity) {
     }
 
     companion object {
-        // 가운데 흰빛, 가장자리 연한 회색
-        private const val BG_TOP = 0xFFF2F2F4.toInt()
-        private const val BG_BOTTOM = 0xFFC9CAD0.toInt()
+        private const val BG_COLOR = 0xFFE4E3E8.toInt()
     }
 }
