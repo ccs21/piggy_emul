@@ -137,8 +137,8 @@ class BannerScreen(private val activity: Activity) {
     }
 
     companion object {
-        // 3DS 기본 홈 화면처럼 위는 흰빛, 아래는 연한 회색
-        private const val BG_TOP = 0xFFD5DAE2.toInt()
-        private const val BG_BOTTOM = 0xFFAEB5C0.toInt()
+        // 가운데 흰빛, 가장자리 연한 회색
+        private const val BG_TOP = 0xFFF2F2F4.toInt()
+        private const val BG_BOTTOM = 0xFFC9CAD0.toInt()
     }
 }

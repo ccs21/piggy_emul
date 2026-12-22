@@ -20,6 +20,7 @@ import kotlin.math.sqrt
 class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private val onError: (String) -> Unit) : GLSurfaceView.Renderer {
     private var bgProgram = 0
     private var bgVao = 0
+    private val bgStart = SystemClock.uptimeMillis()
     @Volatile private var pending: List<BModel>? = null
     @Volatile private var pendingSet = false
     private var model: List<BModel>? = null
@@ -99,6 +100,7 @@ class BannerRenderer(private val bgTop: Int, private val bgBottom: Int, private 
             GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_top"), c(bgTop, 16), c(bgTop, 8), c(bgTop, 0))
             GLES30.glUniform3f(GLES30.glGetUniformLocation(bgProgram, "u_bottom"), c(bgBottom, 16), c(bgBottom, 8), c(bgBottom, 0))
             GLES30.glUniform2f(GLES30.glGetUniformLocation(bgProgram, "u_size"), width.toFloat(), height.toFloat())
+            GLES30.glUniform1f(GLES30.glGetUniformLocation(bgProgram, "u_time"), ((SystemClock.uptimeMillis() - bgStart) % 3_600_000L) / 1000f)
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glDisable(GLES30.GL_BLEND)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -549,16 +551,38 @@ void main() {
 precision mediump float;
 uniform vec3 u_top;
 uniform vec3 u_bottom;
+uniform vec2 u_size;
+uniform float u_time;
 in float v_y;
 out vec4 o_color;
-uniform vec2 u_size;
+float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
-    // 기본 테마 느낌: 위는 흰빛, 아래로 연한 회색 + 아주 옅은 가로 줄무늬 + 가운데를 살짝 밝게
-    vec3 c = mix(u_bottom, u_top, clamp(v_y, 0.0, 1.0));
-    float stripe = step(0.5, fract(gl_FragCoord.y / max(6.0, u_size.y / 120.0))) * 0.018;
-    vec2 d = gl_FragCoord.xy / u_size - 0.5;
-    float glow = (1.0 - smoothstep(0.0, 0.6, length(d * vec2(1.0, 1.3)))) * 0.03;
-    o_color = vec4(min(c + stripe + glow, 1.0), 1.0);
+    // 밝은 흰빛 바탕: 가운데가 가장 밝고 가장자리로 갈수록 연한 회색
+    vec2 uv = gl_FragCoord.xy / u_size;
+    vec2 d = uv - 0.5;
+    float v = 1.0 - smoothstep(0.0, 0.85, length(d * vec2(0.9, 1.2)));
+    vec3 c = mix(u_bottom, u_top, v);
+    // 천천히 떠다니는 하얀 둥근 사각 틀(입체감: 아래쪽 그림자, 위쪽 밝은 면)
+    float aspect = u_size.x / u_size.y;
+    vec2 p = vec2(d.x * aspect, d.y);
+    for (int i = 0; i < 9; i++) {
+        float fi = float(i);
+        float s = mix(0.035, 0.11, h(fi + 1.0));
+        float speed = mix(0.006, 0.02, h(fi + 7.0));
+        float x = mix(-0.55, 0.55, h(fi + 3.0)) * aspect;
+        float y = mod(h(fi + 5.0) + u_time * speed, 1.3) - 0.65;
+        x += 0.02 * sin(u_time * 0.3 + fi);
+        vec2 q = p - vec2(x, y);
+        float k = box(q, vec2(s * 1.15, s * 0.9), s * 0.35);
+        float ring = abs(k + s * 0.18) - s * 0.18;
+        float shadow = abs(box(q + vec2(0.0, s * 0.12), vec2(s * 1.15, s * 0.9), s * 0.35) + s * 0.18) - s * 0.18;
+        c = mix(c, c * 0.88, (1.0 - smoothstep(0.0, s * 0.12, shadow)) * 0.5);
+        float face = 1.0 - smoothstep(-0.0015, 0.0015, ring);
+        vec3 white = mix(vec3(0.86, 0.87, 0.9), vec3(1.0), clamp(0.5 + q.y / (s * 2.0), 0.0, 1.0));
+        c = mix(c, white, face);
+    }
+    o_color = vec4(c, 1.0);
 }
 """
         /** 배너 애니메이션은 60fps 기준 프레임 */
