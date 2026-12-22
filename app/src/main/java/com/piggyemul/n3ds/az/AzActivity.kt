@@ -63,7 +63,10 @@ class AzActivity : Activity(), AzNative.Listener {
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
-        AzNative.load(user.absolutePath, Options.get(this, gameKey, Options.RENDERER) != "opengl")
+        // RF 코어(아드레노 전용 튜닝)는 내장 Turnip + Vulkan일 때만. 기기 기본 드라이버와는 화면이 깨지는 게임이 있다
+        // (사용자 결정 2026-12-23: 기본은 기기 기본 드라이버 + 정식 코어).
+        AzNative.load(user.absolutePath,
+            Options.get(this, gameKey, Options.RENDERER) != "opengl" && Options.driver(this, gameKey) == Drivers.BUNDLED)
         AzNative.init()
         AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))

@@ -41,7 +41,7 @@ class CiaActivity : Activity() {
         if (uris.isEmpty()) { finish(); return }
 
         AzConfig.write(this, null, null, false)  // 콘솔 키 복사
-        AzNative.load(AzConfig.userDir(this).absolutePath)
+        AzNative.load(AzConfig.userDir(this).absolutePath, false)
         AzNative.init()
         thread {
             val results = ArrayList<String>()

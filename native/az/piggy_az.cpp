@@ -413,8 +413,9 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
     Config{};
 #ifdef PIGGY_RF
     // RF 코어는 세이브스테이트 형식이 달라서 기존 코어 것과 섞이지 않게 따로 둔다.
-    FileUtil::UpdateUserPath(FileUtil::UserPath::StatesDir,
-                             FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "states-rf/");
+    const std::string states = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "states-rf/";
+    FileUtil::CreateFullPath(states);
+    FileUtil::UpdateUserPath(FileUtil::UserPath::StatesDir, states);
 #endif
 }
 
