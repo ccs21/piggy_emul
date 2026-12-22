@@ -14,6 +14,13 @@ import com.piggyemul.n3ds.SettingsActivity
  * 고른 동작은 결과(action, slot)로 AzActivity에 돌려준다. 게임과 같은 프로세스(:az).
  */
 class AzMenuActivity : RowsActivity() {
+    /** 끝내기를 한 번 눌러 안내가 나온 상태. 다른 줄로 옮기거나 다른 화면에 다녀오면 취소. */
+    private var quitArmed = false
+
+    override fun onPause() {
+        super.onPause()
+        if (quitArmed) { quitArmed = false; refreshAll() }
+    }
     private lateinit var game: String
     private var gameName: String = ""
 
@@ -44,10 +51,10 @@ class AzMenuActivity : RowsActivity() {
     private fun root() {
         page("게임 메뉴", gameName)
         // 리컴파일 메뉴처럼: 한 번 누르면 안내, 한 번 더 누르면 끝내기, 다른 줄로 옮기면 취소
-        var armed = false
-        row("게임 끝내기", null, { if (armed) "한 번 더 누르면 끝나요 · 저장 안 한 진행은 사라져요" else "" }) {
-            if (armed) done(QUIT) else armed = true
-        }.setOnFocusChangeListener { _, has -> if (!has && armed) { armed = false; refreshAll() } }
+        quitArmed = false
+        row("게임 끝내기", null, { if (quitArmed) "한 번 더 누르면 끝나요" else "" }) {
+            if (quitArmed) done(QUIT) else quitArmed = true
+        }.setOnFocusChangeListener { _, has -> if (!has && quitArmed) { quitArmed = false; refreshAll() } }
         row("계속하기") { finish() }
         row("재시작", "게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요") { done(RESET) }
         category("상태 저장", "지금 장면을 슬롯 ${AzActivity.SLOTS}개 중 하나에 저장") { openSlots(SAVE) }
