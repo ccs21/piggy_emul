@@ -20,7 +20,7 @@ cmake -S "$az" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
     -DENABLE_QT=0 -DENABLE_SDL2=0 -DENABLE_GDBSTUB=OFF -DENABLE_WEB_SERVICE=OFF \
     -DENABLE_SCRIPTING=OFF -DENABLE_OPENAL=OFF -DENABLE_TESTS=OFF -DENABLE_ROOM=OFF \
-    -DENABLE_BUILTIN_KEYBLOB=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF -DENABLE_LTO=ON \
+    -DENABLE_BUILTIN_KEYBLOB=ON -DCITRA_WARNINGS_AS_ERRORS=OFF -DENABLE_LTO=ON \
     -DPIGGY_AZ_DIR="$repo/native/az"
 ninja -C "$build" -j "${JOBS:-$(nproc)}" piggyaz hook_impl main_hook file_redirect_hook gsl_alloc_hook
 out="$repo/app/build/native/arm64-v8a"

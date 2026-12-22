@@ -13188,7 +13188,7 @@ index cc9046d..30a6469 100644
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..223cfcf 100644
+index 0b76b00..b4b8dec 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -103,6 +103,7 @@ enum Field {
@@ -13217,6 +13217,15 @@ index 0b76b00..223cfcf 100644
  ];
  
  /// the paused page, the pages it opens and the pages those open.
+@@ -237,7 +240,7 @@ impl Page {
+     /// the heading, and what the top line says it is for.
+     fn heading(self) -> (&'static str, &'static str) {
+         match self {
+-            Page::Main => ("Pocket Native", "Paused"),
++            Page::Main => ("Piggy 3DS", "Paused"),
+             Page::Settings => ("Settings", "Paused"),
+             Page::Device => ("Device", "Paused"),
+             Page::Controls => ("Controls", "Paused"),
 @@ -458,10 +461,11 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
              ("", vec![Field::Reset, Field::Quit]),
          ],
