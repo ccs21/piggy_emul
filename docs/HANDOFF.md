@@ -1,4 +1,56 @@
-# 이어서 작업하기 (2026-12-22 16:20 KST 기준)
+# 이어서 작업하기 (2026-12-23 08:10 KST 기준, 회사 PC에서 이어 하기)
+
+브랜치 `claude/project-thread-favsyj`. 최신 테스트 APK **0.8.10** (커밋 421a28d, 듀오 라이트에 설치됨):
+`https://github.com/ccs21/piggy_emul/raw/421a28d/test-builds/PiggyDDDS-latest-test.apk` (sha256 앞 6d891a67a23f6efa).
+회사 PC(EeCS08)에 듀오 라이트를 연결하면 RC는 그 PC 폴더로 띄우기.
+
+## 지금 진행 중: 일반 실행 성능을 스컬 이상으로 (사용자 요청 12/23 00:48~)
+- 기준: 내부 해상도 **2배 고정**. 목표: 스컬 RF 일반 기동과 같거나 더 나은 성능("후발주자니까").
+- 비교 게임: Fish Eyes 3D, 미쿠 Project Mirai DX, 몬스터헌터 XX, 캐슬바니아.
+- 스컬 RF = Azahar RF(rfandango/azahar-rf, GPL-3.0, 아드레노 전용 실험판) 코어를 쓴 앱.
+- 사용자 결정: 일반 실행 코어를 RF로. 아드레노가 아닌 GPU는 정식 코어(자동 선택).
+  기본 드라이버는 **기기 기본 유지**. RF 코어는 **내장 Turnip + Vulkan을 고른 게임에서만** 켜짐
+  (RF + 기기 기본 Adreno 드라이버는 캐슬바니아 성 초록 깨짐, 미쿠 흰 화면).
+- 결과(듀오 라이트, 내장 Turnip, 같은 장면):
+
+  | 장면 | 스컬 | 0.8.5 | 0.8.10 |
+  |---|---|---|---|
+  | 캐슬바니아 오프닝 | 85% (1.5배) | 11% | 100% |
+  | 캐슬바니아 제목 | 82% (1.5배) | 45% | 98~100% |
+  | Fish Eyes 대화 | 84% (2배) | 70% | 100% |
+  | 미쿠 켠 직후 | 88% (1.5배, 장면 다름) | 67~74% | 98~100% |
+
+  화면 표시는 위아래 모두 44~46장/초. 기기가 두 화면을 GPU로 합성하는 게 한계로 보임
+  (채도 1.1 색상 설정 추정). 기기 색상을 '자연스럽게'로 잠깐 바꿔 재 보는 건 사용자 답 대기.
+- 남은 일:
+  1. 사용자 점심시간 실플레이 확인(매끄러움, 아래 화면 튐, 입력 지연) — 결과 듣고 대응.
+  2. 몬헌: 스컬에 세이브가 없어 못 잼. 스컬에 새 데이터 만들어도 되는지 사용자 답 대기.
+  3. 기기 색상 시험(답 대기). 실제 플레이 장면, 오래 켜 두기, 단일 화면 기기는 아직 안 봄.
+
+## RF 코어 빌드
+- 서브모듈 `engine-azrf`(rfandango/azahar-rf c6b535d). 받기:
+  `git submodule update --init engine-azrf && cd engine-azrf && git config submodule.active . && git submodule update --init --recursive`
+  (`--depth`로는 안 받아짐)
+- `AZ_VARIANT=rf AZAHAR_DIR=<RF 소스> AZ_BUILD=<빌드 폴더> bash scripts/build-azahar.sh` → `libpiggyazrf.so`
+  (ENABLE_OPENGL=OFF, PIGGY_RF 정의). 정식 코어(`libpiggyaz.so`)도 따로 빌드해야 함.
+  패치 둘 다 자동 적용: `patches/azahar-piggy.patch`(암호화 롬, 두 코어 공통),
+  `patches/azahar-rf-piggy.patch`(RF 전용: 아래 화면은 따로 그려 표시 스레드가 복사, 밀린 프레임은
+  DropFrame으로 건너뜀 → 게임이 아래 화면 vsync를 안 기다림).
+- 코어 선택: `AzNative.load(dir, allowRf)` — EGL GL_RENDERER에 "Adreno"가 있고 allowRf면 RF.
+  AzActivity: allowRf = 렌더러가 OpenGL ES가 아니고 드라이버가 `Drivers.BUNDLED`(내장 Turnip). CIA 설치는 항상 정식.
+- RF 세이브스테이트는 `<사용자 폴더>/states-rf/`(형식이 달라 기존 states/와 분리). 게임 안 세이브는 공유.
+- `scripts/check-apk.sh` 18개.
+- 0.8.6~0.8.10 이력: 0.8.6 RF 첫 적용 / 0.8.7 Turnip일 때만 RF / 0.8.8 아래 화면 mailbox(속도 100%, 아래 25장/초로 기각) /
+  0.8.9 아래 화면 FIFO+따로 그리기(아래 49장/초, 속도 76%로 기각) / 0.8.10 + 밀린 프레임 건너뛰기(채택).
+
+## 같은 날 끝낸 것(0.8.3~0.8.5)
+- 3D 배너(듀얼 화면 아래 화면), 아래 화면 배경 그림, 버전 표시, 게임 카드 정리, 롬 폴더 관리,
+  마법사 버튼 고정, 일반 실행 끝내기 두 번 누르기, 아래 화면 터치 시 키 안 먹던 문제(목록·게임·게임 메뉴, 882f54d에서 확인).
+- Vulkan 1.1 미만 드라이버(R8 on 610)는 기기 기본으로 폴백.
+
+---
+
+# (이전) 이어서 작업하기 (2026-12-22 16:20 KST 기준)
 
 브랜치 `claude/project-thread-favsyj` (ccs21/piggy_emul). 최신 테스트 APK **0.7.4** (커밋 0b4f393):
 `test-builds/PiggyDDDS-latest-test.apk` (Git LFS). 푸시 직후엔 캐시 때문에 옛 파일이 올 수 있으니
