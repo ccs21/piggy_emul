@@ -25484,7 +25484,7 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..36add94 100644
+index cc9046d..c6c0310 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -25791,7 +25791,17 @@ index cc9046d..36add94 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1429,6 +1558,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1395,7 +1524,8 @@ pub fn run(mut args: Vec<String>) {
+                     building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
+                     let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
+                     // the speed beside the fps when it isn't the game's own
+-                    let speed = (fast.is_some() || !(97..=103).contains(&last_speed)).then_some(last_speed);
++                    // Piggy: always, as the normal mode shows it
++                    let speed = Some(last_speed);
+                     let now = Status::now(&settings, last_fps, speed, said, building, saving);
+                     if now != status {
+                         overlay = now.as_ref().map(|now| {
+@@ -1429,6 +1559,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25819,7 +25829,7 @@ index cc9046d..36add94 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1610,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1611,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25830,7 +25840,7 @@ index cc9046d..36add94 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1779,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1780,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -25842,7 +25852,7 @@ index cc9046d..36add94 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..f535b31 100644
+index 0b76b00..a785be5 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -26397,9 +26407,9 @@ index 0b76b00..f535b31 100644
 -        canvas.text(SMALL, change, x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
 +        canvas.text(SMALL, keys, x0 + 4.0, h - 24.0, rgba(DIM, 255), false);
 +        canvas.text(SMALL, change, x1 - 4.0, h - 24.0, rgba(DIM, 255), true);
-+    }
-+}
-+
+     }
+ }
+ 
 +/// text a little heavier, drawn twice a fraction apart, as the app's bold.
 +fn bold(canvas: &mut Canvas, face: usize, text: &str, x: f32, y: f32, color: [u8; 4], right: bool) {
 +    canvas.text_plain(face, text, x, y, color, right);
@@ -26416,9 +26426,9 @@ index 0b76b00..f535b31 100644
 +    // only the quarter toward each corner: the squares the boxes leave
 +    for (x, y, corner) in [(left + radius, top + radius, (-1.0, -1.0)), (right - radius, top + radius, (1.0, -1.0)), (left + radius, bottom - radius, (-1.0, 1.0)), (right - radius, bottom - radius, (1.0, 1.0))] {
 +        canvas.quarter([x, y], inner, corner, color);
-     }
- }
- 
++    }
++}
++
 +/// a filled rectangle with round corners (boxes, then discs at the corners).
 +fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
 +    rounded_inset(canvas, [left, top, right, bottom], radius, 0.0, color);
@@ -26436,7 +26446,30 @@ index 0b76b00..f535b31 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -2095,6 +2284,31 @@ mod tests {
+@@ -1981,13 +2170,16 @@ impl Status {
+             canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
+             canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
+         }
+-        if self.saving {
+-            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), 8.0, width - 8.0, 32.0], backing);
+-            canvas.text(BIG, "Saving", width - 14.0, 11.0, rgba(TEXT, 255), true);
+-        }
++        // Piggy: the frame rate at the top right, as the normal mode (the app) shows it, in its
++        // own colour there; "Saving" under it then
+         if let Some(line) = &self.fps {
+-            canvas.fill([width - 20.0 - canvas.measure(BIG, line), top, width - 8.0, bottom], backing);
+-            canvas.text(BIG, line, width - 14.0, top + 3.0, rgba(TEXT, 255), true);
++            canvas.fill([width - 20.0 - canvas.measure(BIG, line), 8.0, width - 8.0, 32.0], backing);
++            canvas.text(BIG, line, width - 14.0, 11.0, rgba(TEXT, 255), true);
++        }
++        if self.saving {
++            let y = if self.fps.is_some() { 36.0 } else { 8.0 };
++            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), y, width - 8.0, y + 24.0], backing);
++            canvas.text(BIG, "Saving", width - 14.0, y + 3.0, rgba(TEXT, 255), true);
+         }
+         let Some(clock) = &self.clock else { return };
+         let mut x = 14.0;
+@@ -2095,6 +2287,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  

@@ -41,7 +41,15 @@ class AzActivity : Activity(), AzNative.Listener {
     private val fpsTick = object : Runnable {
         override fun run() {
             val r = AzNative.perfStats()
-            if (r.size >= 3) fps.text = String.format("%.1f FPS  %d%%", r[1], (r[2] * 100).toInt())
+            // 리컴파일 실행(엔진 상태 표시)과 같은 글: "60 fps · 100% · 45°C"
+            if (r.size >= 3) {
+                var line = "${Math.round(r[1])} fps · ${Math.round(r[2] * 100)}%"
+                try {
+                    val milli = java.io.File("/sys/class/thermal/thermal_zone0/temp").readText().trim().toLong()
+                    line += " · ${milli / 1000}°C"
+                } catch (_: Exception) {}
+                fps.text = line
+            }
             fps.postDelayed(this, 1000)
         }
     }
@@ -97,11 +105,31 @@ class AzActivity : Activity(), AzNative.Listener {
             setBackgroundColor(0x99000000.toInt())
         }
         root.addView(status, FrameLayout.LayoutParams(-2, -2))
+        // FPS 표시: 리컴파일 실행과 같은 자리·글꼴·크기(엔진은 640x480 판을 화면 가운데에 맞춰 그리고,
+        // 오른쪽 위 8px 안쪽에 높이 24px 칸, 글자 15px). 색만 다르게(일반 실행 = 초록, 리컴파일 = 흰색).
         fps = TextView(this).apply {
-            setTextColor(0xFF7CFF7C.toInt()); textSize = 13f; setPadding(16, 8, 16, 8)
-            setBackgroundColor(0x88000000.toInt()); visibility = View.GONE
+            setTextColor(STATUS_COLOR); visibility = View.GONE
+            typeface = try { android.graphics.Typeface.createFromAsset(assets, "fonts/status.ttf") } catch (_: Exception) { null }
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            background = android.graphics.drawable.ColorDrawable(0xA0000000.toInt())
         }
         root.addView(fps, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END))
+        root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val w = (r - l).toFloat(); val h = (b - t).toFloat()
+            if (w <= 0f || h <= 0f) return@addOnLayoutChangeListener
+            val scale = minOf(w / 640f, h / 480f)
+            val left = (w - 640f * scale) / 2f; val top = (h - 480f * scale) / 2f
+            fps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15f * scale)
+            val pad = (6f * scale).toInt()
+            fps.setPadding(pad, 0, pad, 0)
+            fps.height = (24f * scale).toInt()
+            (fps.layoutParams as FrameLayout.LayoutParams).apply {
+                topMargin = (top + 8f * scale).toInt()
+                rightMargin = (left + 8f * scale).toInt()
+            }
+            fps.post { fps.requestLayout() }
+        }
         setContentView(root)
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
         status.text = if (notice != null) "$driverLabel\n$notice" else driverLabel
@@ -343,7 +371,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun setFps(on: Boolean) {
         fps.removeCallbacks(fpsTick)
         fps.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) { fps.text = "-- FPS"; AzNative.perfStats(); fps.postDelayed(fpsTick, 1000) }
+        if (on) { fps.text = "-- fps"; AzNative.perfStats(); fps.postDelayed(fpsTick, 1000) }
     }
 
     override fun onPause() {
@@ -442,6 +470,8 @@ class AzActivity : Activity(), AzNative.Listener {
 
     companion object {
         private const val TAG = "PiggyAz"
+        /** 일반 실행 FPS 표시 색(리컴파일 실행은 흰색). Ui.OK와 같은 초록. */
+        const val STATUS_COLOR = 0xFF7EE0B5.toInt()
         /** Xbox 배치: A↔B, X↔Y */
         private val SWAP = mapOf(
             KeyEvent.KEYCODE_BUTTON_A to KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B to KeyEvent.KEYCODE_BUTTON_A,
