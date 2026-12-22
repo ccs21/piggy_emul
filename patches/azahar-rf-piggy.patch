@@ -1,5 +1,5 @@
 diff --git a/src/video_core/renderer_vulkan/vk_present_window.cpp b/src/video_core/renderer_vulkan/vk_present_window.cpp
-index fd04e0e59..a169ff50d 100644
+index fd04e0e59..7818a9223 100644
 --- a/src/video_core/renderer_vulkan/vk_present_window.cpp
 +++ b/src/video_core/renderer_vulkan/vk_present_window.cpp
 @@ -126,7 +126,11 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
@@ -15,3 +15,74 @@ index fd04e0e59..a169ff50d 100644
  #else
      const bool use_front_buffer = false;
  #endif
+@@ -682,6 +686,15 @@ void PresentWindow::PresentThread(std::stop_token token) {
+         // Take the frame and notify anyone waiting
+         Frame* frame = present_queue.front();
+         present_queue.pop();
++        // Piggy: a second display that shows fewer images than the game makes (its refreshes
++        // can be missed when the system composes both screens on the GPU) gets the newest one;
++        // the older ones are let go at once, so that the game never waits for that display.
++        std::vector<Frame*> dropped;
++        while (!is_main_window && !present_queue.empty()) {
++            dropped.push_back(frame);
++            frame = present_queue.front();
++            present_queue.pop();
++        }
+         frame_cv.notify_one();
+ 
+         // By exchanging the lock ownership we take the swapchain lock
+@@ -689,6 +702,10 @@ void PresentWindow::PresentThread(std::stop_token token) {
+         // lock in WaitPresent is guaranteed to occur after here.
+         std::exchange(lock, std::unique_lock{swapchain_mutex});
+ 
++        // (After the queue's lock is let go: the scheduler's worker takes it while submitting)
++        for (Frame* const old : dropped) {
++            DropFrame(old);
++        }
+         CopyToSwapchain(frame);
+ 
+         // Free the frame for reuse
+@@ -925,6 +942,29 @@ void PresentWindow::NotifySurfaceChanged() {
+ #endif
+ }
+ 
++void PresentWindow::DropFrame(Frame* frame) {
++    // Its drawing signals render_ready: waited for here without a copy, with the fence that the
++    // render thread waits for before it draws into the frame again
++    static constexpr vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eAllCommands;
++    const vk::SubmitInfo submit_info = {
++        .waitSemaphoreCount = 1,
++        .pWaitSemaphores = &frame->render_ready,
++        .pWaitDstStageMask = &wait_stage,
++    };
++    {
++        std::scoped_lock submit_lock{scheduler.submit_mutex};
++        try {
++            graphics_queue.submit(submit_info, frame->present_done);
++        } catch (vk::DeviceLostError& err) {
++            LOG_CRITICAL(Render_Vulkan, "Device lost while letting a frame go: {}", err.what());
++            UNREACHABLE();
++        }
++    }
++    std::scoped_lock fl{free_mutex};
++    free_queue.push(frame);
++    free_cv.notify_one();
++}
++
+ void PresentWindow::CopyToSwapchain(Frame* frame) {
+     CITRA_TRACE_SCOPE("Vulkan::CopyToSwapchain");
+     const auto recreate_swapchain = [&]([[maybe_unused]] bool new_surface = true) {
+diff --git a/src/video_core/renderer_vulkan/vk_present_window.h b/src/video_core/renderer_vulkan/vk_present_window.h
+index ee97a14c9..4ebc369af 100644
+--- a/src/video_core/renderer_vulkan/vk_present_window.h
++++ b/src/video_core/renderer_vulkan/vk_present_window.h
+@@ -121,6 +121,9 @@ public:
+                 std::chrono::nanoseconds{late_wait_ns.exchange(0, std::memory_order_relaxed)}};
+     }
+ 
++    /// Piggy: lets a queued frame go without showing it (see PresentThread)
++    void DropFrame(Frame* frame);
++
+     /// Recreates the render frame to match provided parameters.
+     void RecreateFrame(Frame* frame, u32 width, u32 height);
+ 
