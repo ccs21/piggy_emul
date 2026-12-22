@@ -60,6 +60,9 @@
         <activity android:name=".GameSettingsActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".SetupActivity" android:exported="false" />
+        <activity android:name=".pad.PadEditActivity" android:exported="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />
         <activity android:name=".az.CiaActivity" android:exported="false" android:process=":az" />
         <activity android:name=".az.AzMenuActivity" android:exported="false" android:process=":az"
             android:theme="@style/PiggyOverlay" />

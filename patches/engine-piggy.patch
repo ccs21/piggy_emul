@@ -5164,7 +5164,7 @@ index f136f53..1d07f49 100644
              extras: picked.as_deref(),
          };
 diff --git a/android/src/lib.rs b/android/src/lib.rs
-index 0ca55c6..df717b2 100644
+index 0ca55c6..7a36bc7 100644
 --- a/android/src/lib.rs
 +++ b/android/src/lib.rs
 @@ -58,10 +58,61 @@ fn android_main(app: AndroidApp) {
@@ -5179,7 +5179,7 @@ index 0ca55c6..df717b2 100644
 +    }
 +    // the device's language, which the menu speaks when it is Korean
 +    // Piggy: the app's console language, region and name
-+    for (extra, name) in [("piggy_language", "PIGGY_LANGUAGE"), ("piggy_region", "PIGGY_REGION"), ("piggy_name", "PIGGY_NAME"), ("piggy_title", "PIGGY_TITLE"), ("piggy_version", "PIGGY_APP_VERSION")] {
++    for (extra, name) in [("piggy_language", "PIGGY_LANGUAGE"), ("piggy_region", "PIGGY_REGION"), ("piggy_name", "PIGGY_NAME"), ("piggy_title", "PIGGY_TITLE"), ("piggy_version", "PIGGY_APP_VERSION"), ("piggy_touch", "PIGGY_TOUCH"), ("piggy_touch_alpha", "PIGGY_TOUCH_ALPHA"), ("piggy_touch_game", "PIGGY_TOUCH_GAME")] {
 +        if let Ok(Some(value)) = string_extra(&app, extra) {
 +            std::env::set_var(name, value);
 +        }
@@ -25484,7 +25484,7 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..c6c0310 100644
+index cc9046d..73b2605 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -25582,7 +25582,7 @@ index cc9046d..c6c0310 100644
      }
      let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
      let advanced = Advanced::of(&game, &profile);
-@@ -275,6 +331,28 @@ pub fn run(mut args: Vec<String>) {
+@@ -275,6 +331,33 @@ pub fn run(mut args: Vec<String>) {
      let settings_path = config_dir.join("settings.toml");
      let mut settings: Settings = settings::load(&settings_path);
      settings.upgrade();
@@ -25598,6 +25598,11 @@ index cc9046d..c6c0310 100644
 +        }
 +        let _ = std::fs::write(&applied_name, name);
 +    }
++    // Piggy: the touch controls on or off as the app's setting, which both
++    // of its ways to run share, as they share the controls' file
++    if let Ok(on) = std::env::var("PIGGY_TOUCH") {
++        settings.touch_controls = on == "1";
++    }
 +    // Piggy: the right stick the C-stick by default (ZL/ZR on L2/R2), once
 +    // turned over for settings saved with the old default, the touch cursor
 +    let cstick_mark = config_dir.join("piggy-cstick.txt");
@@ -25611,7 +25616,7 @@ index cc9046d..c6c0310 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -299,6 +377,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -299,6 +382,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -25622,7 +25627,7 @@ index cc9046d..c6c0310 100644
      settings.show_screens_of(&mut game);
      // on any display, the programs the start prepares made able to widen
      if settings.widescreen == Widescreen::On {
-@@ -326,6 +408,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -326,6 +413,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -25634,7 +25639,7 @@ index cc9046d..c6c0310 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -335,6 +422,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -335,6 +427,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -25642,7 +25647,7 @@ index cc9046d..c6c0310 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -408,6 +496,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -408,6 +501,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -25652,7 +25657,7 @@ index cc9046d..c6c0310 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -603,22 +694,38 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,22 +699,38 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -25695,7 +25700,7 @@ index cc9046d..c6c0310 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -673,7 +780,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -673,7 +785,8 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -25705,7 +25710,7 @@ index cc9046d..c6c0310 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -822,7 +930,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -822,7 +935,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -25717,7 +25722,7 @@ index cc9046d..c6c0310 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +981,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +986,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -25727,7 +25732,7 @@ index cc9046d..c6c0310 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,10 +1144,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,10 +1149,12 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -25742,7 +25747,7 @@ index cc9046d..c6c0310 100644
                  }
              } else if menu.open {
                  if menu_shown.take().is_some() {
-@@ -1042,10 +1158,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1042,10 +1163,12 @@ pub fn run(mut args: Vec<String>) {
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
                  if !menu_drawn || drawn_controls != menu_controls {
                      if !menu_drawn {
@@ -25757,7 +25762,7 @@ index cc9046d..c6c0310 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1285,7 +1403,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1408,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -25773,7 +25778,7 @@ index cc9046d..c6c0310 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1434,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1439,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -25781,7 +25786,7 @@ index cc9046d..c6c0310 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1452,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1457,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -25791,7 +25796,7 @@ index cc9046d..c6c0310 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1395,7 +1524,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -1395,7 +1529,8 @@ pub fn run(mut args: Vec<String>) {
                      building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                      let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
                      // the speed beside the fps when it isn't the game's own
@@ -25801,7 +25806,7 @@ index cc9046d..c6c0310 100644
                      let now = Status::now(&settings, last_fps, speed, said, building, saving);
                      if now != status {
                          overlay = now.as_ref().map(|now| {
-@@ -1429,6 +1559,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1564,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25829,7 +25834,7 @@ index cc9046d..c6c0310 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1611,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1616,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25840,7 +25845,7 @@ index cc9046d..c6c0310 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1780,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1785,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -27350,6 +27355,97 @@ index c014a71..c745dff 100644
      #[test]
      fn skipping_leaves_out_only_what_is_pending() {
          let mut stretch = Stretch::default();
+diff --git a/frontend/src/touch.rs b/frontend/src/touch.rs
+index 83222da..3d5afe7 100644
+--- a/frontend/src/touch.rs
++++ b/frontend/src/touch.rs
+@@ -169,6 +169,9 @@ pub struct Controls {
+     drawn: Option<(Vec<u16>, [Option<(i8, i8)>; 3], Arc<Overlay>)>,
+     grips: HashMap<i32, Grip>,
+     custom: Custom,
++    /// Piggy: the controls of every game, which a game's own file, only
++    /// where it has none, falls back to.
++    shared: Custom,
+     editing: Option<Editing>,
+ }
+ 
+@@ -176,6 +179,12 @@ fn path() -> std::path::PathBuf {
+     crate::settings::config_dir().join("touch.toml")
+ }
+ 
++/// Piggy: the game's own controls, which the app's normal way to run the
++/// game reads and writes too, PIGGY_TOUCH_GAME naming it; else the shared.
++fn game_path() -> std::path::PathBuf {
++    std::env::var_os("PIGGY_TOUCH_GAME").map_or_else(path, std::path::PathBuf::from)
++}
++
+ /// the control nearest a point, within its reach, of those which takes.
+ fn nearest(placed: &[Control], (x, y): (f32, f32), which: impl Fn(&Control) -> bool) -> Option<usize> {
+     let reach = |control: &Control| control.radius * if matches!(control.kind, Kind::Stick | Kind::CStick | Kind::Tilt) { 1.6 } else { 1.3 };
+@@ -240,14 +249,18 @@ fn usual(size: (u32, u32), screens: [Option<[i32; 4]>; 2]) -> Vec<Placed> {
+ impl Controls {
+     /// the controls, as the player last edited them.
+     pub fn load() -> Controls {
+-        Controls { custom: crate::settings::load(&path()), ..Default::default() }
++        let shared: Custom = crate::settings::load(&path());
++        let own = game_path();
++        let custom = if own == path() { shared.clone() } else { crate::settings::load(&own) };
++        Controls { custom, shared, ..Default::default() }
+     }
+ 
+     /// the controls of a layout that size: the player's own, or the usual
+     /// ones with what an older version moved.
+     fn list(&self, size: (u32, u32), screens: [Option<[i32; 4]>; 2]) -> Vec<Placed> {
+         let (own, moved) = if size.1 > size.0 { (&self.custom.upright, &self.custom.portrait) } else { (&self.custom.sideways, &self.custom.landscape) };
+-        own.clone().unwrap_or_else(|| {
++        let shared = if size.1 > size.0 { &self.shared.upright } else { &self.shared.sideways };
++        own.clone().or_else(|| shared.clone()).unwrap_or_else(|| {
+             let mut list = usual(size, screens);
+             for placed in &mut list {
+                 let before = match placed.control.as_str() {
+@@ -407,7 +420,7 @@ impl Controls {
+                     canvas.fill([x - arm, y - arm, x + arm, y + arm], shade(on));
+                 }
+                 Kind::Stick | Kind::CStick | Kind::Tilt => {
+-                    canvas.disc([x, y], r, rgba([255, 255, 255], 35));
++                    canvas.disc([x, y], r, rgba([255, 255, 255], strength(35)));
+                     let (across, down) = match control.kind {
+                         Kind::Stick => held.stick,
+                         Kind::CStick => held.c_stick,
+@@ -587,7 +600,7 @@ impl Controls {
+         }
+         self.place(font, size, screens);
+         if done {
+-            crate::settings::save(&path(), &self.custom);
++            crate::settings::save(&game_path(), &self.custom);
+             self.drawn = None;
+         } else {
+             self.editing = Some(editing);
+@@ -632,14 +645,22 @@ impl Controls {
+ const TOOL: [u8; 3] = [47, 111, 224];
+ 
+ fn shade(on: bool) -> [u8; 4] {
+-    rgba([255, 255, 255], if on { 130 } else { 50 })
++    rgba([255, 255, 255], strength(if on { 130 } else { 50 }))
++}
++
++/// Piggy: an alpha made fainter or stronger as the app's setting has the
++/// controls, in percent.
++fn strength(alpha: u8) -> u8 {
++    static PERCENT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
++    let percent = *PERCENT.get_or_init(|| std::env::var("PIGGY_TOUCH_ALPHA").ok().and_then(|v| v.parse().ok()).unwrap_or(100.0));
++    (alpha as f32 * percent / 100.0).clamp(0.0, 255.0) as u8
+ }
+ 
+ /// text centred on a point.
+ fn label(canvas: &mut Canvas, face: usize, name: &str, [x, y]: [f32; 2]) {
+     let width = canvas.measure(face, name);
+     let top = y - canvas.ascent(face) * 0.6;
+-    canvas.text(face, name, x - width / 2.0, top, rgba([255, 255, 255], 220), false);
++    canvas.text(face, name, x - width / 2.0, top, rgba([255, 255, 255], strength(220)), false);
+ }
+ 
+ fn finish(canvas: Canvas) -> Arc<Overlay> {
 diff --git a/recompiler/Cargo.toml b/recompiler/Cargo.toml
 index c9930e4..928010d 100644
 --- a/recompiler/Cargo.toml

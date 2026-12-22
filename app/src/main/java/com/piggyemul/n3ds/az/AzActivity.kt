@@ -98,8 +98,13 @@ class AzActivity : Activity(), AzNative.Listener {
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = AzNative.surfaceChanged(h.surface)
             override fun surfaceDestroyed(h: SurfaceHolder) = AzNative.surfaceChanged(null)
         })
-        view.setOnTouchListener { _, e -> touch(false, e) }
+        view.setOnTouchListener { _, e ->
+            // 게임패드로 숨긴 가상 패드는 화면을 터치하면 다시 나온다
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) showPad()
+            touch(false, e)
+        }
         root.addView(view)
+        root.addView(padHolder, FrameLayout.LayoutParams(-1, -1))
         status = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt()); textSize = 14f; setPadding(24, 16, 24, 16)
             setBackgroundColor(0x99000000.toInt())
@@ -132,6 +137,7 @@ class AzActivity : Activity(), AzNative.Listener {
         }
         setContentView(root)
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
+        setPad()
         status.text = if (notice != null) "$driverLabel\n$notice" else driverLabel
         status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
         hideBars()
@@ -218,6 +224,7 @@ class AzActivity : Activity(), AzNative.Listener {
         }
         val code = if (xbox) SWAP[event.keyCode] ?: event.keyCode else event.keyCode
         val button = BUTTONS[code] ?: return super.dispatchKeyEvent(event)
+        if (down) hidePad()
         if (event.repeatCount > 0) return true
         when (event.action) {
             KeyEvent.ACTION_DOWN -> AzNative.button(button, true)
@@ -230,6 +237,7 @@ class AzActivity : Activity(), AzNative.Listener {
         if (event.source and InputDevice.SOURCE_JOYSTICK == 0 || event.action != MotionEvent.ACTION_MOVE) {
             return super.dispatchGenericMotionEvent(event)
         }
+        if (listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y).any { Math.abs(event.getAxisValue(it)) > 0.5f }) hidePad()
         stick(STICK_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
         stick(STICK_C, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
         hat(event.getAxisValue(MotionEvent.AXIS_HAT_X), DPAD_LEFT, DPAD_RIGHT)
@@ -316,6 +324,34 @@ class AzActivity : Activity(), AzNative.Listener {
         xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
+        setPad()
+    }
+
+    // ── 가상 패드(두 실행 모드 공통 배치: files/config/touch.toml) ──
+    private val padHolder by lazy { FrameLayout(this) }
+    private var pad: com.piggyemul.n3ds.pad.PadView? = null
+
+    /** 설정대로 가상 패드를 켜고 끄고 진하기를 맞춘다. */
+    private fun setPad() {
+        val on = Options.on(this, intent.getStringExtra("key"), Options.TOUCH_PAD)
+        if (!on) { pad?.releaseAll(); padHolder.removeAllViews(); pad = null; return }
+        val p = pad ?: com.piggyemul.n3ds.pad.PadView(this, intent.getStringExtra("key"), secondDisplay() != null, object : com.piggyemul.n3ds.pad.PadView.Output {
+            override fun button(code: Int, pressed: Boolean) { AzNative.button(code, pressed) }
+            override fun stick(axis: Int, x: Float, y: Float) { AzNative.stick(if (axis == 0) STICK_LEFT else STICK_C, x, y) }
+            override fun screenTouch(x: Float, y: Float, action: Int) { AzNative.touch(false, x, y, action) }
+            override fun menu() = showMenu()
+        }).also { pad = it; padHolder.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        p.setStrength((Options.get(this, intent.getStringExtra("key"), Options.TOUCH_ALPHA).toFloatOrNull() ?: 100f) / 100f)
+        p.reload()
+    }
+
+    private fun showPad() {
+        if (pad != null && padHolder.visibility != View.VISIBLE) padHolder.visibility = View.VISIBLE
+    }
+
+    /** 게임패드를 쓰면 가상 패드를 숨긴다(리컴파일 엔진과 같음). */
+    private fun hidePad() {
+        if (pad != null && padHolder.visibility == View.VISIBLE) { pad?.releaseAll(); padHolder.visibility = View.GONE }
     }
 
     /** 끝내기·리셋 확인창. 메뉴가 맨 위에 끝내기를 두므로 실수로 누른 A 한 번에 게임이 꺼지지 않게. */
@@ -392,6 +428,7 @@ class AzActivity : Activity(), AzNative.Listener {
     }
 
     private fun releaseAll() {
+        pad?.releaseAll()
         selectHeld = false
         for (b in BUTTONS.values.toSet()) AzNative.button(b, false)
         AzNative.stick(STICK_LEFT, 0f, 0f)
@@ -405,6 +442,8 @@ class AzActivity : Activity(), AzNative.Listener {
         super.onResume()
         if (!holdPause) AzNative.pause(false)
         hideBars()
+        // 배치를 고치고 돌아왔을 수 있다
+        if (pad != null) setPad()
     }
 
     override fun onDestroy() {

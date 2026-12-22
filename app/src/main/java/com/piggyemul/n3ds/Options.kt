@@ -41,6 +41,9 @@ object Options {
     // ── 게임패드 ──
     val BUTTONS = Opt("button_layout", "버튼 배치", "Xbox 배치는 A↔B, X↔Y를 바꿔요.", c("nintendo" to "닌텐도", "xbox" to "Xbox"), "nintendo")
     val DEAD_ZONE = Opt("dead_zone", "스틱 데드존", "스틱이 저절로 움직이면 올리세요.", c("5" to "5%", "10" to "10%", "15" to "15%", "20" to "20%", "25" to "25%"), "10")
+    // 가상 패드: 두 실행 모드가 같은 값·같은 배치 파일(공통 files/config/touch.toml, 게임별 files/config/touch/<게임>.toml, 리컴파일 엔진 형식)을 쓴다
+    val TOUCH_PAD = Opt("touch_pad", "가상 패드", "화면에 버튼을 그려 손가락으로 조작해요. 게임패드를 누르면 저절로 숨고, 화면을 터치하면 다시 나와요.", ON_OFF, "1")
+    val TOUCH_ALPHA = Opt("touch_alpha", "가상 패드 진하기", "버튼이 게임 화면을 가리는 정도예요.", c("100" to "보통", "60" to "연하게", "160" to "진하게"), "100")
 
     // ── 그래픽 ──
     val RENDERER = Opt("renderer", "그래픽 백엔드", null, c("vulkan" to "Vulkan", "opengl" to "OpenGL ES"), "vulkan")

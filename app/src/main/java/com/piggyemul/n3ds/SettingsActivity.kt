@@ -24,7 +24,7 @@ open class SettingsActivity : RowsActivity() {
         val CATEGORIES = listOf(
             Triple("display", "디스플레이", "해상도, 화면 배치, 오른쪽 눈, FPS 표시") to true,
             Triple("audio", "오디오", "음량, 소리 늘이기, 실시간 오디오") to true,
-            Triple("gamepad", "게임패드", "버튼 배치, 스틱 데드존, 단축키") to true,
+            Triple("gamepad", "게임패드", "버튼 배치, 스틱 데드존, 가상 패드, 단축키") to true,
             Triple("graphics", "그래픽", "Vulkan/OpenGL, GPU 드라이버, 셰이더") to true,
             Triple("textures", "텍스처", "텍스처 교체(텍스처 팩), 텍스처 덤프") to true,
             Triple("system", "시스템", "New 3DS 모드, 지역, 언어, 사용자 이름") to true,
@@ -94,6 +94,15 @@ open class SettingsActivity : RowsActivity() {
             "gamepad" -> {
                 opt(Options.BUTTONS)
                 opt(Options.DEAD_ZONE)
+                section("가상 패드 (일반·리컴파일 같이 적용)")
+                opt(Options.TOUCH_PAD)
+                opt(Options.TOUCH_ALPHA)
+                row(if (game == null) "버튼 배치 편집" else "이 게임 버튼 배치 편집",
+                    "버튼마다 위치·크기를 바꾸고, 여러 개를 골라 크기를 똑같이 맞춰요. 가로·세로 배치는 따로 저장돼요.") {
+                    com.piggyemul.n3ds.pad.PadEditActivity.open(this, game, gameName)
+                }
+                note(if (game == null) "모든 게임에 쓰는 배치예요. 게임별 배치를 따로 정한 게임은 그 배치를 써요. 일반 실행과 리컴파일 실행이 같은 배치를 써요."
+                    else "이 게임만의 배치예요. 정하지 않으면 공통 배치를 따라요. 리컴파일 실행의 게임 중 메뉴에서 옮긴 위치도 이 게임 배치로 저장돼 일반 실행에 그대로 나오고, 반대도 마찬가지예요.")
                 section("단축키 (일반 실행)")
                 note("SELECT + START: 게임 메뉴\nSELECT + L: 상태 저장(슬롯 1)\nSELECT + R: 상태 불러오기(슬롯 1)\n뒤로: 게임 메뉴")
             }
