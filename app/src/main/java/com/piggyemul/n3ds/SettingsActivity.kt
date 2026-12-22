@@ -26,6 +26,7 @@ open class SettingsActivity : RowsActivity() {
             Triple("audio", "오디오", "음량, 소리 늘이기, 실시간 오디오") to true,
             Triple("gamepad", "게임패드", "버튼 배치, 스틱 데드존, 단축키") to true,
             Triple("graphics", "그래픽", "Vulkan/OpenGL, GPU 드라이버, 셰이더") to true,
+            Triple("textures", "텍스처", "텍스처 교체(텍스처 팩), 텍스처 덤프") to true,
             Triple("system", "시스템", "New 3DS 모드, 지역, 언어, 사용자 이름") to true,
             Triple("performance", "성능", "게임 속도, CPU 클럭") to true,
             Triple("mode", "실행 모드", "새 게임의 기본 실행 모드, 화면 방향") to false,
@@ -107,6 +108,20 @@ open class SettingsActivity : RowsActivity() {
                 opt(Options.ASYNC_SHADERS)
                 opt(Options.SHADER_CACHE)
                 opt(Options.ACCURATE_MUL)
+            }
+            "textures" -> {
+                val root = com.piggyemul.n3ds.az.AzConfig.textureRoot(this)
+                com.piggyemul.n3ds.az.AzConfig.loadDir(this)
+                com.piggyemul.n3ds.az.AzConfig.dumpDir(this)
+                opt(Options.CUSTOM_TEX)
+                opt(Options.PRELOAD_TEX)
+                opt(Options.DUMP_TEX)
+                section("폴더")
+                note("폴더 구조는 Azahar와 같아요. Azahar용 텍스처 팩을 그대로 넣으면 돼요.\n\n" +
+                    "교체: ${root.absolutePath}/load/textures/<게임 ID>/\n" +
+                    "덤프: ${root.absolutePath}/dump/textures/<게임 ID>/\n\n" +
+                    "게임 ID는 16자리예요(예: 00040000001B5000). PC에 연결하면 내부 저장소 › Android › data › $packageName › files 에서 보여요.\n" +
+                    "일반 실행에서만 써요.")
             }
             "system" -> {
                 opt(Options.NEW3DS)

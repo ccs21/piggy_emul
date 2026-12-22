@@ -68,6 +68,8 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.load(user.absolutePath,
             Options.get(this, gameKey, Options.RENDERER) != "opengl" && Options.driver(this, gameKey) == Drivers.BUNDLED)
         AzNative.init()
+        // "!"는 엔진에 사용자 폴더 기준이 아닌 실제 경로라는 표시
+        AzNative.setTextureDirs("!" + AzConfig.dumpDir(this).absolutePath + "/", "!" + AzConfig.loadDir(this).absolutePath + "/")
         AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))
         val custom = AzNative.initializeGpuDriver(

@@ -13,6 +13,14 @@ object AzConfig {
     fun userDir(context: Context): File = File(context.filesDir, "az").apply { mkdirs() }
 
     /**
+     * 텍스처 팩·덤프 폴더: PC나 파일 관리자로 넣고 뺄 수 있게 외부 앱 폴더에 둔다.
+     * Android/data/<앱>/files/load/textures/<게임 ID>/ (교체), .../dump/textures/<게임 ID>/ (덤프)
+     */
+    fun textureRoot(context: Context): File = (context.getExternalFilesDir(null) ?: context.filesDir).apply { mkdirs() }
+    fun loadDir(context: Context): File = File(textureRoot(context), "load").apply { File(this, "textures").mkdirs() }
+    fun dumpDir(context: Context): File = File(textureRoot(context), "dump").apply { File(this, "textures").mkdirs() }
+
+    /**
      * regions: 게임의 지역 잠금 비트(-1 모름). n3ds: 0 없음, 1 New 3DS 강화, 2 New 3DS 메모리 모드 필요.
      * 돌려주는 값: 실제로 New 3DS 모드를 켰는지와, 사용자가 끔인데 켠 경우의 안내.
      */
@@ -53,6 +61,11 @@ object AzConfig {
             appendLine("disable_right_eye_render = ${b(Options.RIGHT_EYE)}")
             appendLine("filter_mode = ${b(Options.FILTER)}")
             appendLine("texture_filter = 0")
+            appendLine("[Utility]")
+            appendLine("custom_textures = ${b(Options.CUSTOM_TEX)}")
+            appendLine("preload_textures = ${b(Options.PRELOAD_TEX)}")
+            appendLine("dump_textures = ${b(Options.DUMP_TEX)}")
+            appendLine("async_custom_loading = 1")
             appendLine("[Layout]")
             // 화면이 두 개인 기기: 첫 화면엔 위 화면만(SingleScreen), 아래 화면은 두 번째 화면에.
             appendLine("layout_option = ${if (secondScreen) 1 else s(Options.LAYOUT)}")

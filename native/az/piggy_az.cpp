@@ -419,6 +419,11 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
 #endif
 }
 
+JNIEXPORT void JNICALL JNI_FN(setTextureDirs)(JNIEnv* env, jclass, jstring dump, jstring load) {
+    FileUtil::UpdateUserPath(FileUtil::UserPath::DumpDir, GetJString(env, dump));
+    FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, GetJString(env, load));
+}
+
 JNIEXPORT jboolean JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,
                                                    jstring custom_driver_dir,
                                                    jstring custom_driver_name) {

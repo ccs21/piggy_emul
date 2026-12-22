@@ -47,6 +47,9 @@ object Options {
     val ASYNC_SHADERS = Opt("async_shaders", "비동기 셰이더", "처음 보는 장면에서 멈추는 대신 잠깐 덜 그려져요.", ON_OFF, "1")
     val SHADER_CACHE = Opt("shader_cache", "셰이더 캐시", "만든 셰이더를 저장해 다음 실행부터 바로 써요.", ON_OFF, "1")
     val ACCURATE_MUL = Opt("accurate_mul", "정확한 셰이더 계산", "그래픽이 깨지는 게임에서만 켜세요. 느려져요.", ON_OFF, "0")
+    val CUSTOM_TEX = Opt("custom_textures", "텍스처 교체", "텍스처 팩 폴더의 그림으로 게임 텍스처를 바꿔요.", ON_OFF, "0")
+    val PRELOAD_TEX = Opt("preload_textures", "교체 텍스처 미리 불러오기", "게임을 켤 때 텍스처 팩을 다 읽어 둬요. 끊김이 줄지만 켜는 데 오래 걸리고 메모리를 많이 써요.", ON_OFF, "0")
+    val DUMP_TEX = Opt("dump_textures", "텍스처 덤프", "게임이 쓰는 텍스처를 PNG로 저장해요. 텍스처 팩을 만들 때만 켜세요. 느려져요.", ON_OFF, "0")
 
     // ── 시스템 ──
     val NEW3DS = Opt("new3ds", "New 3DS 모드", "자동: 게임에 New 3DS 기능이 있을 때만 켜요. New 3DS 전용 게임은 끔이어도 켜진 채로 실행해요.",
