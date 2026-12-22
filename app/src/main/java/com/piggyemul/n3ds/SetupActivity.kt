@@ -201,8 +201,8 @@ class SetupActivity : RowsActivity() {
             addView(android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 addView(Ui.text(ctx, "예시 게임", 18f, Ui.TEXT, bold = true))
-                addView(Ui.text(ctx, "0004000000000000", 14f, Ui.MUTED))
-                addView(android.widget.LinearLayout(ctx).apply { addView(Ui.chip(ctx, chip, color)) })
+                addView(android.widget.LinearLayout(ctx).apply { addView(Ui.chip(ctx, chip, color)) },
+                    android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 6) })
             }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
             if (highlight) addView(Ui.text(ctx, "Y / 길게 누르기", Ui.SIZE_HELP, Ui.ACCENT, bold = true))
         }

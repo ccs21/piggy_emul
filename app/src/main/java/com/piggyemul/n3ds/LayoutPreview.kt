@@ -152,6 +152,15 @@ class LayoutPreview(context: Context) : View(context) {
         c.drawRoundRect(r, 3 * density, 3 * density, fill)
         label.color = 0xFF111317.toInt()
         label.textSize = minOf(15 * scaled, r.height() * 0.28f)
+        // 상자 너비에 맞게 줄이기(제목·부제 둘 다)
+        val maxW = r.width() * 0.92f
+        label.measureText(title).let { if (it > maxW) label.textSize *= maxW / it }
+        if (sub != null) {
+            label.isFakeBoldText = false
+            val sw = label.measureText(sub) * 0.8f
+            label.isFakeBoldText = true
+            if (sw > maxW) label.textSize *= maxW / sw
+        }
         val cy = if (sub == null) r.centerY() + label.textSize * 0.35f else r.centerY() - label.textSize * 0.15f
         c.drawText(title, r.centerX(), cy, label)
         if (sub != null) {
