@@ -39,6 +39,10 @@ class MainActivity : Activity() {
         header.addView(count)
         val gap = Ui.dp(this, 8)
         header.addView(Ui.button(this, "롬 폴더") { pickFolder() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
+        header.addView(Ui.button(this, "CIA 설치") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
         header.addView(Ui.button(this, "설정") { SettingsActivity.open(this) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
         root.addView(header)
 
@@ -115,6 +119,15 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
+        if (request == 4 && result == RESULT_OK && data != null) {
+            val uris = ArrayList<Uri>()
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
+            if (uris.isEmpty()) data.data?.let(uris::add)
+            if (uris.isNotEmpty()) startActivity(Intent(this, com.piggyemul.n3ds.az.CiaActivity::class.java)
+                .putParcelableArrayListExtra("uris", uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .also { i -> i.clipData = android.content.ClipData.newRawUri("cia", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } } })
+            return
+        }
         val tree = data?.data
         if (request == 1 && result == RESULT_OK && tree != null) {
             Library.addRomFolder(this, tree)
@@ -167,7 +180,7 @@ class MainActivity : Activity() {
                 val p = Ui.dp(ctx, 12)
                 setPadding(p, p, p, p)
                 // 모든 카드를 같은 높이로: 줄마다 높이가 달라 겹치던 문제
-                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 112))
+                layoutParams = android.widget.AbsListView.LayoutParams(-1, Ui.dp(ctx, 132))
                 addView(android.widget.ImageView(ctx).apply {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     background = Ui.rounded(0x33000000, Ui.dp(ctx, 10).toFloat())
