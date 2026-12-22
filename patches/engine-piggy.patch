@@ -12944,7 +12944,7 @@ index 0000000..71969d4
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..30a6469 100644
+index cc9046d..a84dabe 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,6 +30,7 @@ mod font;
@@ -13029,7 +13029,7 @@ index cc9046d..30a6469 100644
      }
      let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
      let advanced = Advanced::of(&game, &profile);
-@@ -275,6 +324,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -275,6 +324,28 @@ pub fn run(mut args: Vec<String>) {
      let settings_path = config_dir.join("settings.toml");
      let mut settings: Settings = settings::load(&settings_path);
      settings.upgrade();
@@ -13045,10 +13045,20 @@ index cc9046d..30a6469 100644
 +        }
 +        let _ = std::fs::write(&applied_name, name);
 +    }
++    // Piggy: the right stick the C-stick by default (ZL/ZR on L2/R2), once
++    // turned over for settings saved with the old default, the touch cursor
++    let cstick_mark = config_dir.join("piggy-cstick.txt");
++    if !cstick_mark.exists() {
++        if settings.right_stick == settings::RightStick::Cursor {
++            settings.right_stick = settings::RightStick::CStick;
++            settings::save(&settings_path, &settings);
++        }
++        let _ = std::fs::write(&cstick_mark, "1");
++    }
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -299,6 +360,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -299,6 +370,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -13059,7 +13069,7 @@ index cc9046d..30a6469 100644
      settings.show_screens_of(&mut game);
      // on any display, the programs the start prepares made able to widen
      if settings.widescreen == Widescreen::On {
-@@ -326,6 +391,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -326,6 +401,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -13071,7 +13081,7 @@ index cc9046d..30a6469 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -335,6 +405,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -335,6 +415,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -13079,7 +13089,7 @@ index cc9046d..30a6469 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -408,6 +479,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -408,6 +489,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -13089,7 +13099,7 @@ index cc9046d..30a6469 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -603,10 +677,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,10 +687,18 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -13108,7 +13118,7 @@ index cc9046d..30a6469 100644
      // ZAKURO_PROBE_PACED keeps a probe to the panel's pace, for loads that take real time
      let paced = probe.is_none() || std::env::var_os("ZAKURO_PROBE_PACED").is_some();
      loop {
-@@ -614,8 +696,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -614,8 +706,16 @@ pub fn run(mut args: Vec<String>) {
          let saving = zakuro_core::services::host_archive::saving(&data);
          let (mut keys, mut axes, fingers, second_touch, pad_used, motion) = {
              let mut pad = pad.lock().unwrap();
@@ -13126,7 +13136,7 @@ index cc9046d..30a6469 100644
              pad.let_go.clear();
              pad.lifted.clear();
              (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.motion)
-@@ -870,6 +960,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +970,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -13136,7 +13146,7 @@ index cc9046d..30a6469 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1285,7 +1378,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1388,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -13152,7 +13162,7 @@ index cc9046d..30a6469 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1409,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1419,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -13160,7 +13170,7 @@ index cc9046d..30a6469 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1427,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1437,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -13170,7 +13180,7 @@ index cc9046d..30a6469 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1429,6 +1533,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1543,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -13198,7 +13208,7 @@ index cc9046d..30a6469 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1585,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1595,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -13598,7 +13608,7 @@ index d9e2953..48b2813 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index c46f419..75c4c07 100644
+index c46f419..4ec6667 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -411,7 +411,7 @@ impl Default for Settings {
@@ -13619,6 +13629,15 @@ index c46f419..75c4c07 100644
              power: Power::Performance,
              fast_forward: 2,
              touch_speed: Speed::Normal,
+@@ -427,7 +427,7 @@ impl Default for Settings {
+             buttons: Buttons::Nintendo,
+             left_stick: Stick::CirclePad,
+             dpad: Dpad::Dpad,
+-            right_stick: RightStick::Cursor,
++            right_stick: RightStick::CStick,
+             reverse_tilt_x: false,
+             reverse_tilt_y: false,
+             left_invert: Invert::Off,
 @@ -814,6 +814,15 @@ pub struct Advanced {
      /// the console's second core so too, slower for most games: what runs
      /// there is mostly what the first waits for.
