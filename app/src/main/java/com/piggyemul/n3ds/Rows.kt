@@ -104,7 +104,7 @@ abstract class RowsActivity : Activity() {
     }
 
     /** 누를 수 있는 줄. value가 있으면 오른쪽에 현재 값을 보여 준다. */
-    protected fun row(label: String, help: String? = null, value: (() -> String)? = null, onClick: () -> Unit) {
+    protected fun row(label: String, help: String? = null, value: (() -> String)? = null, onClick: () -> Unit): LinearLayout {
         val row = card()
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(Ui.text(this, label, Ui.SIZE_LABEL, Ui.TEXT))
@@ -120,6 +120,7 @@ abstract class RowsActivity : Activity() {
         }
         row.setOnClickListener { onClick(); refreshAll() }
         add(row)
+        return row
     }
 
     /** 아래 고정 줄의 버튼. weight 1씩 나눠 가진다. */
