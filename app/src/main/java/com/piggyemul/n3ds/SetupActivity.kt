@@ -57,9 +57,13 @@ class SetupActivity : RowsActivity() {
             }
             2 -> {
                 page("화면", "처음 설정 ${step + 1}/$steps")
-                if (dualScreen()) note("이 기기는 화면이 둘이라 3DS 위·아래 화면이 기기의 두 화면에 따로 나와요. 아래 \"화면 배치\"는 화면이 하나일 때만 써요.")
-                else note("이 기기는 화면이 하나라 3DS의 두 화면을 한 화면에 나눠 보여 줘요. 보기 편한 배치를 고르세요.")
-                choice(Options.LAYOUT)
+                // 화면이 둘인 기기는 배치를 고를 게 없으니 묻지 않는다. 화면이 하나인 기기만 배치를 고른다.
+                if (dualScreen()) {
+                    note("이 기기는 화면이 둘이라 3DS 위 화면은 기기 위 화면에, 아래 화면은 기기 아래 화면에 자동으로 나와요.")
+                } else {
+                    note("3DS는 화면이 두 개예요. 이 기기 한 화면에 두 화면을 어떻게 놓을지 고르세요.")
+                    choice(Options.LAYOUT, "위아래: 3DS처럼 위·아래로 · 큰 화면 + 작은 화면: 위 화면을 크게 · 좌우: 나란히 · 한 화면씩: 한 화면만 크게")
+                }
                 choice(Options.RESOLUTION)
                 note("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요.")
                 nav()
@@ -212,8 +216,8 @@ class SetupActivity : RowsActivity() {
     }
 
     /** 값 줄: 누르면 목록에서 고른다(앱 설정 공통 값). */
-    private fun choice(opt: Options.Opt) {
-        row(opt.label, opt.help, { Options.label(opt, Options.global(this, opt)) }) {
+    private fun choice(opt: Options.Opt, help: String? = opt.help) {
+        row(opt.label, help, { Options.label(opt, Options.global(this, opt)) }) {
             val current = opt.choices.indexOfFirst { it.value == Options.global(this, opt) }
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(opt.label)
