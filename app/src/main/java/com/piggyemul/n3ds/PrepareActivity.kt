@@ -15,7 +15,7 @@ import io.github.pocketnative.Builder
 
 /**
  * 처음 실행하는 게임의 "최적화" 화면: 기기에서 리컴파일(Builder 서비스)하고, 끝나면 바로 게임을 켠다.
- * 화면을 나가도 빌드는 알림과 함께 계속된다.
+ * 리컴파일은 이 화면(진행률)에서만 한다. 화면을 잠깐 나가도 빌드는 알림과 함께 계속된다.
  */
 class PrepareActivity : Activity() {
     private lateinit var rom: Rom
@@ -70,13 +70,13 @@ class PrepareActivity : Activity() {
         if (intent.getBooleanExtra("ask", false)) ask(root) else startBuild()
     }
 
-    /** 리컴파일 모드 첫 실행 안내: 오래 걸린다는 것, 같이 게임하면 느려진다는 것을 알리고 고르게 한다. */
+    /** 리컴파일 모드 첫 실행 안내: 오래 걸린다는 것을 알리고 고르게 한다(리컴파일하면서 게임하기는 뺌, 사용자 결정 2026-12-23). */
     private fun ask(root: LinearLayout) {
         asking = true
         title.text = "${rom.displayName}\n리컴파일 실행 모드"
         bar.visibility = android.view.View.GONE
         status.text = "처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n" +
-            "리컴파일하면서 게임을 할 수도 있지만, 그동안은 게임이 느려져요.\n" +
+            "리컴파일하는 동안 진행률이 보이고, 끝나면 바로 게임이 켜져요.\n" +
             "리컴파일이 끝나면 다음 실행부터 빠르게 켜져요.\n\n" +
             "※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). " +
             "모드를 바꾸기 전에 게임 안에서 저장해 두세요. 게임 안 저장은 두 모드가 같이 써요."
@@ -85,18 +85,13 @@ class PrepareActivity : Activity() {
         fun add(label: String, action: () -> Unit) {
             buttons.addView(Ui.button(this, label, action), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 10) })
         }
-        add("리컴파일만 하기 (가장 빠름, 화면 켜 두기)") {
+        add("리컴파일하기 (끝나면 바로 게임 시작)") {
             asking = false
             title.text = "${rom.displayName}\n처음 실행 준비 중"
             bar.visibility = android.view.View.VISIBLE
             hint.visibility = android.view.View.VISIBLE
             buttons.visibility = android.view.View.GONE
             startBuild()
-        }
-        add("리컴파일하면서 게임하기 (게임이 느려짐)") {
-            Launch.buildInBackground(this, rom)
-            Launch.start(this, rom, forceNormal = true)
-            finish()
         }
         add("이번엔 일반 실행으로 하기") {
             Launch.start(this, rom, forceNormal = true)
