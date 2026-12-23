@@ -52,7 +52,21 @@ class PrepareActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, Ui.dp(this@PrepareActivity, 24), 0, 0)
         })
-        setContentView(root)
+        // 글이 길거나 글자가 커도 버튼이 눌리지 않게: 글은 스크롤, 버튼은 아래 고정
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.BG)
+        }
+        outer.addView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(this@PrepareActivity, 32), 0, Ui.dp(this@PrepareActivity, 32), Ui.dp(this@PrepareActivity, 16))
+        }
+        outer.addView(bottom, LinearLayout.LayoutParams(-1, -2))
+        setContentView(outer)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         if (state != null) return
@@ -99,11 +113,12 @@ class PrepareActivity : Activity() {
             finish()
         }
         add("취소") { finish() }
-        root.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 16) })
+        bottom.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 6) })
         buttons.getChildAt(0).requestFocus()
     }
 
     private var asking = false
+    private lateinit var bottom: LinearLayout
     private lateinit var hint: TextView
 
     private fun startBuild() {

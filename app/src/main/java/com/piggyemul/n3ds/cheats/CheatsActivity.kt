@@ -46,7 +46,7 @@ open class CheatsActivity : RowsActivity() {
         }
         if (cheats.isEmpty()) note("치트가 없어요. 아래 '치트 추가'에서 코드를 붙여 넣거나, Citra/Azahar 치트 파일(.txt)을 가져오세요.")
         for (c in cheats) {
-            row(c.name.ifEmpty { "(이름 없음)" }, if (c.notes.isNotEmpty()) c.notes.joinToString(" ") else "${c.codes.size}줄", { if (c.enabled) "켬" else "끔" }) {
+            row(c.name.ifEmpty { "(이름 없음)" }.replace(Regex("^Cheat (\\d+)$"), "치트 $1"), if (c.notes.isNotEmpty()) c.notes.joinToString(" ") else "${c.codes.size}줄", { if (c.enabled) "켬" else "끔" }) {
                 c.enabled = !c.enabled
                 Cheats.save(f, cheats)
             }

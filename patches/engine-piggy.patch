@@ -25331,10 +25331,10 @@ index 600c446..1e49672 100644
      fn a_trimui_pad_is_found_under_spruceos() {
 diff --git a/frontend/src/ko.rs b/frontend/src/ko.rs
 new file mode 100644
-index 0000000..eb59023
+index 0000000..68901b3
 --- /dev/null
 +++ b/frontend/src/ko.rs
-@@ -0,0 +1,800 @@
+@@ -0,0 +1,807 @@
 +//! the menu and the screens over the game in Korean, when the system's
 +//! language is (POCKET_NATIVE_LANG, which the Android app sets from the
 +//! device's, else LANG): each English text the menu draws looked up whole,
@@ -25458,19 +25458,26 @@ index 0000000..eb59023
 +    if let Some((key, input)) = text.strip_suffix(" here. Use it in a combo.").and_then(|rest| rest.split_once(" is mapped to ")) {
 +        return Cow::Owned(format!("{}은(는) 여기서 {}에 맵핑돼 있어요. 조합으로 쓰세요.", translate(key), translate(input)));
 +    }
-+    if let Some((count, word)) = text.split_once(' ') {
-+        if !count.is_empty() && count.chars().all(|c| c.is_ascii_digit()) {
-+            let unit = match word {
-+                "added" => Some("개 추가함"),
-+                "on" => Some("개 켬"),
-+                "lines" | "line" => Some("줄"),
-+                "players" | "player" => Some("명"),
-+                _ => None,
-+            };
-+            if let Some(unit) = unit {
-+                return Cow::Owned(format!("{count}{unit}"));
-+            }
++    // "1 cheat, 2 lines", "3 added"
++    let counted = |part: &str| -> Option<String> {
++        let (count, word) = part.split_once(' ')?;
++        if count.is_empty() || !count.chars().all(|c| c.is_ascii_digit()) {
++            return None;
 +        }
++        match word {
++            "added" => Some(format!("{count}개 추가함")),
++            "on" => Some(format!("{count}개 켬")),
++            "lines" | "line" => Some(format!("{count}줄")),
++            "players" | "player" => Some(format!("{count}명")),
++            "cheats" | "cheat" => Some(format!("치트 {count}개")),
++            _ => None,
++        }
++    };
++    if let Some(parts) = text.split(", ").map(counted).collect::<Option<Vec<String>>>() {
++        return Cow::Owned(parts.join(", "));
++    }
++    if let Some(button) = text.strip_prefix("Start  ") {
++        return Cow::Owned(format!("Start  {}", translate(button)));
 +    }
 +    Cow::Borrowed(text)
 +}
@@ -26136,7 +26143,7 @@ index 0000000..eb59023
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..198d848 100644
+index cc9046d..e3ae4e4 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,10 +30,12 @@ mod font;
@@ -26396,7 +26403,28 @@ index cc9046d..198d848 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -822,7 +951,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -769,7 +898,9 @@ pub fn run(mut args: Vec<String>) {
+                     (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
+                     // adding cheats: the codes, a name for ones typed alone,
+                     // then the menu's page of what goes in
+-                    let touching = !fingers.is_empty();
++                    // Piggy: a finger still on the bottom screen's window too, or the next
++                    // keyboard takes it as a tap on the same spot (the name was skipped)
++                    let touching = !fingers.is_empty() || second_touch.is_some();
+                     match (answered, button) {
+                         (Typing::Cheats, 1) => {
+                             let unnamed = cheats::lock().type_in(text);
+@@ -787,6 +918,9 @@ pub fn run(mut args: Vec<String>) {
+                         (Typing::CheatName, _) => (typing, typing_drawn, purpose) = (Some(cheats_keyboard(cheats::lock().draft(), &keys, touching)), false, Typing::Cheats),
+                         _ => {}
+                     }
++                    // Piggy: the keyboard's layout is off from now, or the menu drawn below
++                    // waits for another input to show (the screens looked frozen)
++                    zakuro_gpu::set_typing(typing.is_some());
+                 }
+             }
+             held = keys.clone();
+@@ -822,7 +956,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -26408,7 +26436,7 @@ index cc9046d..198d848 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +1002,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +1007,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -26418,7 +26446,7 @@ index cc9046d..198d848 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,10 +1165,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,10 +1170,12 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -26433,7 +26461,7 @@ index cc9046d..198d848 100644
                  }
              } else if menu.open {
                  if menu_shown.take().is_some() {
-@@ -1042,10 +1179,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1042,10 +1184,12 @@ pub fn run(mut args: Vec<String>) {
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
                  if !menu_drawn || drawn_controls != menu_controls {
                      if !menu_drawn {
@@ -26448,7 +26476,7 @@ index cc9046d..198d848 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1102,7 +1241,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1102,7 +1246,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -26474,7 +26502,7 @@ index cc9046d..198d848 100644
              }
          }
          held = keys.clone();
-@@ -1285,7 +1441,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1446,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -26490,7 +26518,7 @@ index cc9046d..198d848 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1472,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1477,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -26498,7 +26526,7 @@ index cc9046d..198d848 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1490,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1495,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -26508,7 +26536,7 @@ index cc9046d..198d848 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1390,13 +1557,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1390,13 +1562,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -26530,7 +26558,7 @@ index cc9046d..198d848 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1429,6 +1601,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1606,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -26558,7 +26586,7 @@ index cc9046d..198d848 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1653,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1658,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -26569,7 +26597,7 @@ index cc9046d..198d848 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1822,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1827,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -26581,7 +26609,7 @@ index cc9046d..198d848 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..089b06b 100644
+index 0b76b00..19fe88b 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -26943,7 +26971,7 @@ index 0b76b00..089b06b 100644
 +        let warning = current.and_then(|field| match (&self.binding, self.said) {
 +            (Some(Binding { field: Field::Shortcut(_), .. }), _) => Some(BIND_COMBO.to_owned()),
 +            (Some(_), _) => Some(BIND_KEY.to_owned()),
-+            (None, Some(said)) => Some(said.to_owned()),
++            (None, Some(said)) => Some(crate::ko::tr(said).into_owned()),
 +            (None, None) => self.note(field, settings, game),
 +        });
 +        let text_width = x1 - x0 - 36.0;
@@ -27265,7 +27293,28 @@ index 0b76b00..089b06b 100644
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2095,6 +2302,31 @@ mod tests {
+@@ -2034,6 +2241,10 @@ fn saved_at(time: std::time::SystemTime) -> String {
+         tm
+     };
+     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
++    // Piggy: 한국어면 "12월 16일 오전 11:52"
++    if crate::ko::korean() {
++        return format!("{}월 {}일 {} {}:{:02}", tm.tm_mon.clamp(0, 11) + 1, tm.tm_mday, if tm.tm_hour < 12 { "오전" } else { "오후" }, (tm.tm_hour + 11) % 12 + 1, tm.tm_min);
++    }
+     format!("{} {} {}:{:02} {}", MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday, (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
+ }
+ 
+@@ -2045,6 +2256,9 @@ fn clock() -> String {
+         libc::localtime_r(&now, &mut tm);
+         tm
+     };
++    if crate::ko::korean() {
++        return format!("{} {}:{:02}", if tm.tm_hour < 12 { "오전" } else { "오후" }, (tm.tm_hour + 11) % 12 + 1, tm.tm_min);
++    }
+     format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
+ }
+ 
+@@ -2095,6 +2309,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
