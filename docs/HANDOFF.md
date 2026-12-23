@@ -35,6 +35,11 @@
 2. **치트 이름 OK 뒤 멈춘 것처럼 보임**(리컴파일, 치트는 추가되지만 다른 버튼 누를 때까지 화면 그대로) — 원인 못 찾음.
    lib.rs 키보드 Answer(Typing::CheatName) → menu.adding 후 메뉴 다시 그리기 경로 의심. 기기에서 재현 + logcat 필요.
 3. 리컴파일 상태 저장이 몬헌 XX에서 "2·3번째 코어 켜짐"으로 막힘(이제 한글 안내). 전역 기본값은 꺼짐인데 몬헌은 켜져 있었음(게임 프로필일 수 있음) — 확인.
+3-1. **인터넷 없으면 리컴파일이 안 됨**(사용자 12/23 16:21 지적, 배포 전 고칠 것): 리컴파일 키트(engine recompiler/src/kit.rs `Kit::get`)가
+   GitHub(raw.githubusercontent.com, 실패 시 jsDelivr)에서 Azahar의 오픈 소스 대체 데이터 2개를 받음 —
+   `shared_font.app.romfs.h`(약 6.8MB, 시스템 글꼴 대체, kit.rs:408) · `mii.app.romfs.h`(약 0.45MB, Mii 데이터 대체, kit.rs:1125).
+   Kit::get은 work 폴더에 같은 이름 파일이 있으면 그걸 씀 → 앱이 이 두 파일(Azahar externals/open_source_archives, 무료 대체본)을
+   APK에 넣어 두고 리컴파일 전에 work 폴더로 복사하면 오프라인에서도 됨. 닌텐도 파일 아님.
 4. 작은 것(사용자에게 아직 안 물음): 권한 쪽 "모두 허용하기"가 맨 아래(위로 올리면 편함), 사용자 이름 기본값이 "Piggy"(다른 사람이 깔아도 Piggy) — 어떻게 할지 사용자에게 묻기.
 5. 리컴파일 필터(RetroArch 셰이더)는 "filters 폴더"에 넣으라고 하는데 앱 내부 폴더라 사용자가 못 넣음 — 배포 후 개선 후보.
 6. 아직 실기 확인 안 된 기능: 마이크·자이로 게임, 와이파이 통신(기기 2대), amiibo(파일), 배속 중 소리, 실제 플레이 느낌.
