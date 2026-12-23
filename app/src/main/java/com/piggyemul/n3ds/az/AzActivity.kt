@@ -115,7 +115,8 @@ class AzActivity : Activity(), AzNative.Listener {
             setTextColor(0xFFFFFFFF.toInt()); textSize = 14f; setPadding(24, 16, 24, 16)
             setBackgroundColor(0x99000000.toInt())
         }
-        root.addView(status, FrameLayout.LayoutParams(-2, -2))
+        // 알림은 리컴파일 실행처럼 위 가운데
+        root.addView(status, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
         // FPS 표시: 리컴파일 실행과 같은 자리·글꼴·크기(엔진은 640x480 판을 화면 가운데에 맞춰 그리고,
         // 오른쪽 위 8px 안쪽에 높이 24px 칸, 글자 15px). 색만 다르게(일반 실행 = 초록, 리컴파일 = 흰색).
         fps = TextView(this).apply {
@@ -225,7 +226,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private var rightAnalog = 0f to 0f
     private var sentCircle = 0f to 0f
     private var sentCStick = 0f to 0f
-    /** 단축키 상태: 십자를 슬라이드 패드로, 화면 바꿈, 빨리 감기, 한 화면. */
+    /** 단축키 상태: 십자를 슬라이드 패드로, 화면 바꿈, 배속, 한 화면. */
     private var dpadAsCircle = false
     private var swapped = false
     private var fast = false
@@ -475,6 +476,10 @@ class AzActivity : Activity(), AzNative.Listener {
         val gravity = android.view.Gravity.TOP or if (centered) android.view.Gravity.CENTER_HORIZONTAL else android.view.Gravity.END
         val right = if (centered) 0 else fpsRight
         if (lp.gravity != gravity || lp.rightMargin != right) { lp.gravity = gravity; lp.rightMargin = right; fps.layoutParams = lp }
+        // FPS가 위 가운데에 있으면 알림은 그 아래로(리컴파일과 같음)
+        val slp = status.layoutParams as? FrameLayout.LayoutParams ?: return
+        val top = if (centered && fps.visibility == View.VISIBLE) fps.height.coerceAtLeast(lp.height) + lp.topMargin + 4 else 0
+        if (slp.topMargin != top) { slp.topMargin = top; status.layoutParams = slp }
     }
 
     /** 게임패드를 쓰면 가상 패드를 숨긴다(리컴파일 엔진과 같음). */

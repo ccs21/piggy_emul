@@ -860,7 +860,7 @@ JNIEXPORT void JNICALL JNI_FN(updateLayout)(JNIEnv*, jclass, jint layout, jboole
     }
 }
 
-// 단축키: 위아래 화면 바꾸기, 빨리 감기(속도 제한 없음)
+// 단축키: 위아래 화면 바꾸기, 배속(속도 제한 없음)
 JNIEXPORT void JNICALL JNI_FN(swapScreens)(JNIEnv*, jclass, jboolean swap, jboolean portrait) {
     Settings::values.swap_screen = swap;
     auto& system = Core::System::GetInstance();
