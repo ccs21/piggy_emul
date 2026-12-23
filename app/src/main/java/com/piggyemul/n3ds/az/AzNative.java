@@ -96,6 +96,8 @@ public final class AzNative {
     public static native void loadState(int slot);
     public static native long[] saveStateTimes(int count);
     public static native void reset();
+    public static native void swapScreens(boolean swap, boolean portrait);
+    public static native void fastForward(boolean on);
     public static native void setSystemInfo(int language, String name);
     public static native int installCia(String path);
 

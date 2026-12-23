@@ -5164,7 +5164,7 @@ index f136f53..1d07f49 100644
              extras: picked.as_deref(),
          };
 diff --git a/android/src/lib.rs b/android/src/lib.rs
-index 0ca55c6..ecaa42e 100644
+index 0ca55c6..4c20a60 100644
 --- a/android/src/lib.rs
 +++ b/android/src/lib.rs
 @@ -58,10 +58,61 @@ fn android_main(app: AndroidApp) {
@@ -5179,7 +5179,7 @@ index 0ca55c6..ecaa42e 100644
 +    }
 +    // the device's language, which the menu speaks when it is Korean
 +    // Piggy: the app's console language, region and name
-+    for (extra, name) in [("piggy_language", "PIGGY_LANGUAGE"), ("piggy_region", "PIGGY_REGION"), ("piggy_name", "PIGGY_NAME"), ("piggy_title", "PIGGY_TITLE"), ("piggy_version", "PIGGY_APP_VERSION"), ("piggy_touch_game", "PIGGY_TOUCH_GAME")] {
++    for (extra, name) in [("piggy_language", "PIGGY_LANGUAGE"), ("piggy_region", "PIGGY_REGION"), ("piggy_name", "PIGGY_NAME"), ("piggy_title", "PIGGY_TITLE"), ("piggy_version", "PIGGY_APP_VERSION"), ("piggy_touch_game", "PIGGY_TOUCH_GAME"), ("piggy_buttons_game", "PIGGY_BUTTONS_GAME")] {
 +        if let Ok(Some(value)) = string_extra(&app, extra) {
 +            std::env::set_var(name, value);
 +        }
@@ -25484,10 +25484,10 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..1921eb8 100644
+index cc9046d..f84bc16 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
-@@ -30,6 +30,7 @@ mod font;
+@@ -30,10 +30,12 @@ mod font;
  mod hint;
  pub mod input;
  mod keyboard;
@@ -25495,7 +25495,12 @@ index cc9046d..1921eb8 100644
  mod layout;
  mod menu;
  mod mods;
-@@ -170,12 +171,24 @@ fn wireless(settings: &mut Settings, path: &std::path::Path, game: &str, title:
+ mod pacing;
++mod piggy_buttons;
+ mod probe;
+ mod profile;
+ mod profiler;
+@@ -170,12 +172,24 @@ fn wireless(settings: &mut Settings, path: &std::path::Path, game: &str, title:
  /// a .3ds/.cci image's title id from its header, 0 for anything else.
  /// the game's name, its profile's, else its title ID.
  fn game_name(profile: &profile::Profile, title_id: u64) -> String {
@@ -25522,7 +25527,7 @@ index cc9046d..1921eb8 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -248,8 +261,42 @@ pub fn run(mut args: Vec<String>) {
+@@ -248,8 +262,42 @@ pub fn run(mut args: Vec<String>) {
      let mut game: GameSettings = settings::load(&game_path);
      // a game made only for Europe or Australia starts on a console of its own
      // region, one only for Korea, China or Taiwan in its language too
@@ -25566,7 +25571,7 @@ index cc9046d..1921eb8 100644
      if let (false, Some(regions)) = (told.1, loader::region_lockout(&path)) {
          let (region, language, name) = match regions {
              _ if regions & 2 != 0 => (game.region, game.language, ""),
-@@ -267,6 +314,15 @@ pub fn run(mut args: Vec<String>) {
+@@ -267,6 +315,15 @@ pub fn run(mut args: Vec<String>) {
              }
              log::info!("a game for {name}, it starts on a console of its region");
          }
@@ -25582,7 +25587,7 @@ index cc9046d..1921eb8 100644
      }
      let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
      let advanced = Advanced::of(&game, &profile);
-@@ -275,6 +331,28 @@ pub fn run(mut args: Vec<String>) {
+@@ -275,6 +332,28 @@ pub fn run(mut args: Vec<String>) {
      let settings_path = config_dir.join("settings.toml");
      let mut settings: Settings = settings::load(&settings_path);
      settings.upgrade();
@@ -25611,7 +25616,7 @@ index cc9046d..1921eb8 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -299,6 +377,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -299,6 +378,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -25622,7 +25627,7 @@ index cc9046d..1921eb8 100644
      settings.show_screens_of(&mut game);
      // on any display, the programs the start prepares made able to widen
      if settings.widescreen == Widescreen::On {
-@@ -326,6 +408,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -326,6 +409,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -25634,7 +25639,7 @@ index cc9046d..1921eb8 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -335,6 +422,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -335,6 +423,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -25642,7 +25647,7 @@ index cc9046d..1921eb8 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -408,6 +496,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -408,6 +497,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -25652,7 +25657,7 @@ index cc9046d..1921eb8 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -478,6 +569,13 @@ pub fn run(mut args: Vec<String>) {
+@@ -478,6 +570,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -25663,10 +25668,14 @@ index cc9046d..1921eb8 100644
 +        settings.touch_controls = on;
 +    }
 +    let mut touch_up = settings.touch_controls;
++    // Piggy: the buttons, shortcuts and A/B layout as the files the app's
++    // normal way shares have them, the menu's changes kept there
++    let mut buttons_kept = piggy_buttons::apply(&mut settings, &mut game);
++    let mut menu_was_open = false;
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -603,22 +701,38 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,22 +706,38 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -25709,12 +25718,16 @@ index cc9046d..1921eb8 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -673,7 +787,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -673,7 +792,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
 -        let on_screen = (settings.touch_controls && !pad_used).then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
 +        // the menu takes the fingers itself, the on-screen buttons hidden under it
++        if menu_was_open && !menu.open {
++            piggy_buttons::keep(&mut buttons_kept, &settings, &game);
++        }
++        menu_was_open = menu.open;
 +        if settings.touch_controls != touch_up {
 +            touch_up = settings.touch_controls;
 +            controls.keep_up(touch_up);
@@ -25723,7 +25736,7 @@ index cc9046d..1921eb8 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -822,7 +941,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -822,7 +950,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -25735,7 +25748,7 @@ index cc9046d..1921eb8 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +992,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +1001,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -25745,7 +25758,7 @@ index cc9046d..1921eb8 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,10 +1155,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,10 +1164,12 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -25760,7 +25773,7 @@ index cc9046d..1921eb8 100644
                  }
              } else if menu.open {
                  if menu_shown.take().is_some() {
-@@ -1042,10 +1169,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1042,10 +1178,12 @@ pub fn run(mut args: Vec<String>) {
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
                  if !menu_drawn || drawn_controls != menu_controls {
                      if !menu_drawn {
@@ -25775,7 +25788,7 @@ index cc9046d..1921eb8 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1285,7 +1414,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1423,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -25791,7 +25804,7 @@ index cc9046d..1921eb8 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1445,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1454,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -25799,7 +25812,7 @@ index cc9046d..1921eb8 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1463,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1472,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -25809,7 +25822,7 @@ index cc9046d..1921eb8 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1395,7 +1535,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -1395,7 +1544,8 @@ pub fn run(mut args: Vec<String>) {
                      building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                      let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
                      // the speed beside the fps when it isn't the game's own
@@ -25819,7 +25832,7 @@ index cc9046d..1921eb8 100644
                      let now = Status::now(&settings, last_fps, speed, said, building, saving);
                      if now != status {
                          overlay = now.as_ref().map(|now| {
-@@ -1429,6 +1570,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1579,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25847,7 +25860,7 @@ index cc9046d..1921eb8 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1622,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1631,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25858,7 +25871,7 @@ index cc9046d..1921eb8 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1791,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1800,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -26519,6 +26532,98 @@ index 0b76b00..a785be5 100644
      /// every toggle is on a page, once: one added to TOGGLES needs a place
      /// in a section.
      #[test]
+diff --git a/frontend/src/piggy_buttons.rs b/frontend/src/piggy_buttons.rs
+new file mode 100644
+index 0000000..9e47f5b
+--- /dev/null
++++ b/frontend/src/piggy_buttons.rs
+@@ -0,0 +1,86 @@
++//! Piggy: the buttons, shortcuts and A/B layout kept in files the app's
++//! normal way to run games reads and writes too, so the two ways share
++//! them whole: config/buttons.toml every game's, PIGGY_BUTTONS_GAME the
++//! game's own mapping, which goes over it. what the menu changes goes back
++//! to them.
++
++use std::collections::BTreeMap;
++use std::path::PathBuf;
++
++use serde::{Deserialize, Serialize};
++
++use crate::settings::{Buttons, GameSettings, Key, Settings};
++
++#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
++#[serde(default)]
++struct Shared {
++    #[serde(skip_serializing_if = "Option::is_none")]
++    layout: Option<Buttons>,
++    mapping: BTreeMap<String, Key>,
++    shortcuts: BTreeMap<String, Vec<String>>,
++}
++
++#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
++#[serde(default)]
++struct Own {
++    mapping: BTreeMap<String, Key>,
++}
++
++fn shared_path() -> PathBuf {
++    crate::settings::config_dir().join("buttons.toml")
++}
++
++fn own_path() -> Option<PathBuf> {
++    std::env::var_os("PIGGY_BUTTONS_GAME").map(PathBuf::from)
++}
++
++/// what the files had, to tell what the menu changed.
++pub struct Kept {
++    shared: Shared,
++    own: Own,
++}
++
++fn now(settings: &Settings, game: &GameSettings, before: &Shared) -> (Shared, Own) {
++    // shortcuts the app's normal way has and this one doesn't stay
++    let mut shortcuts = before.shortcuts.clone();
++    shortcuts.retain(|name, _| crate::input::Shortcut::ALL.iter().all(|shortcut| shortcut.name() != name));
++    shortcuts.extend(settings.shortcuts.clone());
++    (Shared { layout: Some(settings.buttons), mapping: settings.mapping.clone(), shortcuts }, Own { mapping: game.buttons.clone() })
++}
++
++/// the files' buttons over the settings', as the game starts.
++pub fn apply(settings: &mut Settings, game: &mut GameSettings) -> Kept {
++    let path = shared_path();
++    let shared: Shared = if path.exists() { crate::settings::load(&path) } else { Shared::default() };
++    if path.exists() {
++        if let Some(layout) = shared.layout {
++            settings.buttons = layout;
++        }
++        settings.mapping = shared.mapping.clone();
++        settings.shortcuts = shared.shortcuts.iter().filter(|(name, _)| crate::input::Shortcut::ALL.iter().any(|shortcut| shortcut.name() == name.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
++    }
++    let own: Own = match own_path() {
++        Some(own) if own.exists() => crate::settings::load(&own),
++        _ => Own::default(),
++    };
++    if own_path().is_some_and(|own| own.exists()) {
++        game.buttons = own.mapping.clone();
++    }
++    let (shared_now, own_now) = now(settings, game, &shared);
++    Kept { shared: shared_now, own: own_now }
++}
++
++/// the menu's changes kept in the files, once it closes.
++pub fn keep(kept: &mut Kept, settings: &Settings, game: &GameSettings) {
++    let (shared, own) = now(settings, game, &kept.shared);
++    if shared != kept.shared {
++        crate::settings::save(&shared_path(), &shared);
++        kept.shared = shared;
++    }
++    if own != kept.own {
++        if let Some(path) = own_path() {
++            crate::settings::save(&path, &own);
++        }
++        kept.own = own;
++    }
++}
 diff --git a/frontend/src/profile.rs b/frontend/src/profile.rs
 index cfd2440..19ea4b1 100644
 --- a/frontend/src/profile.rs

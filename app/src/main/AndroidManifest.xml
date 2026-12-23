@@ -63,6 +63,7 @@
         <activity android:name=".GameSettingsActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".SetupActivity" android:exported="false" />
+        <activity android:name=".input.ButtonMapActivity" android:exported="false" />
         <service android:name=".UpdateJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <activity android:name=".pad.PadEditActivity" android:exported="false"

@@ -67,7 +67,7 @@ class AzActivity : Activity(), AzNative.Listener {
         val gameKey = intent.getStringExtra("key")
         val notice = AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
             intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
-        xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
+        loadButtons()
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
@@ -202,34 +202,46 @@ class AzActivity : Activity(), AzNative.Listener {
         return true
     }
 
-    private var selectHeld = false
-    private var xbox = false
     private var deadZone = 0.1f
 
+    // ── 게임패드: 버튼 맵핑·단축키(리컴파일 엔진과 같은 파일 files/config/buttons*.toml, input/Buttons.kt) ──
+    /** 누르고 있는 기기 키(단축키 글자: A, L1, FN, Up, LeftStickUp ...). */
+    private val held = HashSet<String>()
+    private val hotkeys = com.piggyemul.n3ds.input.Hotkeys()
+    /** 3DS 입력 → 그걸 누르는 기기 키. */
+    private var bound: Map<String, String> = emptyMap()
+    private var combos: List<Pair<String, List<String>>> = emptyList()
+    private var sent = HashSet<Int>()
+    private var leftAnalog = 0f to 0f
+    private var rightAnalog = 0f to 0f
+    private var sentCircle = 0f to 0f
+    private var sentCStick = 0f to 0f
+    /** 단축키 상태: 십자를 슬라이드 패드로, 화면 바꿈, 빨리 감기, 한 화면. */
+    private var dpadAsCircle = false
+    private var swapped = false
+    private var fast = false
+
+    /** 맵핑·단축키 파일을 읽는다(게임별 → 공통 → 기본). */
+    private fun loadButtons() {
+        val B = com.piggyemul.n3ds.input.Buttons
+        val shared = B.load(B.sharedFile(this))
+        val own = intent.getStringExtra("key")?.let { B.load(B.gameFile(this, it)).mapping } ?: emptyMap()
+        bound = B.INPUTS.mapNotNull { (input, _) -> B.bound(input, shared, own)?.let { input to it } }.toMap()
+        combos = B.SHORTCUTS.flatMap { sc -> B.combos(shared, sc).map { sc.name to it } }
+        hotkeys.reset()
+    }
+
+    private fun taken(word: String) = bound.containsValue(word)
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val down = event.action == KeyEvent.ACTION_DOWN
-        // 메뉴: 뒤로 키 또는 SELECT+START
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (down && event.repeatCount == 0) showMenu()
-            return true
-        }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selectHeld = down
-        if (selectHeld && down && event.repeatCount == 0) {
-            when (event.keyCode) {
-                // 빠른 저장/불러오기: SELECT+L = 슬롯 1 저장, SELECT+R = 슬롯 1 불러오기
-                KeyEvent.KEYCODE_BUTTON_L1 -> { quickSave(1); return true }
-                KeyEvent.KEYCODE_BUTTON_R1 -> { quickLoad(1); return true }
-                KeyEvent.KEYCODE_BUTTON_START -> { showMenu(); return true }
-            }
-        }
-        val code = if (xbox) SWAP[event.keyCode] ?: event.keyCode else event.keyCode
-        val button = BUTTONS[code] ?: return super.dispatchKeyEvent(event)
-        if (down) hidePad()
+        val word = com.piggyemul.n3ds.input.Buttons.word(event.keyCode) ?: return super.dispatchKeyEvent(event)
         if (event.repeatCount > 0) return true
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> AzNative.button(button, true)
-            KeyEvent.ACTION_UP -> AzNative.button(button, false)
+            KeyEvent.ACTION_DOWN -> { hidePad(); held.add(word) }
+            KeyEvent.ACTION_UP -> held.remove(word)
+            else -> return true
         }
+        update()
         return true
     }
 
@@ -238,24 +250,79 @@ class AzActivity : Activity(), AzNative.Listener {
             return super.dispatchGenericMotionEvent(event)
         }
         if (listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y).any { Math.abs(event.getAxisValue(it)) > 0.5f }) hidePad()
-        stick(STICK_LEFT, event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
-        stick(STICK_C, event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
-        hat(event.getAxisValue(MotionEvent.AXIS_HAT_X), DPAD_LEFT, DPAD_RIGHT)
-        hat(event.getAxisValue(MotionEvent.AXIS_HAT_Y), DPAD_UP, DPAD_DOWN)
+        leftAnalog = dead(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
+        rightAnalog = dead(event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ))
+        fun set(word: String, on: Boolean) { if (on) held.add(word) else held.remove(word) }
+        val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X); val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        set("Left", hx < -0.5f); set("Right", hx > 0.5f); set("Up", hy < -0.5f); set("Down", hy > 0.5f)
+        val (lx, ly) = event.getAxisValue(MotionEvent.AXIS_X) to event.getAxisValue(MotionEvent.AXIS_Y)
+        val (rx, ry) = event.getAxisValue(MotionEvent.AXIS_Z) to event.getAxisValue(MotionEvent.AXIS_RZ)
+        set("LeftStickLeft", lx < -0.5f); set("LeftStickRight", lx > 0.5f); set("LeftStickUp", ly < -0.5f); set("LeftStickDown", ly > 0.5f)
+        set("RightStickLeft", rx < -0.5f); set("RightStickRight", rx > 0.5f); set("RightStickUp", ry < -0.5f); set("RightStickDown", ry > 0.5f)
+        update()
         return true
     }
 
     /** 데드존 안의 작은 움직임은 0으로, 밖은 0..1로 다시 늘린다. */
-    private fun stick(axis: Int, x: Float, y: Float) {
+    private fun dead(x: Float, y: Float): Pair<Float, Float> {
         val r = Math.hypot(x.toDouble(), y.toDouble()).toFloat()
-        if (r <= deadZone) { AzNative.stick(axis, 0f, 0f); return }
+        if (r <= deadZone) return 0f to 0f
         val k = ((r - deadZone) / (1f - deadZone)).coerceAtMost(1f) / r
-        AzNative.stick(axis, x * k, y * k)
+        return x * k to y * k
     }
 
-    private fun hat(v: Float, neg: Int, pos: Int) {
-        AzNative.button(neg, v < -0.5f)
-        AzNative.button(pos, v > 0.5f)
+    /** 누른 키가 바뀔 때마다: 단축키 판정 → 게임에 갈 키 → 3DS 버튼·스틱 변화만 보낸다. */
+    private fun update() {
+        for (shortcut in hotkeys.update(held, android.os.SystemClock.uptimeMillis(), combos, ::taken)) runShortcut(shortcut)
+        val keys = hotkeys.forGame(held)
+        val buttons = HashSet<Int>()
+        var cx = 0f; var cy = 0f; var sx = 0f; var sy = 0f
+        for ((input, word) in bound) {
+            if (word !in keys) continue
+            when (input) {
+                "CircleUp" -> cy -= 1f; "CircleDown" -> cy += 1f; "CircleLeft" -> cx -= 1f; "CircleRight" -> cx += 1f
+                "CStickUp" -> sy -= 1f; "CStickDown" -> sy += 1f; "CStickLeft" -> sx -= 1f; "CStickRight" -> sx += 1f
+                "Up", "Down", "Left", "Right" -> if (dpadAsCircle) when (input) {
+                    "Up" -> cy -= 1f; "Down" -> cy += 1f; "Left" -> cx -= 1f; else -> cx += 1f
+                } else INPUT_CODES[input]?.let { buttons.add(it) }
+                else -> INPUT_CODES[input]?.let { buttons.add(it) }
+            }
+        }
+        for (b in sent) if (b !in buttons) AzNative.button(b, false)
+        for (b in buttons) if (b !in sent) AzNative.button(b, true)
+        sent = buttons
+        // 숫자 방향(맵핑·십자)이 있으면 그것, 없으면 아날로그 스틱. FN·L3를 누르는 동안은 0
+        val holding = hotkeys.holding
+        val circle = when { holding -> 0f to 0f; cx != 0f || cy != 0f -> cx.coerceIn(-1f, 1f) to cy.coerceIn(-1f, 1f); else -> leftAnalog }
+        val cstick = when { holding -> 0f to 0f; sx != 0f || sy != 0f -> sx.coerceIn(-1f, 1f) to sy.coerceIn(-1f, 1f); else -> rightAnalog }
+        if (circle != sentCircle) { AzNative.stick(STICK_LEFT, circle.first, circle.second); sentCircle = circle }
+        if (cstick != sentCStick) { AzNative.stick(STICK_C, cstick.first, cstick.second); sentCStick = cstick }
+    }
+
+    private fun runShortcut(name: String) {
+        val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val dual = secondDisplay() != null
+        when (name) {
+            "Menu" -> showMenu()
+            "Quit" -> confirm("끝내기", "게임을 끝낼까요?\n저장하지 않은 진행은 사라져요.", "끝내기") { quit() }
+            "Swap" -> if (dual) toast("화면이 둘인 기기에서는 바꿀 수 없어요") else { swapped = !swapped; AzNative.swapScreens(swapped, portrait) }
+            "OneScreen", "Layout" -> if (dual) toast("화면이 둘인 기기에서는 바꿀 수 없어요") else cycleLayout(name == "OneScreen", portrait)
+            "Dpad" -> { dpadAsCircle = !dpadAsCircle; toast(if (dpadAsCircle) "십자 버튼 = 슬라이드 패드" else "십자 버튼 = 십자 버튼") }
+            "RightStick" -> toast("일반 실행에서는 오른쪽 스틱이 늘 C 스틱이에요")
+            "Fps" -> setFps(fps.visibility != View.VISIBLE)
+            "FastForward" -> { fast = !fast; AzNative.fastForward(fast); toast(if (fast) "빨리 감기" else "원래 속도") }
+            "SaveState" -> quickSave(1)
+            "LoadState" -> quickLoad(1)
+        }
+    }
+
+    /** 한 화면만 보기: 한 화면 ↔ 원래 배치. 화면 배치 바꾸기: 위아래 → 큰+작은 → 좌우 → 한 화면 순. */
+    private var layoutNow = -1
+    private fun cycleLayout(oneScreen: Boolean, portrait: Boolean) {
+        val usual = Options.get(this, intent.getStringExtra("key"), Options.LAYOUT).toIntOrNull() ?: 0
+        if (layoutNow < 0) layoutNow = usual
+        layoutNow = if (oneScreen) { if (layoutNow == 1) usual else 1 } else listOf(0, 2, 3, 1).let { it[(it.indexOf(layoutNow) + 1) % it.size] }
+        AzNative.updateLayout(layoutNow, portrait)
     }
 
     private fun toast(text: String) {
@@ -303,7 +370,7 @@ class AzActivity : Activity(), AzNative.Listener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_MENU) return
         // 메뉴를 열 때 누르고 있던 버튼이 눌린 채 남지 않게
-        for (button in BUTTONS.values.toSet()) AzNative.button(button, false)
+        releaseAll()
         applySettings()
         val slot = data?.getIntExtra("slot", 0) ?: 0
         when (data?.getStringExtra("action")) {
@@ -321,7 +388,7 @@ class AzActivity : Activity(), AzNative.Listener {
         AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
             intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
         AzNative.reloadSettings()
-        xbox = Options.get(this, gameKey, Options.BUTTONS) == "xbox"
+        loadButtons()
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
         setPad()
@@ -429,10 +496,13 @@ class AzActivity : Activity(), AzNative.Listener {
 
     private fun releaseAll() {
         pad?.releaseAll()
-        selectHeld = false
-        for (b in BUTTONS.values.toSet()) AzNative.button(b, false)
+        held.clear()
+        hotkeys.reset()
+        for (b in sent) AzNative.button(b, false)
+        sent = HashSet()
         AzNative.stick(STICK_LEFT, 0f, 0f)
         AzNative.stick(STICK_C, 0f, 0f)
+        leftAnalog = 0f to 0f; rightAnalog = 0f to 0f; sentCircle = 0f to 0f; sentCStick = 0f to 0f
     }
 
     /** 확인 창이 떠 있는 동안은 돌아와도 게임을 멈춘 채로 둔다. */
@@ -583,11 +653,6 @@ class AzActivity : Activity(), AzNative.Listener {
         private const val TAG = "PiggyAz"
         /** 일반 실행 FPS 표시 색(리컴파일 실행은 흰색). Ui.OK와 같은 초록. */
         const val STATUS_COLOR = 0xFF7EE0B5.toInt()
-        /** Xbox 배치: A↔B, X↔Y */
-        private val SWAP = mapOf(
-            KeyEvent.KEYCODE_BUTTON_A to KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B to KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_BUTTON_X to KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_Y to KeyEvent.KEYCODE_BUTTON_X,
-        )
         const val SLOTS = 5
         private const val REQ_MENU = 7
         // Azahar 버튼 번호 (NativeLibrary.ButtonType)
@@ -598,15 +663,11 @@ class AzActivity : Activity(), AzNative.Listener {
         const val STICK_LEFT = 713; const val STICK_C = 718
         const val L = 773; const val R = 774
 
-        val BUTTONS = mapOf(
-            KeyEvent.KEYCODE_BUTTON_A to A, KeyEvent.KEYCODE_BUTTON_B to B,
-            KeyEvent.KEYCODE_BUTTON_X to X, KeyEvent.KEYCODE_BUTTON_Y to Y,
-            KeyEvent.KEYCODE_BUTTON_L1 to L, KeyEvent.KEYCODE_BUTTON_R1 to R,
-            KeyEvent.KEYCODE_BUTTON_L2 to ZL, KeyEvent.KEYCODE_BUTTON_R2 to ZR,
-            KeyEvent.KEYCODE_BUTTON_START to START, KeyEvent.KEYCODE_BUTTON_SELECT to SELECT,
-            KeyEvent.KEYCODE_BUTTON_MODE to HOME,
-            KeyEvent.KEYCODE_DPAD_UP to DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN to DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT to DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to DPAD_RIGHT,
+        /** 3DS 입력 이름(엔진 MAPPED) → Azahar 버튼 번호. */
+        val INPUT_CODES = mapOf(
+            "A" to A, "B" to B, "X" to X, "Y" to Y, "L" to L, "R" to R, "ZL" to ZL, "ZR" to ZR,
+            "Start" to START, "Select" to SELECT,
+            "Up" to DPAD_UP, "Down" to DPAD_DOWN, "Left" to DPAD_LEFT, "Right" to DPAD_RIGHT,
         )
     }
 }

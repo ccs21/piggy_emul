@@ -95,6 +95,8 @@ object Launch {
                 .putExtra("piggy_version", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
                 // 가상 패드(켜기·진하기·배치): 일반 실행과 같은 파일(게임별 → 공통)을 엔진이 직접 읽고 쓴다
                 .putExtra("piggy_touch_game", com.piggyemul.n3ds.pad.Pad.gameFile(context, rom.key).absolutePath)
+                // 버튼 맵핑·단축키도 일반 실행과 같은 파일(공통 config/buttons.toml + 게임별)
+                .putExtra("piggy_buttons_game", com.piggyemul.n3ds.input.Buttons.gameFile(context, rom.key).absolutePath)
         } else {
             val (regions, n3ds) = Rom.details(context, rom.uri)
             Intent(context, AzActivity::class.java)

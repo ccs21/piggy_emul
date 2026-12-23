@@ -576,6 +576,20 @@ JNIEXPORT void JNICALL JNI_FN(updateLayout)(JNIEnv*, jclass, jint layout, jboole
     }
 }
 
+// 단축키: 위아래 화면 바꾸기, 빨리 감기(속도 제한 없음)
+JNIEXPORT void JNICALL JNI_FN(swapScreens)(JNIEnv*, jclass, jboolean swap, jboolean portrait) {
+    Settings::values.swap_screen = swap;
+    auto& system = Core::System::GetInstance();
+    if (system.IsPoweredOn()) {
+        system.GPU().Renderer().UpdateCurrentFramebufferLayout(portrait);
+    }
+}
+
+JNIEXPORT void JNICALL JNI_FN(fastForward)(JNIEnv*, jclass, jboolean on) {
+    Settings::is_temporary_frame_limit = on;
+    Settings::temporary_frame_limit = 0;
+}
+
 JNIEXPORT void JNICALL JNI_FN(run)(JNIEnv* env, jclass, jstring j_path) {
     const std::string path = GetJString(env, j_path);
     if (!stop_run) {

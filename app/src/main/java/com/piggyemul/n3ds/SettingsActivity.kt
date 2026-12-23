@@ -92,7 +92,13 @@ open class SettingsActivity : RowsActivity() {
                 note("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(SELECT+START) › 설정 › 바로 적용에 있어요.")
             }
             "gamepad" -> {
-                opt(Options.BUTTONS)
+                section("버튼 (일반·리컴파일 같이 적용)")
+                row(if (game == null) "버튼 맵핑" else "이 게임 버튼 맵핑", "3DS 버튼마다 기기 버튼·스틱 방향을 정해요. A/B 배치(닌텐도/Xbox)도 여기 있어요.") {
+                    com.piggyemul.n3ds.input.ButtonMapActivity.open(this, "map", game, gameName)
+                }
+                if (game == null) row("단축키", "메뉴, 끝내기, 화면 바꾸기, 빨리 감기, 상태 저장 등") {
+                    com.piggyemul.n3ds.input.ButtonMapActivity.open(this, "shortcuts")
+                }
                 opt(Options.DEAD_ZONE)
                 section("가상 패드 (일반·리컴파일 같이 적용)")
                 padRows()
@@ -102,8 +108,6 @@ open class SettingsActivity : RowsActivity() {
                 }
                 note(if (game == null) "모든 게임에 쓰는 배치예요. 게임별 배치를 따로 정한 게임은 그 배치를 써요. 일반 실행과 리컴파일 실행이 같은 배치를 써요."
                     else "이 게임만의 배치예요. 정하지 않으면 공통 배치를 따라요. 리컴파일 실행의 게임 중 메뉴에서 옮긴 위치도 이 게임 배치로 저장돼 일반 실행에 그대로 나오고, 반대도 마찬가지예요.")
-                section("단축키 (일반 실행)")
-                note("SELECT + START: 게임 메뉴\nSELECT + L: 상태 저장(슬롯 1)\nSELECT + R: 상태 불러오기(슬롯 1)\n뒤로: 게임 메뉴")
             }
             "graphics" -> {
                 opt(Options.RENDERER)
