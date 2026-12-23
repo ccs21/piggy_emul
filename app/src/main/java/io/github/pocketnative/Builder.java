@@ -442,6 +442,20 @@ public final class Builder extends Service {
 
     /** a file the build needs, the system font and the Mii placeholder; null when it can't be had. */
     byte[] fetch(String url) {
+        // Piggy: 키트가 받는 오픈 소스 대체 데이터(Azahar open_source_archives)는 앱에 들어 있음 → 인터넷 없이 리컴파일
+        String name = url.substring(url.lastIndexOf('/') + 1);
+        try (InputStream in = getAssets().open("kit/" + name)) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[1 << 16];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                bytes.write(buffer, 0, read);
+            }
+            note("bundled " + name);
+            return bytes.toByteArray();
+        } catch (IOException missing) {
+            // 앱에 없는 파일만 내려받기
+        }
         try {
             HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(30000);

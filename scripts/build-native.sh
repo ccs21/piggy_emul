@@ -46,7 +46,8 @@ for h in libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_h
 done
 cp "$repo/engine/LICENSE" "$assets/POCKET-NATIVE-LICENSE.txt"
 # 엔진의 출처·글꼴·외부 라이브러리 라이선스
-for f in CREDITS.md assets/fonts/OFL-GowunDodum.txt bin/aarch64/THIRD_PARTY_LICENSES.txt; do
+python3 "$repo/tools/rust_licenses.py" "$repo/engine" pocket-native-android "$assets/POCKET-NATIVE-THIRD_PARTY_LICENSES.txt"
+for f in CREDITS.md assets/fonts/OFL-GowunDodum.txt; do
     [ -f "$repo/engine/$f" ] && cp "$repo/engine/$f" "$assets/POCKET-NATIVE-$(basename "$f")"
 done
 if [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ]; then

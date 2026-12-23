@@ -10,6 +10,7 @@ need=(
   assets/adrenotools/libhook_impl.so assets/adrenotools/libmain_hook.so assets/adrenotools/libfile_redirect_hook.so assets/adrenotools/libgsl_alloc_hook.so
 assets/drivers/turnip/meta.json assets/drivers/turnip/libvulkan_freedreno.so
   assets/AZAHAR-LICENSE.txt assets/POCKET-NATIVE-LICENSE.txt assets/licenses/Mesa-Turnip-MIT.txt
+  assets/kit/shared_font.app.romfs.h assets/kit/mii.app.romfs.h assets/POCKET-NATIVE-THIRD_PARTY_LICENSES.txt
 )
 list="$(unzip -Z1 "$apk")"
 missing=0

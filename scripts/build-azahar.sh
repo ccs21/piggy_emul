@@ -60,6 +60,11 @@ for h in hook_impl main_hook file_redirect_hook gsl_alloc_hook; do
 done
 mkdir -p "$repo/app/build/native-assets"
 cp "$az/LICENSE.txt" "$repo/app/build/native-assets/AZAHAR-LICENSE.txt"
+# 리컴파일 키트가 받는 오픈 소스 대체 데이터(시스템 글꼴·Mii)를 앱에 넣어 오프라인에서도 리컴파일되게
+mkdir -p "$repo/app/build/native-assets/kit"
+for f in shared_font.app.romfs.h mii.app.romfs.h; do
+    cp "$az/externals/open_source_archives/include/$f" "$repo/app/build/native-assets/kit/$f"
+done
 # 코어가 쓰는 외부 라이브러리들의 라이선스를 한 파일로(앱 설정 › 업데이트·정보 › 오픈 소스 라이선스)
 {
     for d in "$az"/externals/*/; do
