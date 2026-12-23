@@ -29,6 +29,8 @@
 #include "common/logging/log.h"
 #include "common/scope_exit.h"
 #include "common/settings.h"
+#include "core/cheats/cheats.h"
+#include "core/cheats/gateway_cheat.h"
 #include "core/core.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -518,6 +520,27 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
 JNIEXPORT void JNICALL JNI_FN(setTextureDirs)(JNIEnv* env, jclass, jstring dump, jstring load) {
     FileUtil::UpdateUserPath(FileUtil::UserPath::DumpDir, GetJString(env, dump));
     FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, GetJString(env, load));
+}
+
+// 치트: 리컴파일 엔진과 같은 폴더(files/cheats/<TID>.txt, Citra 형식)를 쓴다.
+JNIEXPORT void JNICALL JNI_FN(setCheatsDir)(JNIEnv* env, jclass, jstring dir) {
+    FileUtil::UpdateUserPath(FileUtil::UserPath::CheatsDir, GetJString(env, dir));
+}
+
+// 게임 중 치트 파일이 바뀌면 목록을 다시 읽는다(코어의 LoadCheatFile은 같은 게임이면 건너뜀).
+JNIEXPORT void JNICALL JNI_FN(reloadCheats)(JNIEnv* env, jclass, jstring path) {
+    auto& system = Core::System::GetInstance();
+    if (!system.IsPoweredOn()) {
+        return;
+    }
+    auto& cheats = system.CheatEngine();
+    auto list = Cheats::GatewayCheat::LoadFile(GetJString(env, path));
+    for (std::size_t n = cheats.GetCheats().size(); n > 0; --n) {
+        cheats.RemoveCheat(n - 1);
+    }
+    for (auto& cheat : list) {
+        cheats.AddCheat(std::move(cheat));
+    }
 }
 
 JNIEXPORT jboolean JNICALL JNI_FN(initializeGpuDriver)(JNIEnv* env, jclass, jstring hook_lib_dir,

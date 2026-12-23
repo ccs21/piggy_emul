@@ -78,6 +78,9 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.init()
         // "!"는 엔진에 사용자 폴더 기준이 아닌 실제 경로라는 표시
         AzNative.setTextureDirs("!" + AzConfig.dumpDir(this).absolutePath + "/", "!" + AzConfig.loadDir(this).absolutePath + "/")
+        cheatsFile = com.piggyemul.n3ds.cheats.Cheats.file(this, gameKey)
+        cheatsStamp = cheatsFile?.lastModified() ?: 0L
+        AzNative.setCheatsDir("!" + com.piggyemul.n3ds.cheats.Cheats.dir(this).apply { mkdirs() }.absolutePath + "/")
         AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))
         val custom = AzNative.initializeGpuDriver(
@@ -382,12 +385,17 @@ class AzActivity : Activity(), AzNative.Listener {
         }
     }
 
+    private var cheatsFile: java.io.File? = null
+    private var cheatsStamp = 0L
+
     /** 메뉴에서 바꾼 설정을 다시 읽어 바로 적용(config.ini 다시 쓰고 엔진에 알림). */
     private fun applySettings() {
         val gameKey = intent.getStringExtra("key")
         AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
             intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
         AzNative.reloadSettings()
+        // 치트 파일이 메뉴에서 바뀌었으면 다시 읽기(안 바뀌면 아무것도 안 함)
+        cheatsFile?.let { f -> val stamp = f.lastModified(); if (stamp != cheatsStamp) { cheatsStamp = stamp; AzNative.reloadCheats("!" + f.absolutePath) } }
         loadButtons()
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))

@@ -53,7 +53,8 @@ class GameSettingsActivity : RowsActivity() {
             if (!perGame) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, rom.key, rom.displayName) }
         }
-        note("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(SELECT+START)에서 바꿔요.")
+        category("치트", "치트 켜고 끄기, 코드 추가, 치트 파일 가져오기") { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, rom.titleId, rom.displayName) }
+        note("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(FN 또는 L3+R2)에서 바꿔요.")
 
         section("설치된 업데이트·DLC")
         val low = rom.titleId?.takeLast(8)?.lowercase()

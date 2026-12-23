@@ -74,6 +74,9 @@
             android:theme="@style/PiggyOverlay" />
         <activity android:name=".az.AzSettingsActivity" android:exported="false" android:process=":az"
             android:theme="@style/PiggyOverlay" />
+        <activity android:name=".az.AzCheatsActivity" android:exported="false" android:process=":az"
+            android:theme="@style/PiggyOverlay" />
+        <activity android:name=".cheats.CheatsActivity" android:exported="false" />
 
         <activity
             android:name=".az.AzActivity"
