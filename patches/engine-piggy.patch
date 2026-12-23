@@ -24781,10 +24781,10 @@ index 600c446..c5540d0 100644
      fn a_trimui_pad_is_found_under_spruceos() {
 diff --git a/frontend/src/ko.rs b/frontend/src/ko.rs
 new file mode 100644
-index 0000000..bf9c17c
+index 0000000..10ec588
 --- /dev/null
 +++ b/frontend/src/ko.rs
-@@ -0,0 +1,698 @@
+@@ -0,0 +1,704 @@
 +//! the menu and the screens over the game in Korean, when the system's
 +//! language is (POCKET_NATIVE_LANG, which the Android app sets from the
 +//! device's, else LANG): each English text the menu draws looked up whole,
@@ -25243,7 +25243,13 @@ index 0000000..bf9c17c
 +    ("Invalid lines", "잘못된 줄"),
 +    ("Widescreen", "와이드 화면"),
 +    ("Unlimited", "무제한"),
-+    ("Fast forward speed", "빨리 감기 속도"),
++    ("Fast forward speed", "배속 속도"),
++    ("Changed", "바뀜"),
++    ("Fast forward: off", "배속: 끔"),
++    ("Fast forward: unlimited", "배속: 제한 없음"),
++    ("Fast forward: 2x", "배속: 2배"),
++    ("Fast forward: 3x", "배속: 3배"),
++    ("Fast forward: 4x", "배속: 4배"),
 +    ("Invert", "반전"),
 +    ("X axis", "X축"),
 +    ("Y axis", "Y축"),
@@ -25325,7 +25331,7 @@ index 0000000..bf9c17c
 +    ("Shows a notice while the game saves, so you don't power off.", "게임이 저장하는 동안 알림을 표시해 전원을 끄지 않게 합니다."),
 +    ("Rotates the picture for sideways screens. Needs a restart.", "옆으로 놓인 화면에 맞게 그림을 돌립니다. 재시작해야 적용됩니다."),
 +    ("Max fps for this game. Lower saves battery and runs cooler.", "이 게임의 최대 FPS입니다. 낮을수록 배터리를 아끼고 덜 뜨거워요."),
-+    ("Game speed while fast forwarding.", "빨리 감기 중의 게임 속도입니다."),
++    ("Game speed while fast forwarding.", "배속 중의 게임 속도입니다."),
 +    ("CPU and GPU speed for this game. Saver lasts longest, Performance is fastest.", "이 게임의 CPU·GPU 속도입니다. 절약은 오래가고, 성능은 가장 빠릅니다."),
 +    ("How fast the stick moves the touch cursor.", "스틱으로 터치 커서를 움직이는 속도입니다."),
 +    ("Touch cursor visibility. Auto shows it only while it moves on two screens.", "터치 커서 표시입니다. 자동은 두 화면 기기에서 움직일 때만 보입니다."),
@@ -25444,7 +25450,7 @@ index 0000000..bf9c17c
 +    ("Right stick mode", "오른쪽 스틱 모드"),
 +    ("Switches the right stick between touch cursor and C-stick.", "오른쪽 스틱을 터치 커서와 C스틱으로 바꿉니다."),
 +    ("Toggles the fps counter.", "FPS 표시를 켜고 끕니다."),
-+    ("Fast forward", "빨리 감기"),
++    ("Fast forward", "배속 켜기/끄기"),
 +    ("Toggles fast forward.", "빨리 감기를 켜고 끕니다."),
 +    ("1 player", "1명"),
 +    ("Idle", "대기"),
@@ -25484,7 +25490,7 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..ae0d125 100644
+index cc9046d..86dc187 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,10 +30,12 @@ mod font;
@@ -25854,17 +25860,29 @@ index cc9046d..ae0d125 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1395,7 +1562,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -1390,13 +1557,18 @@ pub fn run(mut args: Vec<String>) {
+                 }
+                 let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
+                 let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
+-                if second || said != status.as_ref().and_then(|status: &Status| status.note.as_deref()) || saving != status.as_ref().is_some_and(|status| status.saving) {
++                let pad_shown = controls_overlay.is_some();
++                if second || said != status.as_ref().and_then(|status: &Status| status.note.as_deref()) || saving != status.as_ref().is_some_and(|status| status.saving) || pad_shown != status.as_ref().is_some_and(|status| status.centered) {
+                     let building = zakuro_gpu::compiling();
                      building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                      let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
                      // the speed beside the fps when it isn't the game's own
 -                    let speed = (fast.is_some() || !(97..=103).contains(&last_speed)).then_some(last_speed);
+-                    let now = Status::now(&settings, last_fps, speed, said, building, saving);
 +                    // Piggy: always, as the normal mode shows it
 +                    let speed = Some(last_speed);
-                     let now = Status::now(&settings, last_fps, speed, said, building, saving);
++                    let now = Status::now(&settings, last_fps, speed, said, building, saving).map(|mut now| {
++                        now.centered = pad_shown;
++                        now
++                    });
                      if now != status {
                          overlay = now.as_ref().map(|now| {
-@@ -1429,6 +1597,27 @@ pub fn run(mut args: Vec<String>) {
+                             let mut canvas = Canvas::new(&font, PANEL);
+@@ -1429,6 +1601,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25892,7 +25910,7 @@ index cc9046d..ae0d125 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1649,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1653,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25903,7 +25921,7 @@ index cc9046d..ae0d125 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1818,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1822,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -25915,7 +25933,7 @@ index cc9046d..ae0d125 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..a785be5 100644
+index 0b76b00..32f5917 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -26029,6 +26047,15 @@ index 0b76b00..a785be5 100644
              back,
          ],
          Page::Device => vec![
+@@ -515,7 +538,7 @@ fn every(page: Page, profile: &Profile, settings: &Settings) -> Vec<(&'static st
+             }
+         }
+         Page::Controls => vec![
+-            ("", vec![Field::Open(Page::Buttons), Field::Open(Page::Sticks), Field::Open(Page::Shortcuts), Field::Buttons]),
++            ("", vec![Field::Open(Page::Buttons), Field::Open(Page::Sticks), Field::Open(Page::Shortcuts)]),
+             ("Tilt", vec![Field::ReverseTiltX, Field::ReverseTiltY]),
+             back,
+         ],
 @@ -754,6 +777,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
              let mut advanced = Advanced::of(game, profile);
              return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
@@ -26470,9 +26497,9 @@ index 0b76b00..a785be5 100644
 -        canvas.text(SMALL, change, x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
 +        canvas.text(SMALL, keys, x0 + 4.0, h - 24.0, rgba(DIM, 255), false);
 +        canvas.text(SMALL, change, x1 - 4.0, h - 24.0, rgba(DIM, 255), true);
-     }
- }
- 
++    }
++}
++
 +/// text a little heavier, drawn twice a fraction apart, as the app's bold.
 +fn bold(canvas: &mut Canvas, face: usize, text: &str, x: f32, y: f32, color: [u8; 4], right: bool) {
 +    canvas.text_plain(face, text, x, y, color, right);
@@ -26489,9 +26516,9 @@ index 0b76b00..a785be5 100644
 +    // only the quarter toward each corner: the squares the boxes leave
 +    for (x, y, corner) in [(left + radius, top + radius, (-1.0, -1.0)), (right - radius, top + radius, (1.0, -1.0)), (left + radius, bottom - radius, (-1.0, 1.0)), (right - radius, bottom - radius, (1.0, 1.0))] {
 +        canvas.quarter([x, y], inner, corner, color);
-+    }
-+}
-+
+     }
+ }
+ 
 +/// a filled rectangle with round corners (boxes, then discs at the corners).
 +fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
 +    rounded_inset(canvas, [left, top, right, bottom], radius, 0.0, color);
@@ -26509,7 +26536,41 @@ index 0b76b00..a785be5 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -1981,13 +2170,16 @@ impl Status {
+@@ -1934,6 +2123,9 @@ pub struct Status {
+     /// the game writing its saves, at the top right, for the power to stay
+     /// on until they reached the card.
+     pub saving: bool,
++    /// Piggy: the touch controls are up, their R button at the top right:
++    /// the frame rate goes to the top middle
++    pub centered: bool,
+ }
+ 
+ impl Status {
+@@ -1957,6 +2149,7 @@ impl Status {
+             note: note.map(str::to_owned),
+             building: building.filter(|_| settings.show_building),
+             saving: saving && settings.show_saving,
++            centered: false,
+         };
+         (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
+     }
+@@ -1966,9 +2159,12 @@ impl Status {
+         let (top, bottom) = (height - 32.0, height - 8.0);
+         let backing = rgba([0, 0, 0], 160);
+         if let Some(note) = &self.note {
+-            let half = canvas.measure(BIG, note) / 2.0 + 6.0;
+-            canvas.fill([width / 2.0 - half, 8.0, width / 2.0 + half, 32.0], backing);
+-            canvas.text(BIG, note, width / 2.0 - half + 6.0, 11.0, rgba(TEXT, 255), false);
++            // Piggy: in Korean too, under the frame rate when that is in the middle
++            let note = crate::ko::tr(note);
++            let y = if self.centered && self.fps.is_some() { 36.0 } else { 8.0 };
++            let half = canvas.measure(BIG, &note) / 2.0 + 6.0;
++            canvas.fill([width / 2.0 - half, y, width / 2.0 + half, y + 24.0], backing);
++            canvas.text(BIG, &note, width / 2.0 - half + 6.0, y + 3.0, rgba(TEXT, 255), false);
+         }
+         if let Some((building, (stand_ins, of))) = self.building {
+             // the generic shaders a first run, or the first after an update,
+@@ -1981,13 +2177,22 @@ impl Status {
              canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
              canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
          }
@@ -26522,17 +26583,23 @@ index 0b76b00..a785be5 100644
          if let Some(line) = &self.fps {
 -            canvas.fill([width - 20.0 - canvas.measure(BIG, line), top, width - 8.0, bottom], backing);
 -            canvas.text(BIG, line, width - 14.0, top + 3.0, rgba(TEXT, 255), true);
-+            canvas.fill([width - 20.0 - canvas.measure(BIG, line), 8.0, width - 8.0, 32.0], backing);
-+            canvas.text(BIG, line, width - 14.0, 11.0, rgba(TEXT, 255), true);
++            if self.centered {
++                let half = canvas.measure(BIG, line) / 2.0 + 6.0;
++                canvas.fill([width / 2.0 - half, 8.0, width / 2.0 + half, 32.0], backing);
++                canvas.text(BIG, line, width / 2.0 - half + 6.0, 11.0, rgba(TEXT, 255), false);
++            } else {
++                canvas.fill([width - 20.0 - canvas.measure(BIG, line), 8.0, width - 8.0, 32.0], backing);
++                canvas.text(BIG, line, width - 14.0, 11.0, rgba(TEXT, 255), true);
++            }
 +        }
 +        if self.saving {
-+            let y = if self.fps.is_some() { 36.0 } else { 8.0 };
++            let y = if self.fps.is_some() && !self.centered { 36.0 } else { 8.0 };
 +            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), y, width - 8.0, y + 24.0], backing);
 +            canvas.text(BIG, "Saving", width - 14.0, y + 3.0, rgba(TEXT, 255), true);
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2095,6 +2287,31 @@ mod tests {
+@@ -2095,6 +2300,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
@@ -26566,7 +26633,7 @@ index 0b76b00..a785be5 100644
      #[test]
 diff --git a/frontend/src/piggy_buttons.rs b/frontend/src/piggy_buttons.rs
 new file mode 100644
-index 0000000..3126b00
+index 0000000..872ad61
 --- /dev/null
 +++ b/frontend/src/piggy_buttons.rs
 @@ -0,0 +1,95 @@
@@ -26627,12 +26694,12 @@ index 0000000..3126b00
 +
 +/// the files' buttons over the settings', as the game starts.
 +pub fn apply(settings: &mut Settings, game: &mut GameSettings) -> Kept {
++    // Piggy: no A/B layout, the mapping says where each button goes (the user, 2026-12-23)
++    settings.buttons = Buttons::Nintendo;
 +    let path = shared_path();
 +    let shared: Shared = if path.exists() { crate::settings::load(&path) } else { Shared::default() };
 +    if path.exists() {
-+        if let Some(layout) = shared.layout {
-+            settings.buttons = layout;
-+        }
++        let _ = shared.layout;
 +        settings.mapping = shared.mapping.clone();
 +        if let Some(speed) = shared.fast_forward {
 +            settings.fast_forward = speed;

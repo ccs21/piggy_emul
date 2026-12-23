@@ -437,6 +437,9 @@ uint32_t CountVulkanDevices(PFN_vkGetInstanceProcAddr get_proc) {
 }
 #endif
 
+/// 고른 드라이버를 못 써서 넘어간 곳: 0 없음, 1 기기 기본 Vulkan, 2 OpenGL ES. 앱이 안내에 쓴다.
+std::atomic<int> s_renderer_fallback{0};
+
 void EnsureWorkingRenderer() {
 #if defined(ENABLE_VULKAN)
     if (Settings::values.graphics_api.GetValue() != Settings::GraphicsAPI::Vulkan) {
@@ -452,10 +455,12 @@ void EnsureWorkingRenderer() {
     if (system && CountVulkanDevices(reinterpret_cast<PFN_vkGetInstanceProcAddr>(
                       dlsym(system, "vkGetInstanceProcAddr"))) > 0) {
         vulkan_library = std::make_shared<Common::DynamicLibrary>(system);
+        s_renderer_fallback = 1;
         return;
     }
     __android_log_print(ANDROID_LOG_ERROR, "PiggyAz", "no Vulkan GPU at all, using OpenGL ES");
     Settings::values.graphics_api = Settings::GraphicsAPI::OpenGL;
+    s_renderer_fallback = 2;
 #endif
 }
 
@@ -664,6 +669,10 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
 JNIEXPORT void JNICALL JNI_FN(setTextureDirs)(JNIEnv* env, jclass, jstring dump, jstring load) {
     FileUtil::UpdateUserPath(FileUtil::UserPath::DumpDir, GetJString(env, dump));
     FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, GetJString(env, load));
+}
+
+JNIEXPORT jint JNICALL JNI_FN(rendererFallback)(JNIEnv*, jclass) {
+    return s_renderer_fallback.load();
 }
 
 JNIEXPORT void JNICALL JNI_FN(setMicAllowed)(JNIEnv*, jclass, jboolean allowed) {

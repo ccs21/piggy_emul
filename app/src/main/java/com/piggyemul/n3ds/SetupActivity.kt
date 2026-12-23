@@ -351,6 +351,8 @@ class SetupActivity : RowsActivity() {
     }
 
     override fun onBackPressed() {
+        // 권한만 보는 화면(기존 사용자)에서 뒤로 가기 = "다음"과 같음. 처음 설정 첫 화면으로 가지 않게.
+        if (permsOnly) { Permissions.markShown(this); finish(); return }
         if (step > 0) go(step - 1) else super.onBackPressed()
     }
 }

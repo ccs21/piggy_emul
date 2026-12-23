@@ -137,8 +137,9 @@ class AzActivity : Activity(), AzNative.Listener {
             fps.height = (24f * scale).toInt()
             (fps.layoutParams as FrameLayout.LayoutParams).apply {
                 topMargin = (top + 8f * scale).toInt()
-                rightMargin = (left + 8f * scale).toInt()
+                fpsRight = (left + 8f * scale).toInt()
             }
+            placeFps()
             fps.post { fps.requestLayout() }
         }
         setContentView(root)
@@ -146,6 +147,8 @@ class AzActivity : Activity(), AzNative.Listener {
         setPad()
         status.text = if (notice != null) "$driverLabel\n$notice" else driverLabel
         status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
+        // 고른 드라이버를 이 기기에서 못 써서 다른 걸로 넘어갔으면 알려 주기(조용히 느려지지 않게)
+        for (delay in longArrayOf(1500, 5000)) status.postDelayed({ noticeFallback() }, delay)
         hideBars()
         showSecondScreen()
 
@@ -249,7 +252,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun setFast(on: Boolean, quiet: Boolean = false) {
         fast = on
         AzNative.fastForward(on, fastPercent)
-        if (!quiet) toast(if (on) "배속 " + (if (fastPercent == 0.0) "제한 없음" else "${(fastPercent / 100).toInt()}배") else "원래 속도")
+        if (!quiet) toast(if (on) "배속: " + (if (fastPercent == 0.0) "무제한" else "${(fastPercent / 100).toInt()}배") else "배속: 끔")
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -434,7 +437,7 @@ class AzActivity : Activity(), AzNative.Listener {
     /** 설정대로 가상 패드를 켜고 끄고 진하기를 맞춘다. */
     private fun setPad() {
         val on = com.piggyemul.n3ds.pad.Pad.on(this, intent.getStringExtra("key"))
-        if (!on) { pad?.releaseAll(); padHolder.removeAllViews(); pad = null; return }
+        if (!on) { pad?.releaseAll(); padHolder.removeAllViews(); pad = null; placeFps(); return }
         val p = pad ?: com.piggyemul.n3ds.pad.PadView(this, intent.getStringExtra("key"), secondDisplay() != null, object : com.piggyemul.n3ds.pad.PadView.Output {
             override fun button(code: Int, pressed: Boolean) { AzNative.button(code, pressed) }
             override fun stick(axis: Int, x: Float, y: Float) { AzNative.stick(if (axis == 0) STICK_LEFT else STICK_C, x, y) }
@@ -443,15 +446,40 @@ class AzActivity : Activity(), AzNative.Listener {
         }).also { pad = it; padHolder.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         p.setStrength(com.piggyemul.n3ds.pad.Pad.alpha(this, intent.getStringExtra("key")) / 100f)
         p.reload()
+        placeFps()
     }
 
     private fun showPad() {
-        if (pad != null && padHolder.visibility != View.VISIBLE) padHolder.visibility = View.VISIBLE
+        if (pad != null && padHolder.visibility != View.VISIBLE) { padHolder.visibility = View.VISIBLE; placeFps() }
+    }
+
+    private var fpsRight = 0
+    /** 가상 패드가 보이면 FPS 표시는 위 가운데로(오른쪽 위 R 버튼을 가리지 않게, 리컴파일과 같음). */
+    private var fallbackShown = false
+    private fun noticeFallback() {
+        if (fallbackShown || isFinishing) return
+        val why = when (try { AzNative.rendererFallback() } catch (_: Throwable) { 0 }) {
+            1 -> "고른 드라이버를 이 기기에서 쓸 수 없어서 기기 기본 드라이버로 켰어요. 설정 › 그래픽 › GPU 드라이버를 확인해 주세요."
+            2 -> "Vulkan을 쓸 수 없어서 OpenGL ES로 켰어요. 설정 › 그래픽을 확인해 주세요."
+            else -> return
+        }
+        fallbackShown = true
+        status.text = why
+        status.visibility = View.VISIBLE
+        status.postDelayed({ if (status.text == why) status.visibility = View.GONE }, 7000)
+    }
+
+    private fun placeFps() {
+        val lp = fps.layoutParams as? FrameLayout.LayoutParams ?: return
+        val centered = pad != null && padHolder.visibility == View.VISIBLE
+        val gravity = android.view.Gravity.TOP or if (centered) android.view.Gravity.CENTER_HORIZONTAL else android.view.Gravity.END
+        val right = if (centered) 0 else fpsRight
+        if (lp.gravity != gravity || lp.rightMargin != right) { lp.gravity = gravity; lp.rightMargin = right; fps.layoutParams = lp }
     }
 
     /** 게임패드를 쓰면 가상 패드를 숨긴다(리컴파일 엔진과 같음). */
     private fun hidePad() {
-        if (pad != null && padHolder.visibility == View.VISIBLE) { pad?.releaseAll(); padHolder.visibility = View.GONE }
+        if (pad != null && padHolder.visibility == View.VISIBLE) { pad?.releaseAll(); padHolder.visibility = View.GONE; placeFps() }
     }
 
     /** 끝내기·리셋 확인창. 메뉴가 맨 위에 끝내기를 두므로 실수로 누른 A 한 번에 게임이 꺼지지 않게. */

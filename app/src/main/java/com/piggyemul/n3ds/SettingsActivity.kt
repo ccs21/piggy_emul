@@ -94,7 +94,7 @@ open class SettingsActivity : RowsActivity() {
             }
             "gamepad" -> {
                 section("버튼 (일반·리컴파일 같이 적용)")
-                row(if (game == null) "버튼 맵핑" else "이 게임 버튼 맵핑", "3DS 버튼마다 기기 버튼·스틱 방향을 정해요. A/B 배치(닌텐도/Xbox)도 여기 있어요.") {
+                row(if (game == null) "버튼 맵핑" else "이 게임 버튼 맵핑", "3DS 버튼마다 기기 버튼·스틱 방향을 정해요.") {
                     com.piggyemul.n3ds.input.ButtonMapActivity.open(this, "map", game, gameName)
                 }
                 if (game == null) row("단축키", "메뉴, 끝내기, 화면 바꾸기, 빨리 감기, 상태 저장 등") {

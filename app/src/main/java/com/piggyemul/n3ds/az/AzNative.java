@@ -79,6 +79,8 @@ public final class AzNative {
     /** 텍스처 덤프·교체 폴더(끝에 / 포함). */
     public static native void setTextureDirs(String dumpDir, String loadDir);
     public static native void setCheatsDir(String dir);
+    /** 고른 드라이버를 못 써서 넘어갔는지: 0 아니오, 1 기기 기본 드라이버, 2 OpenGL ES */
+    public static native int rendererFallback();
     // 와이파이 통신(Azahar 방). netCreate/netJoin은 몇 초 막으므로 UI 스레드에서 부르지 말 것.
     public static native int netCreate(int port, String name, String password, int maxPlayers, String nickname, String game, long gameId);
     public static native int netJoin(String address, int port, String nickname, String password);

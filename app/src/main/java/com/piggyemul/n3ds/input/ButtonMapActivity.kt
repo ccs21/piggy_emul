@@ -37,11 +37,6 @@ class ButtonMapActivity : RowsActivity() {
     private fun map(gameName: String?) {
         page("버튼 맵핑", if (game != null) "$gameName · 이 게임만 (일반·리컴파일 같이 적용)" else "모든 게임 (일반·리컴파일 같이 적용)")
         note("3DS 버튼을 누르고, 쓸 기기 버튼이나 스틱 방향을 누르세요. 게임별로 정하지 않은 건 공통 맵핑을 따라요.")
-        if (game == null) {
-            row("A/B 배치", "Xbox 배치는 A↔B, X↔Y를 바꿔요(맵핑하지 않은 버튼에만).", { if (shared().layout == "Xbox") "Xbox" else "닌텐도" }) {
-                val s = shared(); s.layout = if (s.layout == "Xbox") "Nintendo" else "Xbox"; B.save(B.sharedFile(this), s, true)
-            }
-        }
         for ((input, label) in B.INPUTS) {
             row(label, null, { valueOf(input) }) { capture("$label 에 쓸 버튼", single = true) { words -> setMap(input, words?.firstOrNull()) } }
         }
