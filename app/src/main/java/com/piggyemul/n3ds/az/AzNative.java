@@ -79,6 +79,12 @@ public final class AzNative {
     /** 텍스처 덤프·교체 폴더(끝에 / 포함). */
     public static native void setTextureDirs(String dumpDir, String loadDir);
     public static native void setCheatsDir(String dir);
+    // 와이파이 통신(Azahar 방). netCreate/netJoin은 몇 초 막으므로 UI 스레드에서 부르지 말 것.
+    public static native int netCreate(int port, String name, String password, int maxPlayers, String nickname, String game, long gameId);
+    public static native int netJoin(String address, int port, String nickname, String password);
+    public static native void netLeave();
+    public static native int netState();
+    public static native String[] netMembers();
     public static native boolean loadAmiibo(String path);
     public static native void removeAmiibo();
     public static native void setMicAllowed(boolean allowed);
@@ -129,6 +135,11 @@ public final class AzNative {
     static String keyboard(int buttons, int maxLength, boolean multiline, boolean numbers, String hint, String[] buttonText, String text, String error) {
         Listener l = listener;
         return l != null ? l.keyboard(buttons, maxLength, multiline, numbers, hint, buttonText, text, error) : "0\n";
+    }
+
+    /** 방 소식: 1 들어옴, 2 나감, 3 연결 끊김, 4 강퇴됨. 네트워크 스레드에서 불린다. */
+    static void netEvent(int type, String nickname) {
+        com.piggyemul.n3ds.netplay.Netplay.INSTANCE.event(type, nickname);
     }
 
     static int miiSelect(boolean cancel, String title, String[] names, int initial) {

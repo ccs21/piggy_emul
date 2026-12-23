@@ -540,6 +540,8 @@ class AzActivity : Activity(), AzNative.Listener {
     }
 
     override fun onDestroy() {
+        // 방에 있었으면 나가고 공유기에 연 포트도 닫기(방 안 썼으면 아무것도 안 함)
+        if (com.piggyemul.n3ds.netplay.Netplay.state() != 0) Thread { com.piggyemul.n3ds.netplay.Netplay.leave() }.apply { start(); join(2000) }
         AzNative.stop()
         emuThread?.join(3000)
         second?.dismiss()

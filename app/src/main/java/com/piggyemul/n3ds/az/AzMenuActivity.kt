@@ -68,6 +68,9 @@ class AzMenuActivity : RowsActivity() {
             if (!perGame || game.isEmpty()) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, game, gameName) }
         }
+        category("와이파이 통신", if (com.piggyemul.n3ds.netplay.Netplay.state() != 0) "방에 있어요 · 사람들, 나가기" else "방 만들기, 같은 와이파이 방 찾기, 주소로 참가") {
+            startActivity(Intent(this, AzNetplayActivity::class.java).putExtra("game", game).putExtra("gameName", gameName))
+        }
         category("amiibo", "amiibo를 리더에 올리기 · 게임이 amiibo를 찾을 때") {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(intent).putExtra("page", AMIIBO), REQ_SLOT)

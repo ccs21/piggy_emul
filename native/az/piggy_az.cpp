@@ -36,6 +36,7 @@
 #include "core/hle/service/cfg/cfg.h"
 #include "core/hle/service/nfc/nfc.h"
 #include "core/hle/service/sm/sm.h"
+#include "network/network.h"
 #include "core/hw/aes/key.h"
 #include "common/string_util.h"
 #include "core/frontend/applets/default_applets.h"
@@ -282,6 +283,49 @@ public:
     }
 };
 
+// ── 와이파이 통신(Azahar 방, 리컴파일 엔진·Azahar와 같은 방식) ──
+// Network::Init은 소켓·스레드를 만들지 않는다(방에 들어갈 때만 생김). 로컬 통신 서비스가 부팅 때 붙어야 해서 게임 켜기 전에 부른다.
+jmethodID s_net_event{};
+std::atomic<int> s_net_error{-1};
+Network::RoomMember::CallbackHandle<Network::RoomMember::Error> s_net_on_error;
+Network::RoomMember::CallbackHandle<Network::StatusMessageEntry> s_net_on_status;
+Network::RoomMember::CallbackHandle<Network::RoomMember::State> s_net_on_state;
+
+void NetEvent(int type, const std::string& text) {
+    if (!s_net_event) return;
+    JNIEnv* env = Env();
+    jstring s = ToJString(env, text);
+    env->CallStaticVoidMethod(s_class, s_net_event, static_cast<jint>(type), s);
+    env->DeleteLocalRef(s);
+}
+
+void NetInit() {
+    if (!Network::Init()) return;
+    auto member = Network::GetRoomMember().lock();
+    if (!member) return;
+    s_net_on_error = member->BindOnError([](const Network::RoomMember::Error& error) {
+        s_net_error = static_cast<int>(error);
+        // 들어간 뒤 끊김·강퇴만 알린다(참가 실패는 netJoin 결과로)
+        if (error == Network::RoomMember::Error::LostConnection) NetEvent(3, "");
+        if (error == Network::RoomMember::Error::HostKicked) NetEvent(4, "");
+    });
+    s_net_on_status = member->BindOnStatusMessageReceived([](const Network::StatusMessageEntry& m) {
+        if (m.type == Network::IdMemberJoin) NetEvent(1, m.nickname);
+        else if (m.type == Network::IdMemberLeave || m.type == Network::IdMemberKicked || m.type == Network::IdMemberBanned) NetEvent(2, m.nickname);
+    });
+}
+
+/// 참가 결과: 0 성공, 100+오류 번호(RoomMember::Error), 4 시간 초과
+int NetWaitJoined(Network::RoomMember& member) {
+    for (int i = 0; i < 40; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        const auto state = member.GetState();
+        if (state == Network::RoomMember::State::Joined || state == Network::RoomMember::State::Moderator) return 0;
+        if (s_net_error.load() >= 0) return 100 + s_net_error.load();
+    }
+    return 4;
+}
+
 class PiggyMotionFactory final : public Input::Factory<Input::MotionDevice> {
 public:
     std::unique_ptr<Input::MotionDevice> Create(const Common::ParamPackage&) override {
@@ -507,6 +551,7 @@ Core::System::ResultStatus Run(const std::string& filepath) {
     Input::RegisterFactory<Input::MotionDevice>("motion_emu", std::make_shared<PiggyMotionFactory>());
     // 마이크: 권한이 없으면 무음 입력. 마이크는 게임이 녹음을 시작할 때만 열린다(코어 기본 동작).
     system.RegisterMicPermissionCheck([] { return s_mic_allowed.load(); });
+    NetInit();
     window->MakeCurrent();
 
     const auto load_result = system.Load(*window, filepath, secondary_window.get());
@@ -619,6 +664,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     s_keyboard = env->GetStaticMethodID(s_class, "keyboard",
         "(IIZZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
     s_mii = env->GetStaticMethodID(s_class, "miiSelect", "(ZLjava/lang/String;[Ljava/lang/String;I)I");
+    s_net_event = env->GetStaticMethodID(s_class, "netEvent", "(ILjava/lang/String;)V");
     // 파일 입출력 콜백(사용자 폴더, 빌드 종류 등)은 같은 클래스의 정적 메서드로 받는다.
     AndroidUtils::InitJNI(env, s_class);
     return JNI_VERSION_1_6;
@@ -648,6 +694,85 @@ JNIEXPORT void JNICALL JNI_FN(setMicAllowed)(JNIEnv*, jclass, jboolean allowed) 
 // 화면 회전(Surface.ROTATION_0~270): 센서 축을 3DS 축으로 바꿀 때 쓴다.
 JNIEXPORT void JNICALL JNI_FN(setRotation)(JNIEnv*, jclass, jint rotation) {
     InputManager::screen_rotation = rotation & 3;
+}
+
+// 방 만들기: 이 기기에 방을 열고 바로 들어간다. 0 성공, 2 이미 방에 있음, 3 방을 못 엶(포트 사용 중 등), 그 외 참가 결과.
+JNIEXPORT jint JNICALL JNI_FN(netCreate)(JNIEnv* env, jclass, jint port, jstring name, jstring password,
+                                          jint max_players, jstring nickname, jstring game, jlong game_id) {
+    auto member = Network::GetRoomMember().lock();
+    auto room = Network::GetRoom().lock();
+    if (!member || !room) return 1;
+    if (member->IsConnected() || member->GetState() == Network::RoomMember::State::Joining) return 2;
+    const std::string pass = GetJString(env, password);
+    const std::string nick = GetJString(env, nickname);
+    if (!room->Create(GetJString(env, name), "", "", static_cast<u16>(port), pass,
+                      static_cast<u32>(std::clamp(max_players, 2, 16)), nick, GetJString(env, game),
+                      static_cast<u64>(game_id), std::make_unique<Network::VerifyUser::NullBackend>(), {})) {
+        return 3;
+    }
+    s_net_error = -1;
+    member->Join(nick, Service::CFG::GetConsoleIdHash(Core::System::GetInstance()), "127.0.0.1",
+                 static_cast<u16>(port), 0, Network::NoPreferredMac, pass);
+    const int result = NetWaitJoined(*member);
+    if (result != 0) {
+        member->Leave();
+        room->Destroy();
+    }
+    return result;
+}
+
+JNIEXPORT jint JNICALL JNI_FN(netJoin)(JNIEnv* env, jclass, jstring address, jint port, jstring nickname, jstring password) {
+    auto member = Network::GetRoomMember().lock();
+    if (!member) return 1;
+    if (member->IsConnected() || member->GetState() == Network::RoomMember::State::Joining) return 2;
+    s_net_error = -1;
+    const std::string host = GetJString(env, address);
+    member->Join(GetJString(env, nickname), Service::CFG::GetConsoleIdHash(Core::System::GetInstance()),
+                 host.c_str(), static_cast<u16>(port), 0, Network::NoPreferredMac, GetJString(env, password));
+    const int result = NetWaitJoined(*member);
+    if (result != 0 && member->IsConnected()) member->Leave();
+    return result;
+}
+
+/// 방에서 나가기. 내가 연 방이면 방도 닫는다(스레드·소켓 모두 정리).
+JNIEXPORT void JNICALL JNI_FN(netLeave)(JNIEnv*, jclass) {
+    if (auto member = Network::GetRoomMember().lock()) {
+        if (member->IsConnected()) member->Leave();
+    }
+    if (auto room = Network::GetRoom().lock()) {
+        if (room->GetState() == Network::Room::State::Open) room->Destroy();
+    }
+}
+
+/// 0 방 밖, 1 들어가는 중, 2 참가 중, 3 내가 연 방
+JNIEXPORT jint JNICALL JNI_FN(netState)(JNIEnv*, jclass) {
+    auto member = Network::GetRoomMember().lock();
+    if (!member) return 0;
+    auto room = Network::GetRoom().lock();
+    if (room && room->GetState() == Network::Room::State::Open && member->IsConnected()) return 3;
+    switch (member->GetState()) {
+    case Network::RoomMember::State::Joining: return 1;
+    case Network::RoomMember::State::Joined:
+    case Network::RoomMember::State::Moderator: return 2;
+    default: return 0;
+    }
+}
+
+/// 방 사람들: "닉네임\t게임 이름"
+JNIEXPORT jobjectArray JNICALL JNI_FN(netMembers)(JNIEnv* env, jclass) {
+    std::vector<std::string> rows;
+    if (auto member = Network::GetRoomMember().lock()) {
+        if (member->IsConnected()) {
+            for (const auto& m : member->GetMemberInformation()) rows.push_back(m.nickname + "\t" + m.game_info.name);
+        }
+    }
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(rows.size()), env->FindClass("java/lang/String"), nullptr);
+    for (jsize i = 0; i < static_cast<jsize>(rows.size()); i++) {
+        jstring s = ToJString(env, rows[i]);
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
 }
 
 // amiibo: 게임이 amiibo를 찾는 중일 때만 올라간다(아니면 false).
