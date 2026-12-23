@@ -107,7 +107,7 @@ class PadEditActivity : Activity() {
 
     private fun askLeave() {
         if (!changed) { finish(); return }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setMessage("바꾼 배치를 저장할까요?")
             .setPositiveButton("저장") { _, _ -> save() }
             .setNegativeButton("저장 안 함") { _, _ -> finish() }
@@ -189,7 +189,7 @@ class PadEditActivity : Activity() {
         if (names.isEmpty()) {
             android.widget.Toast.makeText(this, "모든 컨트롤이 이미 있어요", android.widget.Toast.LENGTH_SHORT).show(); return
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("추가할 컨트롤")
             .setItems(names.map { name(it) }.toTypedArray()) { _, i -> edit.add(names[i]) }
             .setOnDismissListener { hideBars() }

@@ -79,7 +79,7 @@ open class CheatsActivity : RowsActivity() {
             val p = Ui.dp(this@CheatsActivity, 16); setPadding(p, p / 2, p, 0)
             addView(name); addView(codes)
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("치트 추가")
             .setView(box)
             .setNegativeButton("취소", null)
@@ -119,7 +119,7 @@ open class CheatsActivity : RowsActivity() {
         val f = file ?: return
         val names = cheats.map { it.name.ifEmpty { "(이름 없음)" } }.toTypedArray()
         val pick = BooleanArray(names.size)
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("지울 치트 고르기")
             .setMultiChoiceItems(names, pick) { _, i, on -> pick[i] = on }
             .setNegativeButton("취소", null)

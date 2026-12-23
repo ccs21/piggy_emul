@@ -36,7 +36,7 @@ class GameSettingsActivity : RowsActivity() {
                 Toast.makeText(this, "지울 리컴파일 결과가 없어요", Toast.LENGTH_SHORT).show()
                 return@row
             }
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setTitle("리컴파일 결과 지우기")
                 .setMessage("리컴파일한 코드를 지웁니다. 게임 세이브와 설정은 남아요.\n다시 리컴파일 모드로 하려면 처음부터 리컴파일해야 해요.\n지울까요?")
                 .setPositiveButton("지우기") { _, _ ->

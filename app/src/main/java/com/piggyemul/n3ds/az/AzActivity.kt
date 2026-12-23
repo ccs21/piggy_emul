@@ -458,7 +458,7 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.pause(true)
         holdPause = true
         var chosen = false
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton(yes) { _, _ -> chosen = true }
@@ -476,7 +476,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun confirmRecompile() {
         AzNative.pause(true)
         holdPause = true
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("리컴파일하기")
             .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?\n\n※ 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요. 게임 안에서 저장한 데이터는 이어서 쓸 수 있어요.")
             .setPositiveButton("계속") { _, _ ->
@@ -633,7 +633,7 @@ class AzActivity : Activity(), AzNative.Listener {
             fun label(i: Int, default: String) = buttonText?.getOrNull(i)?.takeIf { it.isNotBlank() } ?: default
             var sent = false
             fun send(button: Int) { if (!sent) { sent = true; done("$button\n${input.text}") } }
-            val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setTitle("글자 입력")
                 .setView(box)
                 .setCancelable(false)
@@ -660,7 +660,7 @@ class AzActivity : Activity(), AzNative.Listener {
             val list = listOf("기본 Mii") + (names?.toList() ?: emptyList())
             var sent = false
             fun send(i: Int) { if (!sent) { sent = true; done(i) } }
-            val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setTitle(title?.takeIf { it.isNotBlank() } ?: "Mii 고르기")
                 .setSingleChoiceItems(list.toTypedArray(), initial.coerceIn(0, list.size - 1)) { d, i -> send(i); d.dismiss() }
                 .setCancelable(false)

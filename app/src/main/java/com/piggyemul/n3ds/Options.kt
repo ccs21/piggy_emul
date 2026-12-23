@@ -59,6 +59,7 @@ object Options {
     val LANGUAGE = Opt("language", "언어", "게임에 그 언어가 없으면 게임이 다른 언어를 골라요.",
         c("7" to "한국어", "0" to "일본어", "1" to "영어", "2" to "프랑스어", "3" to "독일어", "4" to "이탈리아어", "5" to "스페인어",
             "6" to "중국어(간체)", "8" to "네덜란드어", "9" to "포르투갈어", "10" to "러시아어", "11" to "중국어(번체)"), "7")
+    val THEME = Opt("theme", "화면 배색", "앱 화면과 듀얼 화면 기기의 아래 화면 배경 색이에요.", c("dark" to "다크", "light" to "라이트"), "dark", perGame = false)
     const val NAME_KEY = "username"
     const val NAME_DEFAULT = "Piggy"
 

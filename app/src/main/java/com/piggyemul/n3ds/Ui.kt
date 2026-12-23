@@ -15,12 +15,18 @@ import android.widget.TextView
  * 그림자·흐림·이미지 장식 없음. 값을 바꿀 땐 엔진 메뉴 쪽도 같은 값으로.
  */
 object Ui {
-    const val BG = 0xFF111317.toInt()          // 바탕
-    const val CARD = 0xFF1C1F26.toInt()        // 줄(카드)
-    const val CARD_FOCUS = 0xFF2A2F3A.toInt()  // 고른 줄
-    const val ACCENT = 0xFFFF8FB3.toInt()      // 강조(값, 포커스 테두리)
-    const val TEXT = 0xFFF2F3F5.toInt()        // 글자
-    const val MUTED = 0xFFB8BEC8.toInt()       // 설명 글자
+    /** 화면 배색: 설정 › 시스템 › 화면 배색(다크/라이트). 화면을 그리기 전에 load()로 읽는다. */
+    @JvmStatic var light = false
+    fun load(context: Context) { light = Options.global(context, Options.THEME) == "light" }
+
+    val BG get() = if (light) 0xFFF3F4F7.toInt() else 0xFF111317.toInt()          // 바탕
+    val CARD get() = if (light) 0xFFFFFFFF.toInt() else 0xFF1C1F26.toInt()        // 줄(카드)
+    val CARD_FOCUS get() = if (light) 0xFFFFE4EE.toInt() else 0xFF2A2F3A.toInt()  // 고른 줄
+    val ACCENT get() = if (light) 0xFFD9467A.toInt() else 0xFFFF8FB3.toInt()      // 강조(값, 포커스 테두리)
+    val TEXT get() = if (light) 0xFF1B1D22.toInt() else 0xFFF2F3F5.toInt()        // 글자
+    val MUTED get() = if (light) 0xFF5E6573.toInt() else 0xFFB8BEC8.toInt()       // 설명 글자
+    /** 대화상자 테마(배색에 맞춤) */
+    val DIALOG get() = if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert
     const val OK = 0xFF7EE0B5.toInt()
     // 글자 크기(sp)·간격(dp)
     const val SIZE_TITLE = 25f

@@ -100,7 +100,7 @@ class AzNetplayActivity : RowsActivity() {
                 busy = false
                 if (!alive) return@runOnUiThread
                 if (code != 0) {
-                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                         .setMessage(Netplay.message(code)).setPositiveButton("확인", null).show()
                 }
                 draw()
@@ -125,7 +125,7 @@ class AzNetplayActivity : RowsActivity() {
 
     private fun create() {
         if (!Netplay.onWifi(this)) {
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setMessage("방 만들기는 와이파이에 연결해야 해요. 모바일 데이터로는 다른 사람이 들어올 수 없어요.")
                 .setPositiveButton("확인", null).show()
             return
@@ -158,7 +158,7 @@ class AzNetplayActivity : RowsActivity() {
             val p = Ui.dp(this@AzNetplayActivity, 16); setPadding(p, p / 2, p, 0)
             for (f in fields) addView(f)
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle(title).setView(box)
             .setNegativeButton("취소", null)
             .setPositiveButton("확인") { _, _ -> ok() }

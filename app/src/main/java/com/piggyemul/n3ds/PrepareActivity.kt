@@ -26,6 +26,7 @@ class PrepareActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        Ui.load(this)
         val uri = intent.data ?: return finish()
         rom = Rom.read(this, uri, intent.getStringExtra("name"))
 

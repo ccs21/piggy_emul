@@ -127,7 +127,7 @@ class ButtonMapActivity : RowsActivity() {
     }
 
     private fun confirm(message: String, yes: () -> Unit) {
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setMessage(message).setPositiveButton("확인") { _, _ -> yes() }.setNegativeButton("취소", null).show()
     }
 
@@ -173,7 +173,7 @@ class ButtonMapActivity : RowsActivity() {
             }
             true
         }
-        dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog = AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle(title)
             .setView(text)
             .setNegativeButton("취소", null)

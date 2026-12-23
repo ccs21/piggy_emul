@@ -25,6 +25,7 @@ abstract class RowsActivity : Activity() {
     private val rows = ArrayList<android.view.View>()
 
     protected fun page(title: String, subtitle: String? = null) {
+        Ui.load(this)
         // 같은 화면에서 쪽을 바꿔 그릴 때(마법사) 이전 쪽의 줄·갱신을 버린다
         rows.clear()
         refreshers.clear()

@@ -162,7 +162,7 @@ class SetupActivity : RowsActivity() {
         val orientations = listOf("auto" to "자동(기기 방향 따라)", "landscape" to "가로", "portrait" to "세로")
         row("기기 방향", "게임할 때 기기를 어떻게 들지 골라요.", { orientations.first { it.first == Library.orientation(this) }.second }) {
             val cur = orientations.indexOfFirst { it.first == Library.orientation(this) }
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setTitle("기기 방향")
                 .setSingleChoiceItems(orientations.map { it.second }.toTypedArray(), cur) { d, i ->
                     Library.prefs(this).edit().putString("orientation", orientations[i].first).apply()
@@ -272,7 +272,7 @@ class SetupActivity : RowsActivity() {
     private fun choice(opt: Options.Opt, help: String? = opt.help) {
         row(opt.label, help, { Options.label(opt, Options.global(this, opt)) }) {
             val current = opt.choices.indexOfFirst { it.value == Options.global(this, opt) }
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setTitle(opt.label)
                 .setSingleChoiceItems(opt.choices.map { it.label }.toTypedArray(), current) { d, i ->
                     Options.setGlobal(this, opt, opt.choices[i].value)
@@ -293,7 +293,7 @@ class SetupActivity : RowsActivity() {
         try { Drivers.ensureBundled(this) } catch (_: Exception) {}
         val ids = listOf("system") + Drivers.list(this).map { it.id }
         val labels = ids.map { driverName(it) }.toTypedArray()
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("GPU 드라이버")
             .setSingleChoiceItems(labels, ids.indexOf(Options.driver(this, null)).coerceAtLeast(0)) { d, i ->
                 Options.setDriver(this, null, ids[i])
@@ -306,7 +306,7 @@ class SetupActivity : RowsActivity() {
 
     private fun editName() {
         val input = EditText(this).apply { setText(Options.name(this@SetupActivity)); setSingleLine() }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("사용자 이름")
             .setView(input)
             .setPositiveButton("저장") { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
@@ -328,7 +328,7 @@ class SetupActivity : RowsActivity() {
                 Options.setDriver(this, null, id)
                 android.widget.Toast.makeText(this, "설치하고 선택했어요", android.widget.Toast.LENGTH_SHORT).show()
             } else {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                     .setTitle("드라이버를 설치하지 못했어요")
                     .setMessage("드라이버 zip 파일이 아닌 것 같아요. zip 안에 meta.json과 드라이버 .so 파일이 있어야 해요. 고른 드라이버는 그대로예요.")
                     .setPositiveButton("확인", null)

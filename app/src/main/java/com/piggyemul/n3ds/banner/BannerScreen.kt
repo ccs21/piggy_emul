@@ -69,7 +69,7 @@ class BannerScreen(private val activity: Activity) {
             }
             val iv = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
             fb.addView(iv, LinearLayout.LayoutParams(Ui.dp(ctx, 144), Ui.dp(ctx, 144)))
-            val tv = Ui.text(ctx, "", 22f, 0xFF2A2F38.toInt(), bold = true).apply {
+            val tv = Ui.text(ctx, "", 22f, if (Ui.light) 0xFF2A2F38.toInt() else 0xFFE6E8EE.toInt(), bold = true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 3
                 val pad = Ui.dp(ctx, 24)
@@ -89,7 +89,7 @@ class BannerScreen(private val activity: Activity) {
 
     /** 사용자가 만든 아래 화면 배경 그림(res/drawable-nodpi/banner_bg). */
     private fun bgImage(): android.graphics.Bitmap? = try {
-        android.graphics.BitmapFactory.decodeResource(activity.resources, com.piggyemul.n3ds.R.drawable.banner_bg,
+        android.graphics.BitmapFactory.decodeResource(activity.resources, if (com.piggyemul.n3ds.Ui.light) com.piggyemul.n3ds.R.drawable.banner_bg else com.piggyemul.n3ds.R.drawable.banner_bg_dark,
             android.graphics.BitmapFactory.Options().apply { inScaled = false })
     } catch (_: Throwable) { null }
 
@@ -148,6 +148,6 @@ class BannerScreen(private val activity: Activity) {
     }
 
     companion object {
-        private const val BG_COLOR = 0xFFE4E3E8.toInt()
+        private val BG_COLOR get() = if (com.piggyemul.n3ds.Ui.light) 0xFFE4E3E8.toInt() else 0xFF2A2C33.toInt()
     }
 }

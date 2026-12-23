@@ -24,9 +24,13 @@ class MainActivity : Activity() {
     private var lastPicked: String? = null
     private val banner by lazy { com.piggyemul.n3ds.banner.BannerScreen(this) }
 
+    private var drawnLight = false
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Options.migrate(this)
+        Ui.load(this)
+        drawnLight = Ui.light
         // 예전 버전이 풀어 둔 스컬 드라이버를 앱을 켤 때 바로 지운다(리컴파일 드라이버 목록에도 남지 않게)
         thread { try { Drivers.ensureBundled(this) } catch (_: Exception) {} }
         val pad = Ui.dp(this, 20)
@@ -120,6 +124,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 설정에서 화면 배색을 바꿨으면 새 배색으로 다시 그리기
+        Ui.load(this)
+        if (Ui.light != drawnLight) { recreate(); return }
         banner.start()
         refresh()
     }
@@ -152,13 +159,13 @@ class MainActivity : Activity() {
     private fun folders() {
         val list = Library.romFolders(this)
         val names = list.map { folderName(it) }.toTypedArray()
-        val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("롬 폴더")
             .setPositiveButton("폴더 추가") { _, _ -> pickFolder() }
             .setNegativeButton("닫기", null)
         if (list.isEmpty()) b.setMessage("등록된 폴더가 없습니다.")
         else b.setItems(names.map { "$it      ·  삭제" }.toTypedArray()) { _, i ->
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                 .setMessage("${names[i]} 폴더를 삭제할까요?\n목록에서만 빠지고, 폴더와 게임 파일은 지워지지 않아요.")
                 .setPositiveButton("삭제") { _, _ -> Library.removeRomFolder(this, list[i]); refresh(); folders() }
                 .setNegativeButton("취소") { _, _ -> folders() }

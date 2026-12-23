@@ -140,6 +140,11 @@ open class SettingsActivity : RowsActivity() {
                 opt(Options.REGION)
                 opt(Options.LANGUAGE)
                 if (game == null) {
+                    row(Options.THEME.label, Options.THEME.help, { Options.label(Options.THEME, Options.global(this, Options.THEME)) }) {
+                        Options.next(this, null, Options.THEME)
+                        Ui.load(this)
+                        recreate()
+                    }
                     row("사용자 이름", "게임에 보이는 본체 이름이에요(최대 10자).", { Options.name(this) }) { editName() }
                 }
                 note("지역·언어·이름은 리컴파일 실행에도 처음 값으로 넘어가요. 게임 중 메뉴에서 바꾸면 그 게임은 바꾼 값을 써요.")
@@ -253,7 +258,7 @@ open class SettingsActivity : RowsActivity() {
 
     private fun editName() {
         val input = EditText(this).apply { setText(Options.name(this@SettingsActivity)); setSingleLine() }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("사용자 이름")
             .setView(input)
             .setPositiveButton("저장") { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
@@ -265,7 +270,7 @@ open class SettingsActivity : RowsActivity() {
         section("롬 폴더")
         for (tree in Library.romFolders(this)) {
             row(folderName(tree), "누르면 목록에서 빼요(파일은 그대로).") {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
                     .setMessage("${folderName(tree)} 폴더를 목록에서 뺄까요? 파일은 지워지지 않아요.")
                     .setPositiveButton("빼기") { _, _ -> Library.removeRomFolder(this, tree); recreate() }
                     .setNegativeButton("취소", null)
