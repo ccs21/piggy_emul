@@ -1,9 +1,11 @@
-# 태그 vX.Y.Z를 올리면 release/PiggyDDDS-X.Y.Z.apk(미리 빌드·서명해 올린 APK)로 GitHub 릴리스를 만든다.
+# release/notes-X.Y.Z.md를 새로 올리면 release/PiggyDDDS-X.Y.Z.apk(미리 빌드·서명해 올린 APK)로
+# GitHub 릴리스 vX.Y.Z를 만든다(태그도 여기서 만든다). 이미 있는 버전은 건너뛴다.
 # 앱의 업데이터는 releases/latest의 .apk 자산과 같은 이름 + .sha256 자산을 읽는다.
 name: release
 on:
   push:
-    tags: ['v*']
+    paths: ['release/notes-*.md']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -17,12 +19,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver="${GITHUB_REF_NAME#v}"
-          apk="release/PiggyDDDS-$ver.apk"
-          notes="release/notes-$ver.md"
-          test -f "$apk" || { echo "$apk 없음"; exit 1; }
-          head -c 2 "$apk" | grep -q PK || { echo "LFS 포인터만 받음"; exit 1; }
-          cd release
-          sha256sum "PiggyDDDS-$ver.apk" > "PiggyDDDS-$ver.apk.sha256"
-          cd ..
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --title "Piggy DDDS $ver" --notes-file "$notes" --latest
+          for notes in release/notes-*.md; do
+            ver="${notes#release/notes-}"; ver="${ver%.md}"
+            if gh release view "v$ver" >/dev/null 2>&1; then echo "v$ver 이미 있음"; continue; fi
+            apk="release/PiggyDDDS-$ver.apk"
+            test -f "$apk" || { echo "$apk 없음"; exit 1; }
+            head -c 2 "$apk" | grep -q PK || { echo "LFS 포인터만 받음"; exit 1; }
+            (cd release && sha256sum "PiggyDDDS-$ver.apk" > "PiggyDDDS-$ver.apk.sha256")
+            gh release create "v$ver" "$apk" "$apk.sha256" --target "$GITHUB_SHA" --title "Piggy DDDS $ver" --notes-file "$notes" --latest
+          done
