@@ -382,6 +382,12 @@ class AzActivity : Activity(), AzNative.Listener {
             AzMenuActivity.SAVE -> quickSave(slot)
             AzMenuActivity.LOAD -> quickLoad(slot)
             AzMenuActivity.RECOMPILE -> confirmRecompile()
+            AzMenuActivity.AMIIBO -> data.getStringExtra("path")?.let { path ->
+                val ok = AzNative.loadAmiibo("!$path")
+                android.widget.Toast.makeText(this, if (ok) "amiibo를 올렸어요: " + java.io.File(path).nameWithoutExtension
+                    else "지금은 올릴 수 없어요. 게임이 amiibo를 찾을 때 다시 해 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            AzMenuActivity.AMIIBO_OFF -> { AzNative.removeAmiibo(); android.widget.Toast.makeText(this, "amiibo를 내렸어요", android.widget.Toast.LENGTH_SHORT).show() }
             AzMenuActivity.QUIT -> quit()
             AzMenuActivity.RESET -> confirm("재시작", "게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.", "재시작") { AzNative.reset() }
         }

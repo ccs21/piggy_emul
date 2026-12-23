@@ -34,6 +34,8 @@
 #include "core/core.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/cfg/cfg.h"
+#include "core/hle/service/nfc/nfc.h"
+#include "core/hle/service/sm/sm.h"
 #include "core/hw/aes/key.h"
 #include "common/string_util.h"
 #include "core/frontend/applets/default_applets.h"
@@ -646,6 +648,26 @@ JNIEXPORT void JNICALL JNI_FN(setMicAllowed)(JNIEnv*, jclass, jboolean allowed) 
 // 화면 회전(Surface.ROTATION_0~270): 센서 축을 3DS 축으로 바꿀 때 쓴다.
 JNIEXPORT void JNICALL JNI_FN(setRotation)(JNIEnv*, jclass, jint rotation) {
     InputManager::screen_rotation = rotation & 3;
+}
+
+// amiibo: 게임이 amiibo를 찾는 중일 때만 올라간다(아니면 false).
+JNIEXPORT jboolean JNICALL JNI_FN(loadAmiibo)(JNIEnv* env, jclass, jstring path) {
+    auto& system = Core::System::GetInstance();
+    if (!system.IsPoweredOn()) {
+        return false;
+    }
+    auto nfc = system.ServiceManager().GetService<Service::NFC::Module::Interface>("nfc:u");
+    return nfc != nullptr && nfc->LoadAmiibo(GetJString(env, path));
+}
+
+JNIEXPORT void JNICALL JNI_FN(removeAmiibo)(JNIEnv*, jclass) {
+    auto& system = Core::System::GetInstance();
+    if (!system.IsPoweredOn()) {
+        return;
+    }
+    if (auto nfc = system.ServiceManager().GetService<Service::NFC::Module::Interface>("nfc:u")) {
+        nfc->RemoveAmiibo();
+    }
 }
 
 // 치트: 리컴파일 엔진과 같은 폴더(files/cheats/<TID>.txt, Citra 형식)를 쓴다.

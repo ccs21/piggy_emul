@@ -30,7 +30,10 @@ class AzMenuActivity : RowsActivity() {
         const val QUIT = "quit"
         const val RECOMPILE = "recompile"
         const val RESET = "reset"
+        const val AMIIBO = "amiibo"
+        const val AMIIBO_OFF = "amiiboOff"
         private const val REQ_SLOT = 1
+        private const val REQ_AMIIBO_FILE = 2
 
         fun intent(context: Context, game: String?, gameName: String?, canLoad: Boolean) =
             Intent(context, AzMenuActivity::class.java)
@@ -44,6 +47,7 @@ class AzMenuActivity : RowsActivity() {
         when (intent.getStringExtra("page")) {
             SAVE -> slots(SAVE)
             LOAD -> slots(LOAD)
+            AMIIBO -> amiibo()
             else -> root()
         }
     }
@@ -63,6 +67,10 @@ class AzMenuActivity : RowsActivity() {
         for ((info, perGame) in SettingsActivity.CATEGORIES) {
             if (!perGame || game.isEmpty()) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, game, gameName) }
+        }
+        category("amiibo", "amiibo를 리더에 올리기 · 게임이 amiibo를 찾을 때") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(intent).putExtra("page", AMIIBO), REQ_SLOT)
         }
         if (game.isNotEmpty()) category("치트", "켜고 끄기, 코드 추가 · 메뉴를 닫으면 적용") { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, game, gameName) }
         note("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 백엔드·드라이버·New 3DS·지역·언어는 다음 실행부터예요.")
@@ -97,6 +105,23 @@ class AzMenuActivity : RowsActivity() {
         }
     }
 
+    /** amiibo 목록(두 모드 공통 폴더). 고르면 게임으로 돌아가 리더에 올린다. */
+    private fun amiibo() {
+        page("amiibo", "게임이 amiibo를 읽으라고 할 때 골라요")
+        val list = com.piggyemul.n3ds.amiibo.Amiibo.list(this)
+        if (list.isEmpty()) note("amiibo가 없어요. 아래 '파일에서 추가'로 amiibo 덤프(.bin)를 넣으세요. 리컴파일 실행과 같은 목록을 써요.")
+        for (f in list) row(com.piggyemul.n3ds.amiibo.Amiibo.label(f)) {
+            setResult(Activity.RESULT_OK, Intent().putExtra("action", AMIIBO).putExtra("path", f.absolutePath))
+            finish()
+        }
+        section("관리")
+        row("파일에서 추가", "amiibo 덤프 파일(.bin)을 골라 목록에 넣어요") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_AMIIBO_FILE)
+        }
+        row("amiibo 내리기", "리더에서 amiibo를 치워요") { done(AMIIBO_OFF) }
+    }
+
     private fun done(action: String, slot: Int = 0) {
         setResult(Activity.RESULT_OK, Intent().putExtra("action", action).putExtra("slot", slot))
         finish()
@@ -106,6 +131,15 @@ class AzMenuActivity : RowsActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_AMIIBO_FILE) {
+            val uri = data?.data
+            if (resultCode == Activity.RESULT_OK && uri != null) {
+                val f = com.piggyemul.n3ds.amiibo.Amiibo.import(this, uri)
+                Toast.makeText(this, if (f == null) "amiibo 덤프 파일이 아니에요" else "추가했어요: " + com.piggyemul.n3ds.amiibo.Amiibo.label(f), Toast.LENGTH_SHORT).show()
+                amiibo()
+            }
+            return
+        }
         if (requestCode == REQ_SLOT && resultCode == Activity.RESULT_OK && data != null) {
             setResult(Activity.RESULT_OK, data)
             finish()
