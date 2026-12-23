@@ -24819,10 +24819,10 @@ index 600c446..1e49672 100644
      fn a_trimui_pad_is_found_under_spruceos() {
 diff --git a/frontend/src/ko.rs b/frontend/src/ko.rs
 new file mode 100644
-index 0000000..ed98bcf
+index 0000000..a2a70b4
 --- /dev/null
 +++ b/frontend/src/ko.rs
-@@ -0,0 +1,709 @@
+@@ -0,0 +1,716 @@
 +//! the menu and the screens over the game in Korean, when the system's
 +//! language is (POCKET_NATIVE_LANG, which the Android app sets from the
 +//! device's, else LANG): each English text the menu draws looked up whole,
@@ -24868,6 +24868,12 @@ index 0000000..ed98bcf
 +    // Piggy: a value with an arrow after it, a driver's "(built in)"/"(added)"
 +    if let Some(inner) = text.strip_suffix(" →") {
 +        return Cow::Owned(format!("{} →", translate(inner)));
++    }
++    // Piggy: the other arrows of a stick's or the d-pad's direction
++    for arrow in [" ↑", " ↓", " ←"] {
++        if let Some(inner) = text.strip_suffix(arrow) {
++            return Cow::Owned(format!("{}{arrow}", translate(inner)));
++        }
 +    }
 +    if let Some(name) = text.strip_suffix(" (built in)") {
 +        return Cow::Owned(format!("{name} (내장)"));
@@ -25264,6 +25270,7 @@ index 0000000..ed98bcf
 +    ("Speed", "속도"),
 +    ("Sound and timing", "소리와 타이밍"),
 +    ("Touch", "터치"),
++    ("Blow", "마이크 불기"),
 +    ("Console", "본체"),
 +    ("Local", "로컬"),
 +    ("Nearby", "근처"),
