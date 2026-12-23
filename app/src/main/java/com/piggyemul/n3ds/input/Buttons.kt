@@ -64,14 +64,20 @@ object Buttons {
         Shortcut("Dpad", "십자 버튼을 슬라이드 패드로", listOf(listOf("FN", "Select"), listOf("L3", "Select"))),
         Shortcut("RightStick", "오른쪽 스틱 역할 바꾸기", listOf(listOf("R3"))),
         Shortcut("Fps", "FPS 표시", emptyList()),
-        Shortcut("FastForward", "빨리 감기", emptyList()),
+        Shortcut("FastForward", "배속 (누르면 켜고, 다시 누르면 끔)", emptyList()),
+        Shortcut("FastForwardHold", "배속 (누르고 있는 동안만)", emptyList()),
         Shortcut("SaveState", "상태 저장 (슬롯 1)", listOf(listOf("Select", "L1")), normalOnly = true),
         Shortcut("LoadState", "상태 불러오기 (슬롯 1)", listOf(listOf("Select", "R1")), normalOnly = true),
     )
 
     // ── 파일 ──
 
-    class Shared(var layout: String? = null, val mapping: MutableMap<String, String> = sortedMapOf(), val shortcuts: MutableMap<String, List<String>> = sortedMapOf())
+    /** 배속 속도(엔진 settings.fast_forward와 같은 값): 2·3·4배, 1000 = 제한 없음 */
+    val FAST_SPEEDS = listOf(2, 3, 4, 1000)
+    fun fastLabel(speed: Int) = if (speed >= 1000) "제한 없음" else "${speed}배"
+    fun fastSpeed(s: Shared) = s.fastForward?.takeIf { it in FAST_SPEEDS } ?: 2
+
+    class Shared(var fastForward: Int? = null, var layout: String? = null, val mapping: MutableMap<String, String> = sortedMapOf(), val shortcuts: MutableMap<String, List<String>> = sortedMapOf())
 
     fun sharedFile(context: Context) = File(context.filesDir, "config/buttons.toml")
     fun gameFile(context: Context, game: String) = File(context.filesDir, "config/buttons/" + game.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".toml")
@@ -88,7 +94,10 @@ object Buttons {
             val key = line.substringBefore('=').trim().removeSurrounding("\"")
             val value = line.substringAfter('=', "").trim()
             when (table) {
-                "" -> if (key == "layout") out.layout = value.removeSurrounding("\"")
+                "" -> when (key) {
+                    "layout" -> out.layout = value.removeSurrounding("\"")
+                    "fast_forward" -> out.fastForward = value.toIntOrNull()
+                }
                 "mapping" -> out.mapping[key] = value.removeSurrounding("\"")
                 "shortcuts" -> out.shortcuts[key] = value.removeSurrounding("[", "]").split(',').map { it.trim().removeSurrounding("\"") }.filter { it.isNotEmpty() }
             }
@@ -99,6 +108,7 @@ object Buttons {
     fun save(f: File, s: Shared, withShared: Boolean) {
         val out = StringBuilder()
         if (withShared && s.layout != null) out.append("layout = \"").append(s.layout).append("\"\n")
+        if (withShared && s.fastForward != null) out.append("fast_forward = ").append(s.fastForward).append("\n")
         out.append("\n[mapping]\n")
         for ((k, v) in s.mapping) out.append(k).append(" = \"").append(v).append("\"\n")
         if (withShared) {

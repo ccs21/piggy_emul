@@ -225,6 +225,9 @@ class AzActivity : Activity(), AzNative.Listener {
     private var dpadAsCircle = false
     private var swapped = false
     private var fast = false
+    private var fastHeld = false
+    private var fastPercent = 200.0
+    private var holdCombos: List<List<String>> = emptyList()
 
     /** 맵핑·단축키 파일을 읽는다(게임별 → 공통 → 기본). */
     private fun loadButtons() {
@@ -232,11 +235,21 @@ class AzActivity : Activity(), AzNative.Listener {
         val shared = B.load(B.sharedFile(this))
         val own = intent.getStringExtra("key")?.let { B.load(B.gameFile(this, it)).mapping } ?: emptyMap()
         bound = B.INPUTS.mapNotNull { (input, _) -> B.bound(input, shared, own)?.let { input to it } }.toMap()
-        combos = B.SHORTCUTS.flatMap { sc -> B.combos(shared, sc).map { sc.name to it } }
+        // 누르는 동안 배속은 눌림 상태로 따로 본다(탭으로 실행하는 단축키 목록에서 뺌)
+        combos = B.SHORTCUTS.filter { it.name != "FastForwardHold" }.flatMap { sc -> B.combos(shared, sc).map { sc.name to it } }
+        holdCombos = B.SHORTCUTS.first { it.name == "FastForwardHold" }.let { B.combos(shared, it) }
+        fastPercent = B.fastSpeed(shared).let { if (it >= 1000) 0.0 else it * 100.0 }
+        if (fast) AzNative.fastForward(true, fastPercent)
         hotkeys.reset()
     }
 
     private fun taken(word: String) = bound.containsValue(word)
+
+    private fun setFast(on: Boolean, quiet: Boolean = false) {
+        fast = on
+        AzNative.fastForward(on, fastPercent)
+        if (!quiet) toast(if (on) "배속 " + (if (fastPercent == 0.0) "제한 없음" else "${(fastPercent / 100).toInt()}배") else "원래 속도")
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val word = com.piggyemul.n3ds.input.Buttons.word(event.keyCode) ?: return super.dispatchKeyEvent(event)
@@ -279,6 +292,9 @@ class AzActivity : Activity(), AzNative.Listener {
     /** 누른 키가 바뀔 때마다: 단축키 판정 → 게임에 갈 키 → 3DS 버튼·스틱 변화만 보낸다. */
     private fun update() {
         for (shortcut in hotkeys.update(held, android.os.SystemClock.uptimeMillis(), combos, ::taken)) runShortcut(shortcut)
+        // 누르는 동안 배속: 누르면 켜고 떼면 원래대로
+        val fastHolding = holdCombos.any { c -> c.isNotEmpty() && c.all { it in held } }
+        if (fastHolding != fastHeld) { fastHeld = fastHolding; if (fastHolding != fast) setFast(fastHolding, quiet = true) }
         val keys = hotkeys.forGame(held)
         val buttons = HashSet<Int>()
         var cx = 0f; var cy = 0f; var sx = 0f; var sy = 0f
@@ -315,7 +331,7 @@ class AzActivity : Activity(), AzNative.Listener {
             "Dpad" -> { dpadAsCircle = !dpadAsCircle; toast(if (dpadAsCircle) "십자 버튼 = 슬라이드 패드" else "십자 버튼 = 십자 버튼") }
             "RightStick" -> toast("일반 실행에서는 오른쪽 스틱이 늘 C 스틱이에요")
             "Fps" -> setFps(fps.visibility != View.VISIBLE)
-            "FastForward" -> { fast = !fast; AzNative.fastForward(fast); toast(if (fast) "빨리 감기" else "원래 속도") }
+            "FastForward" -> setFast(!fast)
             "SaveState" -> quickSave(1)
             "LoadState" -> quickLoad(1)
         }

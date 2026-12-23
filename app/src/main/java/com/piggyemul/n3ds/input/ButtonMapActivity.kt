@@ -83,6 +83,12 @@ class ButtonMapActivity : RowsActivity() {
 
     private fun shortcuts() {
         page("단축키", "모든 게임 (일반·리컴파일 같이 적용)")
+        row("배속 속도", "배속 단축키를 쓸 때 게임 속도", { B.fastLabel(B.fastSpeed(shared())) }) {
+            val s = shared()
+            val i = B.FAST_SPEEDS.indexOf(B.fastSpeed(s))
+            s.fastForward = B.FAST_SPEEDS[(i + 1) % B.FAST_SPEEDS.size]
+            B.save(B.sharedFile(this), s, true)
+        }
         note("단축키를 누르고 조합을 누르세요. 앞의 버튼을 누른 채 마지막 버튼을 누르면 돼요. FN은 기기의 뒤로/홈 버튼이에요.")
         for (sc in B.SHORTCUTS) {
             row(sc.label + if (sc.normalOnly) " · 일반 실행만" else "", null, { comboText(sc) }) {

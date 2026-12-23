@@ -860,9 +860,10 @@ JNIEXPORT void JNICALL JNI_FN(swapScreens)(JNIEnv*, jclass, jboolean swap, jbool
     }
 }
 
-JNIEXPORT void JNICALL JNI_FN(fastForward)(JNIEnv*, jclass, jboolean on) {
+// 배속: percent = 200·300·400(%), 0 = 제한 없음
+JNIEXPORT void JNICALL JNI_FN(fastForward)(JNIEnv*, jclass, jboolean on, jdouble percent) {
+    Settings::temporary_frame_limit = percent;
     Settings::is_temporary_frame_limit = on;
-    Settings::temporary_frame_limit = 0;
 }
 
 JNIEXPORT void JNICALL JNI_FN(run)(JNIEnv* env, jclass, jstring j_path) {

@@ -25484,7 +25484,7 @@ index 0000000..bf9c17c
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..f84bc16 100644
+index cc9046d..ae0d125 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,10 +30,12 @@ mod font;
@@ -25675,7 +25675,15 @@ index cc9046d..f84bc16 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -603,22 +706,38 @@ pub fn run(mut args: Vec<String>) {
+@@ -548,6 +651,7 @@ pub fn run(mut args: Vec<String>) {
+     // fast forward, since when, and the sound kept of it; the frames run
+     // in the second the fps counter counts, and how fast they went
+     let mut fast: Option<(Instant, pacing::Skipping)> = None;
++    let mut fast_held = false;
+     let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
+     let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
+     if let Some(on) = &to_cap_on {
+@@ -603,22 +707,38 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -25718,7 +25726,7 @@ index cc9046d..f84bc16 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -673,7 +792,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -673,7 +793,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -25736,7 +25744,7 @@ index cc9046d..f84bc16 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -822,7 +950,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -822,7 +951,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -25748,7 +25756,7 @@ index cc9046d..f84bc16 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +1001,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +1002,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -25758,7 +25766,7 @@ index cc9046d..f84bc16 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,10 +1164,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,10 +1165,12 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -25773,7 +25781,7 @@ index cc9046d..f84bc16 100644
                  }
              } else if menu.open {
                  if menu_shown.take().is_some() {
-@@ -1042,10 +1178,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -1042,10 +1179,12 @@ pub fn run(mut args: Vec<String>) {
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
                  if !menu_drawn || drawn_controls != menu_controls {
                      if !menu_drawn {
@@ -25788,7 +25796,31 @@ index cc9046d..f84bc16 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1285,7 +1423,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1105,6 +1244,23 @@ pub fn run(mut args: Vec<String>) {
+                 Shortcut::Menu | Shortcut::Quit => {}
+             }
+         }
++        // Piggy: the app's hold-to-fast-forward shortcut, fast while its
++        // keys are held, as it was once they let go
++        let holding = !buttons_kept.hold.is_empty() && buttons_kept.hold.iter().any(|combo| combo.iter().all(|key| keys.contains(key)));
++        if holding != fast_held {
++            fast_held = holding;
++            if holding != fast.is_some() {
++                fast = holding.then(|| (Instant::now(), pacing::Skipping::default()));
++                next = Instant::now();
++                if let Some(hint) = &hint {
++                    hint.aim(match (fast.is_some(), pacing::fast_speed(settings.fast_forward)) {
++                        (false, _) => frame,
++                        (true, Some(speed)) => frame.div_f64(speed),
++                        (true, None) => Duration::from_millis(1),
++                    });
++                }
++            }
++        }
+         held = keys.clone();
+ 
+         // fast forward makes the frames that much shorter, or none at all
+@@ -1285,7 +1441,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -25804,7 +25836,7 @@ index cc9046d..f84bc16 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1454,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1472,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -25812,7 +25844,7 @@ index cc9046d..f84bc16 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1472,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1490,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -25822,7 +25854,7 @@ index cc9046d..f84bc16 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1395,7 +1544,8 @@ pub fn run(mut args: Vec<String>) {
+@@ -1395,7 +1562,8 @@ pub fn run(mut args: Vec<String>) {
                      building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                      let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
                      // the speed beside the fps when it isn't the game's own
@@ -25832,7 +25864,7 @@ index cc9046d..f84bc16 100644
                      let now = Status::now(&settings, last_fps, speed, said, building, saving);
                      if now != status {
                          overlay = now.as_ref().map(|now| {
-@@ -1429,6 +1579,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1597,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -25860,7 +25892,7 @@ index cc9046d..f84bc16 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1631,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1649,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -25871,7 +25903,7 @@ index cc9046d..f84bc16 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1800,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1818,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -26534,10 +26566,10 @@ index 0b76b00..a785be5 100644
      #[test]
 diff --git a/frontend/src/piggy_buttons.rs b/frontend/src/piggy_buttons.rs
 new file mode 100644
-index 0000000..9e47f5b
+index 0000000..3126b00
 --- /dev/null
 +++ b/frontend/src/piggy_buttons.rs
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,95 @@
 +//! Piggy: the buttons, shortcuts and A/B layout kept in files the app's
 +//! normal way to run games reads and writes too, so the two ways share
 +//! them whole: config/buttons.toml every game's, PIGGY_BUTTONS_GAME the
@@ -26558,6 +26590,9 @@ index 0000000..9e47f5b
 +    layout: Option<Buttons>,
 +    mapping: BTreeMap<String, Key>,
 +    shortcuts: BTreeMap<String, Vec<String>>,
++    /// fast forward speed, as settings.fast_forward
++    #[serde(skip_serializing_if = "Option::is_none")]
++    fast_forward: Option<u32>,
 +}
 +
 +#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -26578,6 +26613,8 @@ index 0000000..9e47f5b
 +pub struct Kept {
 +    shared: Shared,
 +    own: Own,
++    /// the hold-to-fast-forward combos, FastForwardHold in the file.
++    pub hold: Vec<Vec<u16>>,
 +}
 +
 +fn now(settings: &Settings, game: &GameSettings, before: &Shared) -> (Shared, Own) {
@@ -26585,7 +26622,7 @@ index 0000000..9e47f5b
 +    let mut shortcuts = before.shortcuts.clone();
 +    shortcuts.retain(|name, _| crate::input::Shortcut::ALL.iter().all(|shortcut| shortcut.name() != name));
 +    shortcuts.extend(settings.shortcuts.clone());
-+    (Shared { layout: Some(settings.buttons), mapping: settings.mapping.clone(), shortcuts }, Own { mapping: game.buttons.clone() })
++    (Shared { layout: Some(settings.buttons), mapping: settings.mapping.clone(), shortcuts, fast_forward: Some(settings.fast_forward) }, Own { mapping: game.buttons.clone() })
 +}
 +
 +/// the files' buttons over the settings', as the game starts.
@@ -26597,6 +26634,9 @@ index 0000000..9e47f5b
 +            settings.buttons = layout;
 +        }
 +        settings.mapping = shared.mapping.clone();
++        if let Some(speed) = shared.fast_forward {
++            settings.fast_forward = speed;
++        }
 +        settings.shortcuts = shared.shortcuts.iter().filter(|(name, _)| crate::input::Shortcut::ALL.iter().any(|shortcut| shortcut.name() == name.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
 +    }
 +    let own: Own = match own_path() {
@@ -26606,8 +26646,9 @@ index 0000000..9e47f5b
 +    if own_path().is_some_and(|own| own.exists()) {
 +        game.buttons = own.mapping.clone();
 +    }
++    let hold = shared.shortcuts.get("FastForwardHold").map(|combos| combos.iter().filter_map(|words| crate::input::parse_combo(words)).collect()).unwrap_or_default();
 +    let (shared_now, own_now) = now(settings, game, &shared);
-+    Kept { shared: shared_now, own: own_now }
++    Kept { shared: shared_now, own: own_now, hold }
 +}
 +
 +/// the menu's changes kept in the files, once it closes.
