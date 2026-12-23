@@ -69,7 +69,7 @@ object Updater {
         }
     }
 
-    private fun fetch(timeout: Int): Release? {
+    fun fetch(timeout: Int): Release? {
         val c = URL(LATEST).openConnection() as HttpURLConnection
         c.connectTimeout = timeout
         c.readTimeout = timeout

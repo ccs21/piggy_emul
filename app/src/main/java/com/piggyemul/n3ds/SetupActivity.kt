@@ -13,7 +13,10 @@ import android.widget.EditText
  */
 class SetupActivity : RowsActivity() {
     private var step = 0
-    private val steps = 10
+    private val steps = 11
+
+    /** 마법사를 예전에 끝낸 사용자에게 권한 단계만 보여 줄 때. */
+    private var permsOnly = false
 
     companion object {
         private const val DONE_KEY = "setupDone"
@@ -21,11 +24,17 @@ class SetupActivity : RowsActivity() {
         fun needed(context: Context) = !Library.global(context, DONE_KEY, false)
 
         fun open(context: Context) = context.startActivity(Intent(context, SetupActivity::class.java))
+
+        fun permissionsNeeded(context: Context) = !Permissions.shown(context)
+
+        fun openPermissions(context: Context) =
+            context.startActivity(Intent(context, SetupActivity::class.java).putExtra("permsOnly", true))
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        step = state?.getInt("step") ?: 0
+        permsOnly = intent.getBooleanExtra("permsOnly", false)
+        step = if (permsOnly) 1 else state?.getInt("step") ?: 0
         show()
     }
 
@@ -46,6 +55,16 @@ class SetupActivity : RowsActivity() {
                 nav(back = false)
             }
             1 -> {
+                page("권한", if (permsOnly) "새 기능에 필요한 권한" else "처음 설정 ${step + 1}/$steps")
+                note("게임하다가 중간에 권한 창이 뜨지 않게 지금 한 번에 받아 둘게요. \"모두 허용하기\"를 누르고 나오는 창에서 허용하세요.")
+                Permissions.rows(this) { label, help, granted, ask -> row(label, help, { if (granted()) "허용됨" else "허용 안 됨" }) { ask() } }
+                row("모두 허용하기", "허용 안 된 것만 차례로 물어봐요.") { Permissions.askAll(this) }
+                note("권한은 쓰는 순간에만 써요. 예를 들어 마이크는 게임이 마이크를 쓸 때만 켜지고, 그 외엔 꺼져 있어요.")
+                if (permsOnly) {
+                    barButton("다음", primary = true) { Permissions.markShown(this); finish() }
+                } else nav()
+            }
+            2 -> {
                 page("국가·언어·이름", "처음 설정 ${step + 1}/$steps")
                 note("게임 안에서 쓰는 본체 설정이에요. 게임이 지원하지 않는 값이면 게임이 알아서 맞춰요.")
                 choice(Options.REGION)
@@ -53,12 +72,12 @@ class SetupActivity : RowsActivity() {
                 row("사용자 이름", "게임에 보이는 본체 이름이에요(최대 10자).", { Options.name(this) }) { editName() }
                 nav()
             }
-            2 -> {
+            3 -> {
                 page("화면 배치", "처음 설정 ${step + 1}/$steps")
                 screenLayout()
                 nav()
             }
-            3 -> {
+            4 -> {
                 page("해상도·그래픽 백엔드", "처음 설정 ${step + 1}/$steps")
                 choice(Options.RESOLUTION)
                 note("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요.")
@@ -66,7 +85,7 @@ class SetupActivity : RowsActivity() {
                 note("그래픽 백엔드: 어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요.")
                 nav()
             }
-            4 -> {
+            5 -> {
                 page("GPU 드라이버", "처음 설정 ${step + 1}/$steps")
                 note("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 \"기기 기본\"을 두세요.")
                 row("GPU 드라이버", null, { driverName(Options.driver(this, null)) }) { pickDriver() }
@@ -77,7 +96,7 @@ class SetupActivity : RowsActivity() {
                 if (Drivers.systemLabel().contains("Adreno")) note("Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요.")
                 nav()
             }
-            5 -> {
+            6 -> {
                 page("롬 폴더", "처음 설정 ${step + 1}/$steps")
                 note("3DS 게임 파일(.3ds .cci .cxi .cia)이 든 폴더를 고르세요. 폴더는 나중에 더 추가할 수 있어요.")
                 note("고르고 나면 이어서 리컴파일 실행 안내가 나와요.")
@@ -86,7 +105,7 @@ class SetupActivity : RowsActivity() {
                 }
                 nav()
             }
-            6 -> {
+            7 -> {
                 page("리컴파일 실행이 뭐예요?", "리컴파일 안내 1/4 · 처음 설정 ${step + 1}/$steps")
                 note("게임은 기본으로 \"일반 실행\"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요.")
                 note("\"리컴파일 실행\"은 게임 코드를 이 기기에 맞게 미리 번역해 두는 방식이에요. 일반 실행에서 느리거나 소리가 늘어지는 게임이 훨씬 빨라질 수 있어요.")
@@ -95,7 +114,7 @@ class SetupActivity : RowsActivity() {
                 caption("게임 카드 아래 표시로 지금 어느 방식인지 알 수 있어요.")
                 nav()
             }
-            7 -> {
+            8 -> {
                 page("리컴파일 켜는 방법", "리컴파일 안내 2/4 · 처음 설정 ${step + 1}/$steps")
                 note("① 게임 목록에서 게임을 고르고 Y를 누르세요. 터치라면 게임을 길게 누르세요. 그 게임의 설정이 열려요.")
                 illustration { card("일반 실행", Ui.MUTED, highlight = true) }
@@ -107,13 +126,13 @@ class SetupActivity : RowsActivity() {
                 illustration { card("리컴파일: 첫 실행 때", Ui.ACCENT) }
                 nav()
             }
-            8 -> {
+            9 -> {
                 page("처음 한 번은 오래 걸려요", "리컴파일 안내 3/4 · 처음 설정 ${step + 1}/$steps")
                 note("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 수십 분 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요.")
-                note("리컴파일 실행으로 바꾼 게임을 처음 켜면 두 가지 중에 고르는 화면이 나와요.")
-                illustration { button("리컴파일만 하기 (가장 빠름, 화면 켜 두기)", highlight = true) }
-                illustration { button("리컴파일하면서 게임하기 (게임이 느려짐)") }
-                note("\"리컴파일만 하기\"가 가장 빨리 끝나요. 진행 막대로 얼마나 됐는지 보여 줘요. \"게임하면서\"를 고르면 바로 일반 실행으로 게임을 할 수 있지만, 끝날 때까지 게임이 느려져요.")
+                note("리컴파일 실행으로 바꾼 게임을 처음 켜면 고르는 화면이 나와요.")
+                illustration { button("리컴파일하기 (끝나면 바로 게임 시작)", highlight = true) }
+                illustration { button("이번엔 일반 실행으로 하기") }
+                note("\"리컴파일하기\"를 고르면 진행 막대로 얼마나 됐는지 보여 주고, 끝나면 바로 게임이 켜져요.")
                 note("다 끝나면 카드 표시가 \"리컴파일 완료\"로 바뀌고, 그다음부터는 바로 빠르게 켜져요.")
                 illustration { card("리컴파일 완료", Ui.OK) }
                 nav()
@@ -245,6 +264,7 @@ class SetupActivity : RowsActivity() {
 
     private fun finishSetup() {
         Library.setGlobal(this, DONE_KEY, true)
+        Permissions.markShown(this)
         finish()
     }
 
@@ -319,6 +339,17 @@ class SetupActivity : RowsActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    override fun onResume() {
+        super.onResume()
+        Permissions.next(this)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refreshAll()
+        if (requestCode == Permissions.REQUEST) Permissions.next(this)
+    }
+
     override fun onBackPressed() {
         if (step > 0) go(step - 1) else super.onBackPressed()
     }

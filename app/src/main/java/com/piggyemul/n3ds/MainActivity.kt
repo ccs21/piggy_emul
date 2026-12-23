@@ -92,16 +92,21 @@ class MainActivity : Activity() {
         setContentView(root)
         // 처음 켤 때: 주요 설정 마법사(런처에서 게임을 바로 켠 경우는 제외)
         if (SetupActivity.needed(this) && intent?.action != "com.piggyemul.n3ds.REPLAY" && Library.prefs(this).getString("resume", null) == null) SetupActivity.open(this)
+        // 마법사를 예전에 끝낸 사용자: 새로 생긴 권한 단계만 한 번
+        else if (SetupActivity.permissionsNeeded(this) && intent?.action != "com.piggyemul.n3ds.REPLAY" && Library.prefs(this).getString("resume", null) == null) SetupActivity.openPermissions(this)
+        UpdateJob.schedule(this)
         handleReplay(intent)
         // 런처에서 켜다가 업데이트로 재시작된 게임: 권한이 남아 있으면 이어서 켠다
         Library.prefs(this).getString("resume", null)?.let { pending ->
             Library.prefs(this).edit().remove("resume").apply()
             try { Launch.play(this, Rom.read(this, Uri.parse(pending))) } catch (_: Exception) {}
-        } ?: Updater.checkQuietly(this)
+        } ?: if (intent?.action == UpdateJob.ACTION_UPDATE) Updater.check(this, force = true, then = null) else Updater.checkQuietly(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // "업데이트가 있습니다" 알림을 눌렀을 때
+        if (intent.action == UpdateJob.ACTION_UPDATE) Updater.check(this, force = true, then = null)
         handleReplay(intent)
     }
 
