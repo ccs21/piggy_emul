@@ -45,6 +45,10 @@ for h in libhook_impl.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_h
     if [ -f "$out/$h" ]; then cp "$out/$h" "$assets/adrenotools/"; else echo "경고: $h 없음 - 리컴파일 모드 Turnip 불가"; fi
 done
 cp "$repo/engine/LICENSE" "$assets/POCKET-NATIVE-LICENSE.txt"
+# 엔진의 출처·글꼴·외부 라이브러리 라이선스
+for f in CREDITS.md assets/fonts/OFL-GowunDodum.txt bin/aarch64/THIRD_PARTY_LICENSES.txt; do
+    [ -f "$repo/engine/$f" ] && cp "$repo/engine/$f" "$assets/POCKET-NATIVE-$(basename "$f")"
+done
 if [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ]; then
     cp "$LLVM_ZIP" "$assets/llvm-18.1.8-android.zip"
     sha256sum "$LLVM_ZIP" | cut -c1-64 > "$assets/llvm.sha256"

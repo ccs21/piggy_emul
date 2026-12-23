@@ -60,4 +60,16 @@ for h in hook_impl main_hook file_redirect_hook gsl_alloc_hook; do
 done
 mkdir -p "$repo/app/build/native-assets"
 cp "$az/LICENSE.txt" "$repo/app/build/native-assets/AZAHAR-LICENSE.txt"
+# 코어가 쓰는 외부 라이브러리들의 라이선스를 한 파일로(앱 설정 › 업데이트·정보 › 오픈 소스 라이선스)
+{
+    for d in "$az"/externals/*/; do
+        name=$(basename "$d")
+        for f in "$d"LICENSE* "$d"COPYING* "$d"LICENCE*; do
+            [ -f "$f" ] || continue
+            printf '==== %s (%s) ====\n\n' "$name" "$(basename "$f")"
+            cat "$f"
+            printf '\n\n'
+        done
+    done
+} > "$repo/app/build/native-assets/AZAHAR-THIRD-PARTY.txt"
 ls -l "$out"

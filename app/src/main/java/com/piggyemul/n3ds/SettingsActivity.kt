@@ -177,8 +177,44 @@ open class SettingsActivity : RowsActivity() {
                 row("앱·게임을 켤 때 자동 확인", null, { if (Library.global(this, "autoUpdate", true)) "켬" else "끔" }) {
                     Library.setGlobal(this, "autoUpdate", !Library.global(this, "autoUpdate", true))
                 }
+                section("오픈 소스")
+                row("소스 코드", "이 앱은 GPL-3.0 자유 소프트웨어예요. github.com/ccs21/piggy_emul") {
+                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/ccs21/piggy_emul"))) } catch (_: Exception) {}
+                }
+                row("오픈 소스 라이선스", "앱에 들어간 오픈 소스와 글꼴의 라이선스") { licenses() }
             }
         }
+    }
+
+    /** 앱에 들어간 라이선스 파일 목록 → 고르면 전문. */
+    private fun licenses() {
+        val names = linkedMapOf(
+            "AZAHAR-LICENSE.txt" to "Azahar (일반 실행 코어, GPL-3.0)",
+            "AZAHAR-RF-LICENSE.txt" to "Azahar-RF (일반 실행 코어, GPL-3.0)",
+            "AZAHAR-THIRD-PARTY.txt" to "일반 실행 코어가 쓰는 라이브러리",
+            "POCKET-NATIVE-LICENSE.txt" to "Pocket Native (리컴파일 실행, MIT)",
+            "POCKET-NATIVE-CREDITS.md" to "Pocket Native 만든 사람들",
+            "POCKET-NATIVE-THIRD_PARTY_LICENSES.txt" to "리컴파일 실행이 쓰는 라이브러리",
+            "licenses/Mesa-Turnip-MIT.txt" to "Mesa Turnip 드라이버 (MIT)",
+            "fonts/MPLUSRounded1c-OFL.txt" to "M PLUS Rounded 1c 글꼴 (OFL)",
+            "POCKET-NATIVE-OFL-GowunDodum.txt" to "고운돋움 글꼴 (OFL)",
+        ).filterKeys { name -> try { assets.open(name).close(); true } catch (_: Exception) { false } }
+        val files = names.keys.toList()
+        android.app.AlertDialog.Builder(this, Ui.DIALOG)
+            .setTitle("오픈 소스 라이선스")
+            .setItems(names.values.toTypedArray()) { _, which ->
+                val text = try { assets.open(files[which]).bufferedReader().readText() } catch (_: Exception) { "" }
+                val view = android.widget.TextView(this).apply {
+                    this.text = text; textSize = 12f; setTextColor(Ui.TEXT); setPadding(40, 24, 40, 24); setTextIsSelectable(true)
+                }
+                android.app.AlertDialog.Builder(this, Ui.DIALOG)
+                    .setTitle(names.values.toList()[which])
+                    .setView(android.widget.ScrollView(this).apply { addView(view) })
+                    .setPositiveButton("닫기", null)
+                    .show()
+            }
+            .setNegativeButton("닫기", null)
+            .show()
     }
 
     /** 화면 배치 미리보기 그림(현재 값, 게임별이면 이 게임 값). */
