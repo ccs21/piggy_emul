@@ -117,6 +117,7 @@ open class SettingsActivity : RowsActivity() {
                     row("드라이버 설치", "드라이버 zip 파일을 고르면 설치하고 바로 선택해요.") {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
                     }
+                    row("설치한 드라이버 지우기", "드라이버 설치로 넣은 드라이버를 기기에서 지워요. 내장 Turnip은 지울 수 없어요.") { removeDrivers() }
                 }
                 opt(Options.ASYNC_SHADERS)
                 opt(Options.SHADER_CACHE)
@@ -241,6 +242,31 @@ open class SettingsActivity : RowsActivity() {
         val system = "기기 기본 · ${Drivers.systemLabel()}".removeSuffix(" · 기기 기본")
         if (id == "system" || id.isEmpty()) return system
         return Drivers.list(this).firstOrNull { it.id == id }?.name ?: system
+    }
+
+    /** 직접 설치한 드라이버를 골라 파일째 지운다. 그 드라이버를 쓰던 설정(공통·게임별)은 기기 기본으로. */
+    private fun removeDrivers() {
+        val mine = Drivers.list(this).filter { it.id != Drivers.BUNDLED }
+        if (mine.isEmpty()) { android.widget.Toast.makeText(this, "지울 드라이버가 없어요", android.widget.Toast.LENGTH_SHORT).show(); return }
+        val pick = BooleanArray(mine.size)
+        android.app.AlertDialog.Builder(this, Ui.DIALOG)
+            .setTitle("지울 드라이버 고르기")
+            .setMultiChoiceItems(mine.map { it.name }.toTypedArray(), pick) { _, i, on -> pick[i] = on }
+            .setNegativeButton("취소", null)
+            .setPositiveButton("지우기") { _, _ ->
+                val gone = mine.filterIndexed { i, _ -> pick[i] }.map { it.id }.toSet()
+                if (gone.isEmpty()) return@setPositiveButton
+                for (id in gone) Drivers.delete(this, id)
+                val prefs = Library.prefs(this)
+                val e = prefs.edit()
+                for ((k, v) in prefs.all) if (k.endsWith("driver") && v is String && v in gone) {
+                    if (k == Options.globalKey("driver")) e.putString(k, "system") else e.remove(k)
+                }
+                e.apply()
+                android.widget.Toast.makeText(this, "${gone.size}개 지웠어요", android.widget.Toast.LENGTH_SHORT).show()
+                refreshAll()
+            }
+            .show()
     }
 
     private fun nextDriver() {

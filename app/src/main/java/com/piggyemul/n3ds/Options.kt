@@ -72,7 +72,7 @@ object Options {
         c("100" to "100%", "50" to "50%", "75" to "75%", "125" to "125%", "150" to "150%", "200" to "200%"), "100")
     val SKIP_DUPLICATE = Opt("skip_duplicate", "같은 프레임 건너뛰기", "바뀌지 않은 프레임은 다시 내보내지 않아요.", ON_OFF, "0")
 
-    private fun globalKey(key: String) = "opt.$key"
+    fun globalKey(key: String) = "opt.$key"
     private fun gameKey(game: String, key: String) = "game.$game.opt.$key"
 
     fun global(context: Context, opt: Opt) = Library.prefs(context).getString(globalKey(opt.key), null) ?: opt.default
