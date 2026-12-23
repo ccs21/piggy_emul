@@ -35,6 +35,9 @@
 #include "core/hw/aes/key.h"
 #include "common/string_util.h"
 #include "core/frontend/applets/default_applets.h"
+#include "core/frontend/applets/mii_selector.h"
+#include "core/frontend/applets/swkbd.h"
+#include "core/hle/applets/mii_selector.h"
 #include "core/loader/loader.h"
 #include "core/movie.h"
 #include "core/savestate.h"
@@ -102,6 +105,94 @@ JNIEnv* Env() {
     } owned;
     return owned.env;
 }
+
+// ── 게임이 부르는 본체 글자 입력 창·Mii 선택: 앱(AzNative)의 창을 띄우고 답이 올 때까지 기다린다 ──
+jmethodID s_keyboard{};
+jmethodID s_mii{};
+
+jobjectArray Strings(JNIEnv* env, const std::vector<std::string>& list) {
+    jclass string_class = env->FindClass("java/lang/String");
+    jobjectArray array = env->NewObjectArray(static_cast<jsize>(list.size()), string_class, nullptr);
+    for (std::size_t i = 0; i < list.size(); ++i)
+        env->SetObjectArrayElement(array, static_cast<jsize>(i), ToJString(env, list[i]));
+    return array;
+}
+
+class PiggyKeyboard final : public Frontend::SoftwareKeyboard {
+public:
+    void Execute(const Frontend::KeyboardConfig& config_) override {
+        SoftwareKeyboard::Execute(config_);
+        JNIEnv* env = Env();
+        std::string error;
+        std::string text;
+        for (int tries = 0; tries < 20; ++tries) {
+            // 답: "<버튼 번호>\n<글자>"
+            const auto answer = reinterpret_cast<jstring>(env->CallStaticObjectMethod(
+                s_class, s_keyboard, static_cast<jint>(config.button_config),
+                static_cast<jint>(config.type == Frontend::KeyboardType::NumPad ? config.max_digits : config.max_text_length),
+                static_cast<jboolean>(config.multiline_mode),
+                static_cast<jboolean>(config.type == Frontend::KeyboardType::NumPad),
+                ToJString(env, config.hint_text), Strings(env, config.button_text),
+                ToJString(env, text), ToJString(env, error)));
+            const std::string reply = answer ? GetJString(env, answer) : std::string("0\n");
+            const auto cut = reply.find('\n');
+            const u8 button = static_cast<u8>(std::atoi(reply.substr(0, cut).c_str()));
+            text = cut == std::string::npos ? std::string() : reply.substr(cut + 1);
+            // 취소(확인이 아닌 버튼)는 글자 검사 없이
+            const bool ok_button = config.button_config == Frontend::ButtonConfig::None ||
+                                   button == static_cast<u8>(config.button_config);
+            const auto result = ok_button ? ValidateInput(text) : Frontend::ValidationError::None;
+            if (result == Frontend::ValidationError::None) {
+                Finalize(text, button);
+                return;
+            }
+            error = Message(result);
+        }
+        Finalize(text, 0);
+    }
+
+    void ShowError(const std::string& message) override {
+        LOG_ERROR(Frontend, "swkbd: {}", message);
+    }
+
+private:
+    static std::string Message(Frontend::ValidationError e) {
+        using E = Frontend::ValidationError;
+        switch (e) {
+        case E::MaxDigitsExceeded: return "숫자를 너무 많이 넣었어요.";
+        case E::AtSignNotAllowed: return "@ 는 쓸 수 없어요.";
+        case E::PercentNotAllowed: return "% 는 쓸 수 없어요.";
+        case E::BackslashNotAllowed: return "\\ 는 쓸 수 없어요.";
+        case E::ProfanityNotAllowed: return "쓸 수 없는 말이 들어 있어요.";
+        case E::FixedLengthRequired: return "정해진 글자 수를 모두 채워 주세요.";
+        case E::MaxLengthExceeded: return "글자가 너무 길어요.";
+        case E::BlankInputNotAllowed:
+        case E::EmptyInputNotAllowed: return "비워 둘 수 없어요.";
+        default: return "이 글자는 쓸 수 없어요.";
+        }
+    }
+};
+
+class PiggyMiiSelector final : public Frontend::MiiSelector {
+public:
+    void Setup(const Frontend::MiiSelectorConfig& config_) override {
+        MiiSelector::Setup(config_);
+        JNIEnv* env = Env();
+        const auto miis = Frontend::LoadMiis();
+        std::vector<std::string> names;
+        for (const auto& mii : miis) names.push_back(Common::UTF16BufferToUTF8(mii.mii_name));
+        // 답: -1 = 취소, 0 = 기본 Mii, 1.. = 본체 Mii
+        const int index = env->CallStaticIntMethod(s_class, s_mii, static_cast<jboolean>(config.enable_cancel_button),
+                                                   ToJString(env, config.title), Strings(env, names),
+                                                   static_cast<jint>(config.initially_selected_mii_index));
+        if (index < 0 && config.enable_cancel_button) {
+            Finalize(1, Mii::MiiData{});
+            return;
+        }
+        const std::size_t pick = index <= 0 || static_cast<std::size_t>(index) > miis.size() ? 0 : static_cast<std::size_t>(index);
+        Finalize(0, pick == 0 ? HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data : miis[pick - 1]);
+    }
+};
 
 void Progress(VideoCore::LoadCallbackStage stage, int value, int max, const std::string&) {
     Env()->CallStaticVoidMethod(s_class, s_on_progress, static_cast<jint>(stage),
@@ -292,6 +383,8 @@ Core::System::ResultStatus Run(const std::string& filepath) {
     }
 
     Frontend::RegisterDefaultApplets(system);
+    system.RegisterSoftwareKeyboard(std::make_shared<PiggyKeyboard>());
+    system.RegisterMiiSelector(std::make_shared<PiggyMiiSelector>());
     InputManager::Init();
     window->MakeCurrent();
 
@@ -402,6 +495,9 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     s_on_exit = env->GetStaticMethodID(s_class, "onExit", "(I)V");
     s_on_progress = env->GetStaticMethodID(s_class, "onProgress", "(III)V");
     s_on_cia = env->GetStaticMethodID(s_class, "onCiaProgress", "(JJ)V");
+    s_keyboard = env->GetStaticMethodID(s_class, "keyboard",
+        "(IIZZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    s_mii = env->GetStaticMethodID(s_class, "miiSelect", "(ZLjava/lang/String;[Ljava/lang/String;I)I");
     // 파일 입출력 콜백(사용자 폴더, 빌드 종류 등)은 같은 클래스의 정적 메서드로 받는다.
     AndroidUtils::InitJNI(env, s_class);
     return JNI_VERSION_1_6;

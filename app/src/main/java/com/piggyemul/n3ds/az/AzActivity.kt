@@ -487,6 +487,78 @@ class AzActivity : Activity(), AzNative.Listener {
         else -> "알 수 없는 오류로 게임이 꺼졌어요. (코드 $result)"
     }
 
+    // ── 게임이 부르는 본체 글자 입력 창·Mii 선택(에뮬 스레드에서 불려 답이 올 때까지 기다림) ──
+
+    /** 메인 스레드에서 창을 띄우고, 답이 올 때까지 에뮬 스레드를 막는다. */
+    private fun <T> ask(fallback: T, show: ((T) -> Unit) -> Unit): T {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var answer = fallback
+        runOnUiThread {
+            try {
+                show { answer = it; latch.countDown() }
+            } catch (e: Exception) {
+                Log.e(TAG, "창을 띄우지 못함", e); latch.countDown()
+            }
+        }
+        latch.await()
+        return answer
+    }
+
+    override fun keyboard(buttons: Int, maxLength: Int, multiline: Boolean, numbers: Boolean, hint: String?, buttonText: Array<String>?, text: String?, error: String?): String =
+        ask("0\n") { done ->
+            val input = android.widget.EditText(this).apply {
+                setText(text ?: "")
+                setSelection(this.text.length)
+                if (!hint.isNullOrEmpty()) this.hint = hint
+                inputType = when {
+                    numbers -> android.text.InputType.TYPE_CLASS_NUMBER
+                    multiline -> android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    else -> android.text.InputType.TYPE_CLASS_TEXT
+                }
+                if (maxLength > 0) filters = arrayOf(android.text.InputFilter.LengthFilter(maxLength))
+            }
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            val box = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+            fun label(i: Int, default: String) = buttonText?.getOrNull(i)?.takeIf { it.isNotBlank() } ?: default
+            var sent = false
+            fun send(button: Int) { if (!sent) { sent = true; done("$button\n${input.text}") } }
+            val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("글자 입력")
+                .setView(box)
+                .setCancelable(false)
+            if (!error.isNullOrEmpty()) b.setMessage(error)
+            // 3DS 버튼 순서: 취소 | (잊어버림) | 확인. 확인 번호 = 버튼 수 - 1
+            when (buttons) {
+                1 -> { b.setNegativeButton(label(0, "취소")) { _, _ -> send(0) }; b.setPositiveButton(label(1, "확인")) { _, _ -> send(1) } }
+                2 -> {
+                    b.setNegativeButton(label(0, "취소")) { _, _ -> send(0) }
+                    b.setNeutralButton(label(1, "잊어버렸어요")) { _, _ -> send(1) }
+                    b.setPositiveButton(label(2, "확인")) { _, _ -> send(2) }
+                }
+                else -> b.setPositiveButton(label(0, "확인")) { _, _ -> send(0) }
+            }
+            val dialog = b.create()
+            dialog.setOnDismissListener { send(if (buttons in 1..2) buttons else 0); hideBars() }
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            dialog.show()
+            input.requestFocus()
+        }
+
+    override fun miiSelect(cancel: Boolean, title: String?, names: Array<String>?, initial: Int): Int =
+        ask(0) { done ->
+            val list = listOf("기본 Mii") + (names?.toList() ?: emptyList())
+            var sent = false
+            fun send(i: Int) { if (!sent) { sent = true; done(i) } }
+            val b = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title?.takeIf { it.isNotBlank() } ?: "Mii 고르기")
+                .setSingleChoiceItems(list.toTypedArray(), initial.coerceIn(0, list.size - 1)) { d, i -> send(i); d.dismiss() }
+                .setCancelable(false)
+            if (cancel) b.setNegativeButton("취소") { _, _ -> send(-1) }
+            val dialog = b.create()
+            dialog.setOnDismissListener { send(if (cancel) -1 else 0); hideBars() }
+            dialog.show()
+        }
+
     override fun onProgress(stage: Int, value: Int, max: Int) {
         runOnUiThread {
             // 0 준비, 1 불러오기, 2 빌드(셰이더), 3 완료 (VideoCore::LoadCallbackStage)

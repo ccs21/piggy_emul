@@ -17,6 +17,10 @@ public final class AzNative {
     public interface Listener {
         void onExit(int result);
         void onProgress(int stage, int value, int max);
+        /** 게임이 부른 본체 글자 입력 창. 에뮬 스레드에서 불리고, 답("버튼\n글자")이 올 때까지 막는다. */
+        String keyboard(int buttons, int maxLength, boolean multiline, boolean numbers, String hint, String[] buttonText, String text, String error);
+        /** Mii 선택: -1 취소, 0 기본 Mii, 1.. 본체 Mii. 에뮬 스레드에서 불리고 막는다. */
+        int miiSelect(boolean cancel, String title, String[] names, int initial);
     }
 
     /** 지금 쓰는 코어: 아드레노 GPU면 Azahar RF(아드레노 전용 튜닝), 아니면 정식 Azahar. */
@@ -112,6 +116,16 @@ public final class AzNative {
     static void onProgress(int stage, int value, int max) {
         Listener l = listener;
         if (l != null) l.onProgress(stage, value, max);
+    }
+
+    static String keyboard(int buttons, int maxLength, boolean multiline, boolean numbers, String hint, String[] buttonText, String text, String error) {
+        Listener l = listener;
+        return l != null ? l.keyboard(buttons, maxLength, multiline, numbers, hint, buttonText, text, error) : "0\n";
+    }
+
+    static int miiSelect(boolean cancel, String title, String[] names, int initial) {
+        Listener l = listener;
+        return l != null ? l.miiSelect(cancel, title, names, initial) : 0;
     }
 
     // ---- common/android_utils 가 찾는 파일 콜백 ----
