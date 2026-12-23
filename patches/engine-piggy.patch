@@ -26181,7 +26181,7 @@ index 0000000..23d9a62
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..d818a7b 100644
+index cc9046d..ac2670f 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,10 +30,12 @@ mod font;
@@ -26462,7 +26462,19 @@ index cc9046d..d818a7b 100644
                      match (answered, button) {
                          (Typing::Cheats, 1) => {
                              let unnamed = cheats::lock().type_in(text);
-@@ -787,6 +921,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -779,7 +913,10 @@ pub fn run(mut args: Vec<String>) {
+                                 menu.adding(&profile, &settings);
+                             }
+                         }
+-                        (Typing::Cheats, _) => cheats::lock().adding = None,
++                        (Typing::Cheats, _) => {
++                            cheats::lock().adding = None;
++                            menu.adding_cancelled();
++                        }
+                         (Typing::CheatName, 1) => {
+                             cheats::lock().name(&text);
+                             menu.adding(&profile, &settings);
+@@ -787,6 +924,10 @@ pub fn run(mut args: Vec<String>) {
                          (Typing::CheatName, _) => (typing, typing_drawn, purpose) = (Some(cheats_keyboard(cheats::lock().draft(), &keys, touching)), false, Typing::Cheats),
                          _ => {}
                      }
@@ -26473,7 +26485,7 @@ index cc9046d..d818a7b 100644
                  }
              }
              held = keys.clone();
-@@ -822,7 +960,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -822,7 +963,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -26485,7 +26497,7 @@ index cc9046d..d818a7b 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +1011,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +1014,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -26495,7 +26507,7 @@ index cc9046d..d818a7b 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,22 +1174,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,22 +1177,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -26528,7 +26540,7 @@ index cc9046d..d818a7b 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1102,7 +1251,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1102,7 +1254,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -26554,7 +26566,7 @@ index cc9046d..d818a7b 100644
              }
          }
          held = keys.clone();
-@@ -1285,7 +1451,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1454,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -26570,7 +26582,7 @@ index cc9046d..d818a7b 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1482,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1485,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -26578,7 +26590,7 @@ index cc9046d..d818a7b 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1500,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1503,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -26588,7 +26600,7 @@ index cc9046d..d818a7b 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1390,13 +1567,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1390,13 +1570,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -26610,7 +26622,7 @@ index cc9046d..d818a7b 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1429,6 +1611,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1614,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -26638,7 +26650,7 @@ index cc9046d..d818a7b 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1663,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1666,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -26649,7 +26661,7 @@ index cc9046d..d818a7b 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1832,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1835,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
@@ -26661,7 +26673,7 @@ index cc9046d..d818a7b 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..19fe88b 100644
+index 0b76b00..43d5aa6 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -26932,7 +26944,21 @@ index 0b76b00..19fe88b 100644
      }
  
      /// whether a row waits for a key to bind, which the shortcuts leave be.
-@@ -1443,6 +1544,10 @@ impl Menu {
+@@ -1436,6 +1537,13 @@ impl Menu {
+     }
+ 
+     /// the page of the cheats typed in, on Add.
++    /// Piggy: adding called off, back to the game's cheats rather than an empty page of what goes in.
++    pub fn adding_cancelled(&mut self) {
++        if self.page == Page::Adding {
++            (self.page, self.cursor, self.confirm) = (Page::Cheats, 0, None);
++        }
++    }
++
+     pub fn adding(&mut self, profile: &Profile, settings: &Settings) {
+         (self.page, self.confirm) = (Page::Adding, None);
+         self.cursor = fields(self.page, profile, settings).iter().position(|&field| field == Field::Save).unwrap_or(0);
+@@ -1443,6 +1551,10 @@ impl Menu {
  
      /// the keys held this frame, d-pad presses repeating while held.
      pub fn input(&mut self, keys: &HashSet<u16>, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
@@ -26943,7 +26969,7 @@ index 0b76b00..19fe88b 100644
          // a driver the picker put in, chosen
          match picked_news() {
              Some(Picked::Installed(name)) => {
-@@ -1538,6 +1643,11 @@ impl Menu {
+@@ -1538,6 +1650,11 @@ impl Menu {
                  Action::Redraw
              }
              Field::Reset | Field::Restart => Action::Reset,
@@ -26955,7 +26981,7 @@ index 0b76b00..19fe88b 100644
              Field::SaveState => Action::SaveState,
              Field::LoadState => Action::LoadState,
              Field::Name => Action::EditName,
-@@ -1716,7 +1826,7 @@ impl Menu {
+@@ -1716,7 +1833,7 @@ impl Menu {
              }
              Field::Layer => ("Apply to".into(), if self.all_games { "All games" } else { "This game" }.into(), false),
              Field::StateSlot => {
@@ -26964,7 +26990,7 @@ index 0b76b00..19fe88b 100644
                  ("State slot".into(), format!("{} \u{b7} {saved}", self.slot + 1), false)
              }
              Field::Unmap if self.all_games => ("Reset to defaults".into(), String::new(), false),
-@@ -1752,79 +1862,138 @@ impl Menu {
+@@ -1752,79 +1869,138 @@ impl Menu {
          }
      }
  
@@ -27070,8 +27096,13 @@ index 0b76b00..19fe88b 100644
 -                (y, index) = (y + ROW, index + 1);
 +                rows.push((y, height, Some((index, field)), "", lines, warn));
 +                (y, index) = (y + height + 6.0, index + 1);
-+            }
-+        }
+             }
+         }
+-        // two lines of help above the footer
+-        let help_top = y1 - 66.0;
+-        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
+-        let scroll = (selected + ROW - height).max(0.0);
+-        let more = match (scroll > 0.0, y - scroll > height) {
 +        let (top, bottom) = (72.0, h - 30.0);
 +        let view = bottom - top;
 +        // the selected row moves first, the list only once it would leave
@@ -27082,13 +27113,8 @@ index 0b76b00..19fe88b 100644
 +            }
 +            if selected.0 + selected.1 + 8.0 > scroll + view {
 +                scroll = selected.0 + selected.1 + 8.0 - view;
-             }
-         }
--        // two lines of help above the footer
--        let help_top = y1 - 66.0;
--        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
--        let scroll = (selected + ROW - height).max(0.0);
--        let more = match (scroll > 0.0, y - scroll > height) {
++            }
++        }
 +        let scroll = scroll.min((y - view).max(0.0)).max(0.0);
 +        self.scroll.set(scroll);
 +        self.title_hit.set([0.0, 0.0, w, top - 4.0]);
@@ -27148,7 +27174,7 @@ index 0b76b00..19fe88b 100644
              if self.confirm == Some(index) {
                  let ask = match field {
                      Field::Quit => "Quit? Unsaved progress is lost",
-@@ -1833,70 +2002,92 @@ impl Menu {
+@@ -1833,70 +2009,92 @@ impl Menu {
                      Field::Block => "Block this player?",
                      Field::Blocked(_) => "Unblock this player?",
                      Field::Identity => "Make a new address?",
@@ -27243,9 +27269,9 @@ index 0b76b00..19fe88b 100644
 -        canvas.text(SMALL, change, x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
 +        canvas.text(SMALL, keys, x0 + 4.0, h - 24.0, rgba(DIM, 255), false);
 +        canvas.text(SMALL, change, x1 - 4.0, h - 24.0, rgba(DIM, 255), true);
-+    }
-+}
-+
+     }
+ }
+ 
 +/// text a little heavier, drawn twice a fraction apart, as the app's bold.
 +fn bold(canvas: &mut Canvas, face: usize, text: &str, x: f32, y: f32, color: [u8; 4], right: bool) {
 +    canvas.text_plain(face, text, x, y, color, right);
@@ -27262,9 +27288,9 @@ index 0b76b00..19fe88b 100644
 +    // only the quarter toward each corner: the squares the boxes leave
 +    for (x, y, corner) in [(left + radius, top + radius, (-1.0, -1.0)), (right - radius, top + radius, (1.0, -1.0)), (left + radius, bottom - radius, (-1.0, 1.0)), (right - radius, bottom - radius, (1.0, 1.0))] {
 +        canvas.quarter([x, y], inner, corner, color);
-     }
- }
- 
++    }
++}
++
 +/// a filled rectangle with round corners (boxes, then discs at the corners).
 +fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
 +    rounded_inset(canvas, [left, top, right, bottom], radius, 0.0, color);
@@ -27273,7 +27299,7 @@ index 0b76b00..19fe88b 100644
  /// the screen a start shows while it builds the shaders the game's list
  /// and the kit's precache list hold, how many of how many and about how
  /// long is left, before the game itself.
-@@ -1907,7 +2098,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+@@ -1907,7 +2105,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
      canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
      centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
      let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
@@ -27282,7 +27308,7 @@ index 0b76b00..19fe88b 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -1934,6 +2125,9 @@ pub struct Status {
+@@ -1934,6 +2132,9 @@ pub struct Status {
      /// the game writing its saves, at the top right, for the power to stay
      /// on until they reached the card.
      pub saving: bool,
@@ -27292,7 +27318,7 @@ index 0b76b00..19fe88b 100644
  }
  
  impl Status {
-@@ -1957,6 +2151,7 @@ impl Status {
+@@ -1957,6 +2158,7 @@ impl Status {
              note: note.map(str::to_owned),
              building: building.filter(|_| settings.show_building),
              saving: saving && settings.show_saving,
@@ -27300,7 +27326,7 @@ index 0b76b00..19fe88b 100644
          };
          (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
      }
-@@ -1966,9 +2161,12 @@ impl Status {
+@@ -1966,9 +2168,12 @@ impl Status {
          let (top, bottom) = (height - 32.0, height - 8.0);
          let backing = rgba([0, 0, 0], 160);
          if let Some(note) = &self.note {
@@ -27316,7 +27342,7 @@ index 0b76b00..19fe88b 100644
          }
          if let Some((building, (stand_ins, of))) = self.building {
              // the generic shaders a first run, or the first after an update,
-@@ -1981,13 +2179,22 @@ impl Status {
+@@ -1981,13 +2186,22 @@ impl Status {
              canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
              canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
          }
@@ -27345,7 +27371,7 @@ index 0b76b00..19fe88b 100644
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2034,6 +2241,10 @@ fn saved_at(time: std::time::SystemTime) -> String {
+@@ -2034,6 +2248,10 @@ fn saved_at(time: std::time::SystemTime) -> String {
          tm
      };
      const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27356,7 +27382,7 @@ index 0b76b00..19fe88b 100644
      format!("{} {} {}:{:02} {}", MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday, (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2045,6 +2256,9 @@ fn clock() -> String {
+@@ -2045,6 +2263,9 @@ fn clock() -> String {
          libc::localtime_r(&now, &mut tm);
          tm
      };
@@ -27366,7 +27392,7 @@ index 0b76b00..19fe88b 100644
      format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2095,6 +2309,31 @@ mod tests {
+@@ -2095,6 +2316,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
