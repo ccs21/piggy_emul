@@ -25985,7 +25985,7 @@ index cc9046d..198d848 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..618ab80 100644
+index 0b76b00..089b06b 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -26472,7 +26472,7 @@ index 0b76b00..618ab80 100644
              if self.confirm == Some(index) {
                  let ask = match field {
                      Field::Quit => "Quit? Unsaved progress is lost",
-@@ -1833,70 +2002,91 @@ impl Menu {
+@@ -1833,70 +2002,92 @@ impl Menu {
                      Field::Block => "Block this player?",
                      Field::Blocked(_) => "Unblock this player?",
                      Field::Identity => "Make a new address?",
@@ -26503,9 +26503,10 @@ index 0b76b00..618ab80 100644
 -                    (false, true) => DIM,
 -                    (false, false) => ACCENT,
 +                // a row that opens a page: the app's grey › at the right
++                // Piggy: a mapped key's own arrow (D-pad →) is no page to open
 +                let (value, opens) = match value.strip_suffix("→") {
-+                    Some(rest) => (rest.trim_end().to_owned(), true),
-+                    None => (value, false),
++                    Some(rest) if !matches!(field, Field::Map(_)) => (rest.trim_end().to_owned(), true),
++                    _ => (value, false),
                  };
 +                let color = if dim { DIM } else { ACCENT };
                  // a player's connection, three bars at the right
@@ -26596,7 +26597,7 @@ index 0b76b00..618ab80 100644
  /// the screen a start shows while it builds the shaders the game's list
  /// and the kit's precache list hold, how many of how many and about how
  /// long is left, before the game itself.
-@@ -1907,7 +2097,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+@@ -1907,7 +2098,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
      canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
      centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
      let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
@@ -26605,7 +26606,7 @@ index 0b76b00..618ab80 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -1934,6 +2124,9 @@ pub struct Status {
+@@ -1934,6 +2125,9 @@ pub struct Status {
      /// the game writing its saves, at the top right, for the power to stay
      /// on until they reached the card.
      pub saving: bool,
@@ -26615,7 +26616,7 @@ index 0b76b00..618ab80 100644
  }
  
  impl Status {
-@@ -1957,6 +2150,7 @@ impl Status {
+@@ -1957,6 +2151,7 @@ impl Status {
              note: note.map(str::to_owned),
              building: building.filter(|_| settings.show_building),
              saving: saving && settings.show_saving,
@@ -26623,7 +26624,7 @@ index 0b76b00..618ab80 100644
          };
          (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
      }
-@@ -1966,9 +2160,12 @@ impl Status {
+@@ -1966,9 +2161,12 @@ impl Status {
          let (top, bottom) = (height - 32.0, height - 8.0);
          let backing = rgba([0, 0, 0], 160);
          if let Some(note) = &self.note {
@@ -26639,7 +26640,7 @@ index 0b76b00..618ab80 100644
          }
          if let Some((building, (stand_ins, of))) = self.building {
              // the generic shaders a first run, or the first after an update,
-@@ -1981,13 +2178,22 @@ impl Status {
+@@ -1981,13 +2179,22 @@ impl Status {
              canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
              canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
          }
@@ -26668,7 +26669,7 @@ index 0b76b00..618ab80 100644
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2095,6 +2301,31 @@ mod tests {
+@@ -2095,6 +2302,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
