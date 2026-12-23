@@ -16,6 +16,12 @@ import java.io.File
  * "game"(게임 키)이 있으면 그 게임만의 값: 각 항목의 기본은 "공통 설정 따름".
  */
 open class SettingsActivity : RowsActivity() {
+    // 업데이트 설치 허용 화면에서 돌아옴
+    override fun onResume() {
+        super.onResume()
+        Updater.afterAllow(this)
+    }
+
     private var game: String? = null
     private var gameName: String? = null
 

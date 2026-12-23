@@ -1,0 +1,28 @@
+# 태그 vX.Y.Z를 올리면 release/PiggyDDDS-X.Y.Z.apk(미리 빌드·서명해 올린 APK)로 GitHub 릴리스를 만든다.
+# 앱의 업데이터는 releases/latest의 .apk 자산과 같은 이름 + .sha256 자산을 읽는다.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          apk="release/PiggyDDDS-$ver.apk"
+          notes="release/notes-$ver.md"
+          test -f "$apk" || { echo "$apk 없음"; exit 1; }
+          head -c 2 "$apk" | grep -q PK || { echo "LFS 포인터만 받음"; exit 1; }
+          cd release
+          sha256sum "PiggyDDDS-$ver.apk" > "PiggyDDDS-$ver.apk.sha256"
+          cd ..
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --title "Piggy DDDS $ver" --notes-file "$notes" --latest

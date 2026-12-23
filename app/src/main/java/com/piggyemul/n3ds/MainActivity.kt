@@ -125,6 +125,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.afterAllow(this)
         // 설정에서 화면 배색을 바꿨으면 새 배색으로 다시 그리기
         Ui.load(this)
         if (Ui.light != drawnLight) { recreate(); return }

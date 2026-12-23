@@ -28,6 +28,14 @@ object Updater {
 
     data class Release(val version: String, val notes: String, val apkUrl: String, val apkName: String, val size: Long, val sha256Url: String?)
 
+    /** 설치 허용 화면에서 돌아왔을 때: 허용했으면 업데이트 확인을 다시 띄운다. */
+    fun afterAllow(activity: Activity, then: (() -> Unit)? = null) {
+        val prefs = Library.prefs(activity)
+        if (!prefs.getBoolean("updateAfterAllow", false)) return
+        prefs.edit().remove("updateAfterAllow").apply()
+        if (activity.packageManager.canRequestPackageInstalls()) check(activity, force = true, then = then) else then?.invoke()
+    }
+
     fun checkQuietly(activity: Activity) {
         if (Library.global(activity, "autoUpdate", true)) check(activity, force = false, then = null)
     }
@@ -58,7 +66,7 @@ object Updater {
                     then?.invoke()
                     return@post
                 }
-                AlertDialog.Builder(activity)
+                AlertDialog.Builder(activity, Ui.DIALOG)
                     .setTitle("새 버전 ${release.version}")
                     .setMessage(release.notes.take(1200) + "\n\n받을 크기: ${release.size / 1048576} MB")
                     .setPositiveButton(if (then != null) "업데이트 후 실행" else "업데이트") { _, _ -> download(activity, release, then) }
@@ -113,8 +121,26 @@ object Updater {
     }
 
     private fun download(activity: Activity, release: Release, then: (() -> Unit)?) {
+        // 이 앱이 앱을 설치하도록 허용돼 있지 않으면 먼저 그 화면으로(돌아오면 다시 확인)
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(activity, Ui.DIALOG)
+                .setTitle("설치 허용이 필요해요")
+                .setMessage("업데이트를 설치하려면 다음 화면에서 '이 출처 허용'을 켜고 돌아와 주세요.")
+                .setPositiveButton("허용하러 가기") { _, _ ->
+                    Library.prefs(activity).edit().putBoolean("updateAfterAllow", true).apply()
+                    try {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + activity.packageName)))
+                    } catch (_: Exception) {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                    }
+                }
+                .setNegativeButton(if (then != null) "이번엔 그냥 실행" else "나중에") { _, _ -> then?.invoke() }
+                .setOnCancelListener { then?.invoke() }
+                .show()
+            return
+        }
         val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val dialog = AlertDialog.Builder(activity).setTitle("${release.version} 받는 중").setView(bar).setCancelable(false).show()
+        val dialog = AlertDialog.Builder(activity, Ui.DIALOG).setTitle("${release.version} 받는 중").setView(bar).setCancelable(false).show()
         val main = Handler(Looper.getMainLooper())
         thread {
             val error = try {
@@ -186,6 +212,10 @@ object Updater {
         val installer = activity.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(activity.packageName)
+        // 이 앱이 설치한 적이 있으면 다음부터는 확인 창 없이 바로 바뀐다(Android 12+)
+        if (android.os.Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        // 설치가 끝나 새 앱이 뜨면 다시 열어 주기 위한 표시
+        Library.prefs(activity).edit().putLong("updating", System.currentTimeMillis()).apply()
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
             session.openWrite("piggy.apk", 0, apk.length()).use { out ->

@@ -17,11 +17,20 @@ class PlayActivity : Activity() {
         val uri = romUri() ?: return finish()
         Launch.keepAccess(this, uri, intent.flags)
         Library.prefs(this).edit().putString("resume", uri.toString()).putBoolean("fromLauncher", true).apply()
-        Updater.check(this, force = false) {
+        start = {
             Library.prefs(this).edit().remove("resume").apply()
             Launch.play(this, Rom.read(this, uri))
             finish()
         }
+        Updater.check(this, force = false, then = start)
+    }
+
+    private var start: (() -> Unit)? = null
+
+    // 업데이트 설치 허용 화면에서 돌아옴
+    override fun onResume() {
+        super.onResume()
+        Updater.afterAllow(this, start)
     }
 
     private fun romUri(): Uri? {

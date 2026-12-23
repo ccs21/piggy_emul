@@ -20,8 +20,10 @@ android {
         applicationId = "com.piggyemul.n3ds"
         minSdk = 30
         targetSdk = 34
-        versionCode = (System.getenv("PIGGY_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("PIGGY_VERSION") ?: "0.8.32"
+        versionName = System.getenv("PIGGY_VERSION") ?: "0.9.0"
+        // 버전 번호에서 만든다(1.2.3 → 10203). 업데이트는 번호가 커야 설치되므로 손으로 정하지 않는다
+        versionCode = System.getenv("PIGGY_VERSION_CODE")?.toInt()
+            ?: versionName!!.split('.', '-').take(3).map { it.toIntOrNull() ?: 0 }.let { v -> v.getOrElse(0) { 0 } * 10000 + v.getOrElse(1) { 0 } * 100 + v.getOrElse(2) { 0 } }
         ndk { abiFilters += "arm64-v8a" }
     }
 
