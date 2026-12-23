@@ -125,7 +125,7 @@ object Updater {
         if (!activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity, Ui.DIALOG)
                 .setTitle("설치 허용이 필요해요")
-                .setMessage("업데이트를 설치하려면 다음 화면에서 '이 출처 허용'을 켜고 돌아와 주세요.")
+                .setMessage("업데이트를 설치하려면 다음 화면에서 '이 출처 허용'(기기에 따라 '이 소스에서 가져온 앱 설치 허용')을 켜고 돌아와 주세요.")
                 .setPositiveButton("허용하러 가기") { _, _ ->
                     Library.prefs(activity).edit().putBoolean("updateAfterAllow", true).apply()
                     try {

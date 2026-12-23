@@ -30,7 +30,7 @@ object Permissions {
         if (Build.VERSION.SDK_INT >= 33) add(Item("알림", "리컴파일 진행, 새 버전, 같이 하기(통신) 상대 접속을 알려 줘요.",
             { has(it, Manifest.permission.POST_NOTIFICATIONS) },
             { it.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST) }, Manifest.permission.POST_NOTIFICATIONS))
-        add(Item("앱 설치", "앱 자체 업데이트에 필요해요. 설정 화면에서 \"이 출처 허용\"을 켜고 돌아오세요.",
+        add(Item("앱 설치", "앱 자체 업데이트에 필요해요. 설정 화면에서 \"이 출처 허용\"(기기에 따라 \"이 소스에서 가져온 앱 설치 허용\")을 켜고 돌아오세요.",
             { it.packageManager.canRequestPackageInstalls() },
             { it.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + it.packageName))) }))
         add(Item("배터리 최적화 제외", "화면이 꺼져도 리컴파일이 멈추지 않게 해요.",

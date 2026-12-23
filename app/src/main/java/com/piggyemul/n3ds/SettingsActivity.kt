@@ -96,7 +96,7 @@ open class SettingsActivity : RowsActivity() {
                 opt(Options.VOLUME)
                 opt(Options.STRETCH)
                 opt(Options.REALTIME)
-                note("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(SELECT+START) › 설정 › 바로 적용에 있어요.")
+                note("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(뒤로가기, FN 또는 L3+R2) › 설정 › 바로 적용에 있어요.")
             }
             "gamepad" -> {
                 section("버튼 (일반·리컴파일 같이 적용)")
