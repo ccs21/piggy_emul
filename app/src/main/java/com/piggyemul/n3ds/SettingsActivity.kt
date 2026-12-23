@@ -257,7 +257,7 @@ open class SettingsActivity : RowsActivity() {
     }
 
     private fun editName() {
-        val input = EditText(this).apply { setText(Options.name(this@SettingsActivity)); setSingleLine() }
+        val input = EditText(this).apply { setText(Options.name(this@SettingsActivity)); setSingleLine(); setTextColor(Ui.TEXT); setHintTextColor(Ui.MUTED) }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("사용자 이름")
             .setView(input)

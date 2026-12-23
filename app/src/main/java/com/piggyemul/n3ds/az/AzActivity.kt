@@ -80,6 +80,7 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.setTextureDirs("!" + AzConfig.dumpDir(this).absolutePath + "/", "!" + AzConfig.loadDir(this).absolutePath + "/")
         cheatsFile = com.piggyemul.n3ds.cheats.Cheats.file(this, gameKey)
         cheatsStamp = cheatsFile?.lastModified() ?: 0L
+        com.piggyemul.n3ds.Ui.load(this)
         AzNative.setMicAllowed(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         @Suppress("DEPRECATION") AzNative.setRotation(windowManager.defaultDisplay.rotation)
         AzNative.setCheatsDir("!" + com.piggyemul.n3ds.cheats.Cheats.dir(this).apply { mkdirs() }.absolutePath + "/")
@@ -618,6 +619,7 @@ class AzActivity : Activity(), AzNative.Listener {
     override fun keyboard(buttons: Int, maxLength: Int, multiline: Boolean, numbers: Boolean, hint: String?, buttonText: Array<String>?, text: String?, error: String?): String =
         ask("0\n") { done ->
             val input = android.widget.EditText(this).apply {
+                setTextColor(com.piggyemul.n3ds.Ui.TEXT); setHintTextColor(com.piggyemul.n3ds.Ui.MUTED)
                 setText(text ?: "")
                 setSelection(this.text.length)
                 if (!hint.isNullOrEmpty()) this.hint = hint

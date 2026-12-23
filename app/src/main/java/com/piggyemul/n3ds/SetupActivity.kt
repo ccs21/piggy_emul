@@ -134,7 +134,7 @@ class SetupActivity : RowsActivity() {
                 illustration { button("이번엔 일반 실행으로 하기") }
                 note("\"리컴파일하기\"를 고르면 진행 막대로 얼마나 됐는지 보여 주고, 끝나면 바로 게임이 켜져요.")
                 note("다 끝나면 카드 표시가 \"리컴파일 완료\"로 바뀌고, 그다음부터는 바로 빠르게 켜져요.")
-                illustration { card("리컴파일 완료", Ui.OK) }
+                illustration { card("리컴파일 완료", Ui.GOOD) }
                 nav()
             }
             else -> {
@@ -305,7 +305,7 @@ class SetupActivity : RowsActivity() {
     }
 
     private fun editName() {
-        val input = EditText(this).apply { setText(Options.name(this@SetupActivity)); setSingleLine() }
+        val input = EditText(this).apply { setText(Options.name(this@SetupActivity)); setSingleLine(); setTextColor(Ui.TEXT); setHintTextColor(Ui.MUTED) }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle("사용자 이름")
             .setView(input)

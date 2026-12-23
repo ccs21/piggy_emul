@@ -13,6 +13,19 @@ import android.widget.TextView
  * - 값 줄: 이름(왼쪽), 현재 값(오른쪽, 강조색), 설명(아래 한 줄)
  * 패드 포커스는 강조색 테두리 하나. 애니메이션 없음.
  */
+/** 상태 표시줄·내비게이션 줄 색을 배색에 맞춘다. */
+fun barColors(activity: Activity) {
+    val w = activity.window
+    @Suppress("DEPRECATION") run {
+        w.statusBarColor = Ui.BG
+        w.navigationBarColor = Ui.BG
+        var flags = w.decorView.systemUiVisibility
+        flags = if (Ui.light) flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            else flags and (android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR).inv()
+        w.decorView.systemUiVisibility = flags
+    }
+}
+
 abstract class RowsActivity : Activity() {
     protected lateinit var list: LinearLayout
     /** 화면 맨 아래에 고정되는 버튼 줄(마법사의 다음/이전). 쓰지 않으면 숨김. */
@@ -24,8 +37,12 @@ abstract class RowsActivity : Activity() {
     private var firstRow: android.view.View? = null
     private val rows = ArrayList<android.view.View>()
 
+    private var drawnLight: Boolean? = null
+
     protected fun page(title: String, subtitle: String? = null) {
         Ui.load(this)
+        drawnLight = Ui.light
+        barColors(this)
         // 같은 화면에서 쪽을 바꿔 그릴 때(마법사) 이전 쪽의 줄·갱신을 버린다
         rows.clear()
         refreshers.clear()
@@ -174,6 +191,9 @@ abstract class RowsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 다른 화면에서 배색을 바꾸고 돌아왔으면 새 배색으로 다시 그리기
+        Ui.load(this)
+        if (drawnLight != null && drawnLight != Ui.light) { recreate(); return }
         refreshAll()
     }
 }

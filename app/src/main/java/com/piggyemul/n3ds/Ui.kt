@@ -25,6 +25,8 @@ object Ui {
     val ACCENT get() = if (light) 0xFFD9467A.toInt() else 0xFFFF8FB3.toInt()      // 강조(값, 포커스 테두리)
     val TEXT get() = if (light) 0xFF1B1D22.toInt() else 0xFFF2F3F5.toInt()        // 글자
     val MUTED get() = if (light) 0xFF5E6573.toInt() else 0xFFB8BEC8.toInt()       // 설명 글자
+    /** "리컴파일 완료" 같은 좋음 표시 초록(라이트에선 진하게) */
+    val GOOD get() = if (light) 0xFF14895A.toInt() else OK
     /** 대화상자 테마(배색에 맞춤) */
     val DIALOG get() = if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert
     const val OK = 0xFF7EE0B5.toInt()

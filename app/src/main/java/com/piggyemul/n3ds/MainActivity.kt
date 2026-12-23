@@ -31,6 +31,7 @@ class MainActivity : Activity() {
         Options.migrate(this)
         Ui.load(this)
         drawnLight = Ui.light
+        barColors(this)
         // 예전 버전이 풀어 둔 스컬 드라이버를 앱을 켤 때 바로 지운다(리컴파일 드라이버 목록에도 남지 않게)
         thread { try { Drivers.ensureBundled(this) } catch (_: Exception) {} }
         val pad = Ui.dp(this, 20)
@@ -274,7 +275,7 @@ class MainActivity : Activity() {
             val recompile = Library.recompile(this@MainActivity, rom)
             chips.addView(
                 if (!recompile) Ui.chip(this@MainActivity, "일반 실행", Ui.MUTED)
-                else if (Library.isBuilt(this@MainActivity, rom)) Ui.chip(this@MainActivity, "리컴파일 완료", Ui.OK)
+                else if (Library.isBuilt(this@MainActivity, rom)) Ui.chip(this@MainActivity, "리컴파일 완료", Ui.GOOD)
                 else Ui.chip(this@MainActivity, "리컴파일: 첫 실행 때", Ui.ACCENT)
             )
             if (rom.encrypted) chips.addView(Ui.chip(this@MainActivity, "암호화됨", Ui.MUTED), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(this@MainActivity, 6) })
