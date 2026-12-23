@@ -545,6 +545,7 @@ class AzActivity : Activity(), AzNative.Listener {
 
     override fun onPause() {
         super.onPause()
+        if (Options.get(this, intent.getStringExtra("key"), Options.DUMP_TEX) == "1") AzConfig.writePackConfigs(this)
         releaseAll()
         AzNative.pause(true)
     }

@@ -140,6 +140,7 @@ open class SettingsActivity : RowsActivity() {
                 note("폴더 구조는 Azahar와 같아요. Azahar용 텍스처 팩을 그대로 넣으면 돼요.\n\n" +
                     "교체: ${root.absolutePath}/load/textures/<게임 ID>/\n" +
                     "덤프: ${root.absolutePath}/dump/textures/<게임 ID>/\n\n" +
+                    "덤프한 그림을 고쳐 쓸 때는 게임 ID 폴더를 pack.json과 함께 통째로 교체 폴더에 넣어 주세요.\n\n" +
                     "게임 ID는 16자리예요(예: 00040000001B5000). PC에 연결하면 내부 저장소 › Android › data › $packageName › files 에서 보여요.\n" +
                     "일반 실행에서만 써요.")
             }

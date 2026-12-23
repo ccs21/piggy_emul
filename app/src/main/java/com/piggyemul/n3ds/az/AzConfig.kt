@@ -21,6 +21,23 @@ object AzConfig {
     fun dumpDir(context: Context): File = File(textureRoot(context), "dump").apply { File(this, "textures").mkdirs() }
 
     /**
+     * 덤프 폴더마다 pack.json(새 해시 방식)을 둔다. 코어는 게임 시작 때 만들려 하지만 그때는 게임 폴더가 아직 없어
+     * 못 만들고, pack.json 없이 교체 폴더에 넣으면 옛 해시로 찾아 덤프한 파일이 안 맞는다.
+     */
+    fun writePackConfigs(context: Context) {
+        val games = File(dumpDir(context), "textures").listFiles() ?: return
+        for (game in games) {
+            val config = File(game, "pack.json")
+            if (!game.isDirectory || config.exists()) continue
+            try {
+                config.writeText("{\n    \"author\": \"\",\n    \"version\": \"1.0.0\",\n    \"description\": \"\",\n" +
+                    "    \"options\": {\n        \"skip_mipmap\": false,\n        \"flip_png_files\": true,\n        \"use_new_hash\": true\n    }\n}\n")
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
      * regions: 게임의 지역 잠금 비트(-1 모름). n3ds: 0 없음, 1 New 3DS 강화, 2 New 3DS 메모리 모드 필요.
      * 돌려주는 값: 실제로 New 3DS 모드를 켰는지와, 사용자가 끔인데 켠 경우의 안내.
      */
