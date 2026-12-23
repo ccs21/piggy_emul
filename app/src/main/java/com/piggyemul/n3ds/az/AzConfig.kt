@@ -60,7 +60,7 @@ object AzConfig {
             appendLine("use_skip_duplicate_frames = ${b(Options.SKIP_DUPLICATE)}")
             appendLine("disable_right_eye_render = ${b(Options.RIGHT_EYE)}")
             appendLine("filter_mode = ${b(Options.FILTER)}")
-            appendLine("texture_filter = 0")
+            appendLine("texture_filter = ${s(Options.TEXTURE_FILTER)}")
             appendLine("[Utility]")
             appendLine("custom_textures = ${b(Options.CUSTOM_TEX)}")
             appendLine("preload_textures = ${b(Options.PRELOAD_TEX)}")

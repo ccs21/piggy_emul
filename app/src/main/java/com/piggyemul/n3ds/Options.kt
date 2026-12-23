@@ -30,6 +30,8 @@ object Options {
         c("0" to "폭에 꽉 차게", "2" to "3DS 원래 크기 비율"), "0")
     val RIGHT_EYE = Opt("no_right_eye", "오른쪽 눈 그리기 끄기", "입체 3D의 오른쪽 눈 화면을 그리지 않아 GPU 부담을 줄여요. 2D로만 보면 차이가 없어요.", ON_OFF, "1")
     val FILTER = Opt("linear_filter", "화면 부드럽게", "확대할 때 픽셀 경계를 부드럽게 해요.", ON_OFF, "1")
+    val TEXTURE_FILTER = Opt("texture_filter", "텍스처 필터", "게임 텍스처를 확대할 때 매끈하게 다듬어요. 무거운 편이라 저사양 기기에선 느려질 수 있어요.",
+        c("0" to "없음", "1" to "Anime4K", "2" to "Bicubic", "3" to "ScaleForce", "4" to "xBRZ", "5" to "MMPX"), "0")
     val VSYNC = Opt("vsync", "수직 동기화", "화면 찢김을 막아요.", ON_OFF, "1")
     val SHOW_FPS = Opt("show_fps", "FPS 표시", "게임 화면 오른쪽 위에 초당 프레임과 속도를 표시해요.", ON_OFF, "0")
 

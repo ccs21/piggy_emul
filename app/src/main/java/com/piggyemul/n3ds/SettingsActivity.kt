@@ -81,6 +81,7 @@ open class SettingsActivity : RowsActivity() {
                 }
                 opt(Options.RIGHT_EYE)
                 opt(Options.FILTER)
+                opt(Options.TEXTURE_FILTER)
                 opt(Options.VSYNC)
                 opt(Options.SHOW_FPS)
                 note("프레임 제한은 성능 › 게임 속도 제한(100% = 60fps)으로 정해요.")
