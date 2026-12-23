@@ -19,6 +19,7 @@ import kotlin.concurrent.thread
 class UpdateJob : JobService() {
     companion object {
         private const val JOB_ID = 4201
+        const val NOTIFY_ID = JOB_ID
         const val CHANNEL = "updates"
         const val ACTION_UPDATE = "com.piggyemul.n3ds.UPDATE"
 
@@ -76,7 +77,7 @@ class UpdateJob : JobService() {
         val n = android.app.Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("업데이트가 있습니다")
-            .setContentText("${getString(R.string.app_name)} $version 이 나왔어요. 눌러서 업데이트하세요.")
+            .setContentText("${getString(R.string.app_name)} $version 버전이 나왔어요. 눌러서 업데이트하세요.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

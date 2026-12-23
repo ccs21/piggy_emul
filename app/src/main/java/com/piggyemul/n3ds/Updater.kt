@@ -37,17 +37,18 @@ object Updater {
     }
 
     fun checkQuietly(activity: Activity) {
-        if (Library.global(activity, "autoUpdate", true)) check(activity, force = false, then = null)
+        // 앱을 열 때는 매번 확인(2초까지만, 기다리게 하지 않음). 6시간 간격은 게임을 켤 때만
+        if (Library.global(activity, "autoUpdate", true)) check(activity, force = false, then = null, throttle = false)
     }
 
     /**
      * 새 버전이 있으면 물어보고 업데이트한다. then은 업데이트하지 않을 때(없음, 오프라인, "그냥 실행") 불린다.
      * force가 아니면 6시간에 한 번만, 응답은 2초까지만 기다린다.
      */
-    fun check(activity: Activity, force: Boolean, then: (() -> Unit)?) {
+    fun check(activity: Activity, force: Boolean, throttle: Boolean = true, then: (() -> Unit)?) {
         val prefs = Library.prefs(activity)
         val now = System.currentTimeMillis()
-        if (!force && now - prefs.getLong("updateChecked", 0) < CHECK_EVERY_MS) {
+        if (!force && throttle && now - prefs.getLong("updateChecked", 0) < CHECK_EVERY_MS) {
             then?.invoke(); return
         }
         val main = Handler(Looper.getMainLooper())
