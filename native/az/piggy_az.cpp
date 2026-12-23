@@ -183,8 +183,8 @@ private:
 };
 
 // ── 자이로·가속도 ──
-// 게임이 센서 값을 읽을 때만 기기 센서를 켜고, 2초 동안 읽지 않으면 끈다(안 쓰는 게임은 센서를 전혀 안 씀).
-// 값 읽기·켜기는 에뮬 스레드(게임이 읽는 곳), 끄기는 켜져 있는 동안만 사는 감시 스레드.
+// 게임이 센서 값을 처음 읽을 때 기기 센서를 켜고, 그 게임이 끝날 때까지 켜 둔다(사용자 결정).
+// 센서를 안 쓰는 게임은 센서를 전혀 켜지 않는다. 값 읽기·켜기는 에뮬 스레드(게임이 읽는 곳).
 std::atomic<bool> s_mic_allowed{false};
 
 class PiggyMotion final : public Input::MotionDevice {
@@ -193,14 +193,7 @@ class PiggyMotion final : public Input::MotionDevice {
     mutable ASensorManager* manager{};
     mutable ASensorEventQueue* queue{};
     mutable bool on = false;
-    mutable std::atomic<s64> last{0};
-    mutable std::thread watch;
     mutable Vec3f accel{}, rot{};
-
-    static s64 Now() {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(
-                   std::chrono::steady_clock::now().time_since_epoch()).count();
-    }
 
     static Vec3f Axes(Vec3f in) {
         // Azahar ndk_motion.cpp와 같은 변환: 기기 세로 기준 → 3DS 축, 화면 회전(0~3) 반영
@@ -229,18 +222,6 @@ class PiggyMotion final : public Input::MotionDevice {
             }
         }
         on = true;
-        if (watch.joinable()) watch.join();
-        watch = std::thread([this] {
-            while (true) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
-                std::lock_guard guard{lock};
-                if (!on) return;
-                if (Now() - last.load() > 2000) {
-                    DisableLocked();
-                    return;
-                }
-            }
-        });
     }
 
     void DisableLocked() const {
@@ -259,13 +240,11 @@ public:
             std::lock_guard guard{lock};
             DisableLocked();
         }
-        if (watch.joinable()) watch.join();
         if (queue) ASensorManager_destroyEventQueue(manager, queue);
     }
 
     std::tuple<Vec3f, Vec3f> GetStatus() const override {
         std::lock_guard guard{lock};
-        last = Now();
         if (!on) Enable();
         if (queue) {
             ALooper_pollOnce(0, nullptr, nullptr, nullptr);

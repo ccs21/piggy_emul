@@ -21,7 +21,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = (System.getenv("PIGGY_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("PIGGY_VERSION") ?: "0.8.22"
+        versionName = System.getenv("PIGGY_VERSION") ?: "0.8.23"
         ndk { abiFilters += "arm64-v8a" }
     }
 
