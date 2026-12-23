@@ -8,3 +8,5 @@ keystore.properties
 .idea/
 *.iml
 test-screens/
+*.jks
+*.password
