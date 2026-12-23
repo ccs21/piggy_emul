@@ -63,7 +63,7 @@ object Options {
             "6" to "중국어(간체)", "8" to "네덜란드어", "9" to "포르투갈어", "10" to "러시아어", "11" to "중국어(번체)"), "7")
     val THEME = Opt("theme", "화면 배색", "앱 화면과 듀얼 화면 기기의 아래 화면 배경 색이에요.", c("dark" to "다크", "light" to "라이트"), "dark", perGame = false)
     const val NAME_KEY = "username"
-    const val NAME_DEFAULT = "Piggy"
+    const val NAME_DEFAULT = "Player"
 
     // ── 성능 ──
     val SPEED = Opt("speed", "게임 속도 제한", "100% = 원래 속도(60fps). 무제한은 배속처럼 돌아요.",

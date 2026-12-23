@@ -57,8 +57,8 @@ class SetupActivity : RowsActivity() {
             1 -> {
                 page("권한", if (permsOnly) "새 기능에 필요한 권한" else "처음 설정 ${step + 1}/$steps")
                 note("게임하다가 중간에 권한 창이 뜨지 않게 지금 한 번에 받아 둘게요. \"모두 허용하기\"를 누르고 나오는 창에서 허용하세요.")
-                Permissions.rows(this) { label, help, granted, ask -> row(label, help, { if (granted()) "허용됨" else "허용 안 됨" }) { ask() } }
                 row("모두 허용하기", "허용 안 된 것만 차례로 물어봐요.") { Permissions.askAll(this) }
+                Permissions.rows(this) { label, help, granted, ask -> row(label, help, { if (granted()) "허용됨" else "허용 안 됨" }) { ask() } }
                 note("권한은 쓰는 순간에만 써요. 예를 들어 마이크는 게임이 마이크를 쓸 때만 켜지고, 그 외엔 꺼져 있어요.")
                 if (permsOnly) {
                     barButton("다음", primary = true) { Permissions.markShown(this); finish() }
