@@ -80,6 +80,8 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.setTextureDirs("!" + AzConfig.dumpDir(this).absolutePath + "/", "!" + AzConfig.loadDir(this).absolutePath + "/")
         cheatsFile = com.piggyemul.n3ds.cheats.Cheats.file(this, gameKey)
         cheatsStamp = cheatsFile?.lastModified() ?: 0L
+        AzNative.setMicAllowed(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        @Suppress("DEPRECATION") AzNative.setRotation(windowManager.defaultDisplay.rotation)
         AzNative.setCheatsDir("!" + com.piggyemul.n3ds.cheats.Cheats.dir(this).apply { mkdirs() }.absolutePath + "/")
         AzNative.setSystemInfo(Options.get(this, gameKey, Options.LANGUAGE).toIntOrNull() ?: -1, Options.name(this))
         val driver = Drivers.selected(this, intent.getStringExtra("key"))
@@ -516,9 +518,16 @@ class AzActivity : Activity(), AzNative.Listener {
     /** 확인 창이 떠 있는 동안은 돌아와도 게임을 멈춘 채로 둔다. */
     private var holdPause = false
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 자이로 축 방향만 갱신(화면 처리는 그대로)
+        @Suppress("DEPRECATION") AzNative.setRotation(windowManager.defaultDisplay.rotation)
+    }
+
     override fun onResume() {
         super.onResume()
         if (!holdPause) AzNative.pause(false)
+        @Suppress("DEPRECATION") AzNative.setRotation(windowManager.defaultDisplay.rotation)
         hideBars()
         // 배치를 고치고 돌아왔을 수 있다
         if (pad != null) setPad()

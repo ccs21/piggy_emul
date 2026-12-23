@@ -46,6 +46,10 @@
 #include "jni/android_common/android_common.h"
 #include "jni/config.h"
 #include "jni/input_manager.h"
+#include "jni/ndk_motion.h"
+#include <android/sensor.h>
+#include <cmath>
+#include "common/vector_math.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
 
@@ -172,6 +176,114 @@ private:
         case E::EmptyInputNotAllowed: return "비워 둘 수 없어요.";
         default: return "이 글자는 쓸 수 없어요.";
         }
+    }
+};
+
+// ── 자이로·가속도 ──
+// 게임이 센서 값을 읽을 때만 기기 센서를 켜고, 2초 동안 읽지 않으면 끈다(안 쓰는 게임은 센서를 전혀 안 씀).
+// 값 읽기·켜기는 에뮬 스레드(게임이 읽는 곳), 끄기는 켜져 있는 동안만 사는 감시 스레드.
+std::atomic<bool> s_mic_allowed{false};
+
+class PiggyMotion final : public Input::MotionDevice {
+    using Vec3f = Common::Vec3<float>;
+    mutable std::mutex lock;
+    mutable ASensorManager* manager{};
+    mutable ASensorEventQueue* queue{};
+    mutable bool on = false;
+    mutable std::atomic<s64> last{0};
+    mutable std::thread watch;
+    mutable Vec3f accel{}, rot{};
+
+    static s64 Now() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    static Vec3f Axes(Vec3f in) {
+        // Azahar ndk_motion.cpp와 같은 변환: 기기 세로 기준 → 3DS 축, 화면 회전(0~3) 반영
+        Vec3f out;
+        out.y = in.z;
+        switch (InputManager::screen_rotation.load()) {
+        case 1: out.x = in.y; out.z = in.x; break;
+        case 2: out.x = in.x; out.z = -in.y; break;
+        case 3: out.x = -in.y; out.z = -in.x; break;
+        default: out.x = -in.x; out.z = in.y; break;
+        }
+        return out;
+    }
+
+    void Enable() const {
+        if (!queue) {
+            manager = ASensorManager_getInstanceForPackage("com.piggyemul.n3ds");
+            ALooper* looper = ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
+            if (!manager || !looper) return;
+            queue = ASensorManager_createEventQueue(manager, looper, 0, nullptr, nullptr);
+            if (!queue) return;
+        }
+        for (int type : {ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GYROSCOPE}) {
+            if (ASensorRef sensor = ASensorManager_getDefaultSensor(manager, type)) {
+                ASensorEventQueue_registerSensor(queue, sensor, std::max(ASensor_getMinDelay(sensor), 10000), 0);
+            }
+        }
+        on = true;
+        if (watch.joinable()) watch.join();
+        watch = std::thread([this] {
+            while (true) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                std::lock_guard guard{lock};
+                if (!on) return;
+                if (Now() - last.load() > 2000) {
+                    DisableLocked();
+                    return;
+                }
+            }
+        });
+    }
+
+    void DisableLocked() const {
+        if (!on || !queue) return;
+        for (int type : {ASENSOR_TYPE_ACCELEROMETER, ASENSOR_TYPE_GYROSCOPE}) {
+            if (ASensorRef sensor = ASensorManager_getDefaultSensor(manager, type)) {
+                ASensorEventQueue_disableSensor(queue, sensor);
+            }
+        }
+        on = false;
+    }
+
+public:
+    ~PiggyMotion() override {
+        {
+            std::lock_guard guard{lock};
+            DisableLocked();
+        }
+        if (watch.joinable()) watch.join();
+        if (queue) ASensorManager_destroyEventQueue(manager, queue);
+    }
+
+    std::tuple<Vec3f, Vec3f> GetStatus() const override {
+        std::lock_guard guard{lock};
+        last = Now();
+        if (!on) Enable();
+        if (queue) {
+            ALooper_pollOnce(0, nullptr, nullptr, nullptr);
+            ASensorEvent event{};
+            while (ASensorEventQueue_getEvents(queue, &event, 1) > 0) {
+                if (event.type == ASENSOR_TYPE_ACCELEROMETER) {
+                    // m/s² → g, 방향 반대(Azahar와 같음)
+                    accel = Axes(Vec3f(event.vector.x, event.vector.y, event.vector.z)) / -ASENSOR_STANDARD_GRAVITY;
+                } else if (event.type == ASENSOR_TYPE_GYROSCOPE) {
+                    rot = Axes(Vec3f(event.vector.x, event.vector.y, event.vector.z)) * 180.0f / static_cast<float>(M_PI);
+                }
+            }
+        }
+        return {accel, rot};
+    }
+};
+
+class PiggyMotionFactory final : public Input::Factory<Input::MotionDevice> {
+public:
+    std::unique_ptr<Input::MotionDevice> Create(const Common::ParamPackage&) override {
+        return std::make_unique<PiggyMotion>();
     }
 };
 
@@ -388,6 +500,11 @@ Core::System::ResultStatus Run(const std::string& filepath) {
     system.RegisterSoftwareKeyboard(std::make_shared<PiggyKeyboard>());
     system.RegisterMiiSelector(std::make_shared<PiggyMiiSelector>());
     InputManager::Init();
+    // 기본 센서 장치(켜자마자 센서를 계속 켜 둠) 대신 게임이 읽을 때만 켜는 장치
+    Input::UnregisterFactory<Input::MotionDevice>("motion_emu");
+    Input::RegisterFactory<Input::MotionDevice>("motion_emu", std::make_shared<PiggyMotionFactory>());
+    // 마이크: 권한이 없으면 무음 입력. 마이크는 게임이 녹음을 시작할 때만 열린다(코어 기본 동작).
+    system.RegisterMicPermissionCheck([] { return s_mic_allowed.load(); });
     window->MakeCurrent();
 
     const auto load_result = system.Load(*window, filepath, secondary_window.get());
@@ -520,6 +637,15 @@ JNIEXPORT void JNICALL JNI_FN(init)(JNIEnv*, jclass) {
 JNIEXPORT void JNICALL JNI_FN(setTextureDirs)(JNIEnv* env, jclass, jstring dump, jstring load) {
     FileUtil::UpdateUserPath(FileUtil::UserPath::DumpDir, GetJString(env, dump));
     FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, GetJString(env, load));
+}
+
+JNIEXPORT void JNICALL JNI_FN(setMicAllowed)(JNIEnv*, jclass, jboolean allowed) {
+    s_mic_allowed = allowed;
+}
+
+// 화면 회전(Surface.ROTATION_0~270): 센서 축을 3DS 축으로 바꿀 때 쓴다.
+JNIEXPORT void JNICALL JNI_FN(setRotation)(JNIEnv*, jclass, jint rotation) {
+    InputManager::screen_rotation = rotation & 3;
 }
 
 // 치트: 리컴파일 엔진과 같은 폴더(files/cheats/<TID>.txt, Citra 형식)를 쓴다.

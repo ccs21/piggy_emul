@@ -79,6 +79,8 @@ public final class AzNative {
     /** 텍스처 덤프·교체 폴더(끝에 / 포함). */
     public static native void setTextureDirs(String dumpDir, String loadDir);
     public static native void setCheatsDir(String dir);
+    public static native void setMicAllowed(boolean allowed);
+    public static native void setRotation(int rotation);
     public static native void reloadCheats(String path);
     public static native boolean initializeGpuDriver(String hookLibDir, String customDriverDir, String customDriverName);
     public static native boolean supportsCustomDriver();
