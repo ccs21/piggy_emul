@@ -91,16 +91,20 @@ object L {
     fun consoleRegion() = when (lang) { "ja" -> "0"; "en" -> "1"; else -> "5" }
     fun consoleLanguage() = when (lang) { "ja" -> "0"; "en" -> "1"; else -> "7" }
 
-    /** 릴리스 노트에서 이 언어 부분만: "<!-- lang:ko -->" 같은 표시로 나눈다. 표시가 없으면 전체. */
+    /**
+     * 릴리스 노트에서 이 언어 부분만. 노트는 "[한국어]", "[English]", "[日本語]" 줄로 나눈다
+     * (이 표시를 모르는 옛 버전에서도 세 언어가 그대로 읽히게). 표시가 없으면 전체.
+     */
     fun section(notes: String): String {
-        val marks = Regex("<!--\\s*lang:(\\w+)\\s*-->").findAll(notes).toList()
-        if (marks.isEmpty()) return notes
-        fun part(code: String): String? {
-            val i = marks.indexOfFirst { it.groupValues[1] == code }
-            if (i < 0) return null
-            val end = if (i + 1 < marks.size) marks[i + 1].range.first else notes.length
-            return notes.substring(marks[i].range.last + 1, end).trim()
+        val heads = mapOf("[한국어]" to "ko", "[English]" to "en", "[日本語]" to "ja")
+        val parts = HashMap<String, StringBuilder>()
+        var current: StringBuilder? = null
+        for (line in notes.lines()) {
+            val code = heads[line.trim()]
+            if (code != null) { current = StringBuilder().also { parts[code] = it }; continue }
+            current?.appendLine(line)
         }
-        return part(lang) ?: part("en") ?: notes
+        if (parts.isEmpty()) return notes
+        return (parts[lang] ?: parts["en"] ?: parts.values.first()).toString().trim()
     }
 }
