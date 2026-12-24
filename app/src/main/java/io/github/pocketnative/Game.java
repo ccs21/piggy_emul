@@ -85,6 +85,28 @@ public final class Game extends NativeActivity {
         } catch (Exception e) {
             Log.e(TAG, "롬을 열 수 없음: " + source, e);
         }
+        // 합쳐서 리컴파일한 업데이트: 엔진은 롬 옆의 <id>.update.3ds를 읽는다
+        File update = new File(folder, "game.update.3ds");
+        File updateLink = new File(root, "roms/" + folder.getName() + ".update.3ds");
+        updateLink.delete();
+        if (update.isFile()) {
+            try {
+                Os.symlink(update.getPath(), updateLink.getPath());
+            } catch (Exception e) {
+                Log.e(TAG, "업데이트를 이을 수 없음", e);
+            }
+        }
+        // DLC: 게임 폴더의 dlc/ (엔진 기본값은 롬 옆 dlc/라 게임마다 따로 쓰려면 직접 알려 준다)
+        File dlc = new File(folder, "dlc");
+        try {
+            if (dlc.isDirectory()) {
+                Os.setenv("ZAKURO_DLC", dlc.getPath(), true);
+            } else {
+                Os.unsetenv("ZAKURO_DLC");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "DLC 폴더를 알릴 수 없음", e);
+        }
     }
 
     private static boolean isLink(File file) {
