@@ -53,7 +53,7 @@ object Drivers {
             val j = JSONObject(meta.readText())
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
-            else if (folder.name == BUNDLED) Driver(folder.name, "Mesa Turnip ${shortVersion(j.optString("driverVersion", ""))} (내장)".replace("  ", " "), lib)
+            else if (folder.name == BUNDLED) Driver(folder.name, L.f("Mesa Turnip {0} (내장)", shortVersion(j.optString("driverVersion", ""))).replace("  ", " "), lib)
             else Driver(folder.name, label(j, folder.name), lib)
         } catch (_: Exception) {
             null
@@ -64,7 +64,7 @@ object Drivers {
     fun label(meta: JSONObject, fallback: String): String {
         val name = meta.optString("name", fallback).ifBlank { fallback }
         val version = shortVersion(meta.optString("driverVersion", ""))
-        return if (version.isEmpty() || name.contains(version)) name else "$name $version"
+        return if (version.isEmpty() || name.contains(version)) name else "${name} ${version}"
     }
 
     fun shortVersion(full: String): String {
@@ -78,7 +78,7 @@ object Drivers {
 
     fun systemLabel(): String {
         systemLabel?.let { return it }
-        val label = try { readSystemDriver() } catch (_: Throwable) { null } ?: "기기 기본"
+        val label = try { readSystemDriver() } catch (_: Throwable) { null } ?: L.t("기기 기본")
         systemLabel = label
         return label
     }

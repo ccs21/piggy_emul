@@ -49,102 +49,103 @@ class SetupActivity : RowsActivity() {
         val name = getString(R.string.app_name)
         when (step) {
             0 -> {
-                page("$name 에 오신 걸 환영해요", "처음 설정 ${step + 1}/$steps")
-                note("몇 가지만 정하면 바로 게임을 할 수 있어요. 모르면 그냥 \"다음\"을 누르세요. 기본값으로도 잘 돌아가요.")
-                note("정한 값은 나중에 언제든 설정에서 바꿀 수 있어요.")
+                page(L.f("{0} 에 오신 걸 환영해요", name), L.f("처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("몇 가지만 정하면 바로 게임을 할 수 있어요. 모르면 그냥 \"다음\"을 누르세요. 기본값으로도 잘 돌아가요."))
+                note(L.t("정한 값은 나중에 언제든 설정에서 바꿀 수 있어요."))
+                row("앱 언어 · Language · 言語", null, { L.label(this) }) { L.pick(this) }
                 nav(back = false)
             }
             1 -> {
-                page("권한", if (permsOnly) "새 기능에 필요한 권한" else "처음 설정 ${step + 1}/$steps")
-                note("게임하다가 중간에 권한 창이 뜨지 않게 지금 한 번에 받아 둘게요. \"모두 허용하기\"를 누르고 나오는 창에서 허용하세요.")
-                row("모두 허용하기", "허용 안 된 것만 차례로 물어봐요.") { Permissions.askAll(this) }
-                Permissions.rows(this) { label, help, granted, ask -> row(label, help, { if (granted()) "허용됨" else "허용 안 됨" }) { ask() } }
-                note("권한은 쓰는 순간에만 써요. 예를 들어 마이크는 게임이 마이크를 쓸 때만 켜지고, 그 외엔 꺼져 있어요.")
+                page(L.t("권한"), if (permsOnly) L.t("새 기능에 필요한 권한") else L.f("처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("게임하다가 중간에 권한 창이 뜨지 않게 지금 한 번에 받아 둘게요. \"모두 허용하기\"를 누르고 나오는 창에서 허용하세요."))
+                row(L.t("모두 허용하기"), L.t("허용 안 된 것만 차례로 물어봐요.")) { Permissions.askAll(this) }
+                Permissions.rows(this) { label, help, granted, ask -> row(label, help, { if (granted()) L.t("허용됨") else L.t("허용 안 됨") }) { ask() } }
+                note(L.t("권한은 쓰는 순간에만 써요. 예를 들어 마이크는 게임이 마이크를 쓸 때만 켜지고, 그 외엔 꺼져 있어요."))
                 if (permsOnly) {
-                    barButton("다음", primary = true) { Permissions.markShown(this); finish() }
+                    barButton(L.t("다음"), primary = true) { Permissions.markShown(this); finish() }
                 } else nav()
             }
             2 -> {
-                page("국가·언어·이름", "처음 설정 ${step + 1}/$steps")
-                note("게임 안에서 쓰는 본체 설정이에요. 게임이 지원하지 않는 값이면 게임이 알아서 맞춰요.")
+                page(L.t("국가·언어·이름"), L.f("처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("게임 안에서 쓰는 본체 설정이에요. 게임이 지원하지 않는 값이면 게임이 알아서 맞춰요."))
                 choice(Options.REGION)
                 choice(Options.LANGUAGE)
-                row("사용자 이름", "게임에 보이는 본체 이름이에요(최대 10자).", { Options.name(this) }) { editName() }
+                row(L.t("사용자 이름"), L.t("게임에 보이는 본체 이름이에요(최대 10자)."), { Options.name(this) }) { editName() }
                 nav()
             }
             3 -> {
-                page("화면 배치", "처음 설정 ${step + 1}/$steps")
+                page(L.t("화면 배치"), L.f("처음 설정 {0}/{1}", step + 1, steps))
                 screenLayout()
                 nav()
             }
             4 -> {
-                page("해상도·그래픽 백엔드", "처음 설정 ${step + 1}/$steps")
+                page(L.t("해상도·그래픽 백엔드"), L.f("처음 설정 {0}/{1}", step + 1, steps))
                 choice(Options.RESOLUTION)
-                note("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요.")
+                note(L.t("해상도 배수: 1배는 3DS 원래 해상도예요. 저사양 기기는 1~2배, 성능이 좋은 기기는 3배 이상을 권해요. 게임이 느리면 낮추세요."))
                 choice(Options.RENDERER)
-                note("그래픽 백엔드: 어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요.")
+                note(L.t("그래픽 백엔드: 어느 쪽이 빠른지는 기기와 게임마다 달라요. 게임이 느리거나 끊기거나 화면이 깨지면 다른 쪽으로 바꿔 보세요. 게임별 설정에서 게임마다 따로 정할 수도 있어요."))
                 nav()
             }
             5 -> {
-                page("GPU 드라이버", "처음 설정 ${step + 1}/$steps")
-                note("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 \"기기 기본\"을 두세요.")
-                row("GPU 드라이버", null, { driverName(Options.driver(this, null)) }) { pickDriver() }
-                row("드라이버 설치", "미리 받아 둔 드라이버 zip 파일을 고르면 설치하고 바로 선택해요.") {
+                page(L.t("GPU 드라이버"), L.f("처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 \"기기 기본\"을 두세요."))
+                row(L.t("GPU 드라이버"), null, { driverName(Options.driver(this, null)) }) { pickDriver() }
+                row(L.t("드라이버 설치"), L.t("미리 받아 둔 드라이버 zip 파일을 고르면 설치하고 바로 선택해요.")) {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
                 }
-                note("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.")
-                if (Drivers.systemLabel().contains("Adreno")) note("Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요.")
+                note(L.t("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요."))
+                if (Drivers.systemLabel().contains("Adreno")) note(L.t("Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요."))
                 nav()
             }
             6 -> {
-                page("롬 폴더", "처음 설정 ${step + 1}/$steps")
-                note("3DS 게임 파일(.3ds .cci .cxi .cia)이 든 폴더를 고르세요. 폴더는 나중에 더 추가할 수 있어요.")
-                note("고르고 나면 이어서 리컴파일 실행 안내가 나와요.")
-                row("롬 폴더 고르기", null, { Library.romFolders(this).size.let { if (it == 0) "없음" else "${it}개" } }) {
+                page(L.t("롬 폴더"), L.f("처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("3DS 게임 파일(.3ds .cci .cxi .cia)이 든 폴더를 고르세요. 폴더는 나중에 더 추가할 수 있어요."))
+                note(L.t("고르고 나면 이어서 리컴파일 실행 안내가 나와요."))
+                row(L.t("롬 폴더 고르기"), null, { Library.romFolders(this).size.let { if (it == 0) L.t("없음") else L.f("{0}개", it) } }) {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
                 }
                 nav()
             }
             7 -> {
-                page("리컴파일 실행이 뭐예요?", "리컴파일 안내 1/4 · 처음 설정 ${step + 1}/$steps")
-                note("게임은 기본으로 \"일반 실행\"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요.")
-                note("\"리컴파일 실행\"은 게임 코드를 이 기기에 맞게 미리 번역해 두는 방식이에요. 일반 실행에서 느리거나 소리가 늘어지는 게임이 훨씬 빨라질 수 있어요.")
-                note("잘 돌아가는 게임은 바꿀 필요가 없어요. 느린 게임만 골라서 쓰세요.")
-                illustration { card("일반 실행", Ui.MUTED) }
-                caption("게임 카드 아래 표시로 지금 어느 방식인지 알 수 있어요.")
+                page(L.t("리컴파일 실행이 뭐예요?"), L.f("리컴파일 안내 1/4 · 처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("게임은 기본으로 \"일반 실행\"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요."))
+                note(L.t("\"리컴파일 실행\"은 게임 코드를 이 기기에 맞게 미리 번역해 두는 방식이에요. 일반 실행에서 느리거나 소리가 늘어지는 게임이 훨씬 빨라질 수 있어요."))
+                note(L.t("잘 돌아가는 게임은 바꿀 필요가 없어요. 느린 게임만 골라서 쓰세요."))
+                illustration { card(L.t("일반 실행"), Ui.MUTED) }
+                caption(L.t("게임 카드 아래 표시로 지금 어느 방식인지 알 수 있어요."))
                 nav()
             }
             8 -> {
-                page("리컴파일 켜는 방법", "리컴파일 안내 2/4 · 처음 설정 ${step + 1}/$steps")
-                note("① 게임 목록에서 게임을 고르고 Y를 누르세요. 터치라면 게임을 길게 누르세요. 그 게임의 설정이 열려요.")
-                illustration { card("일반 실행", Ui.MUTED, highlight = true) }
-                note("② 맨 위 \"실행 모드\"를 한 번 누르면 \"리컴파일 실행\"으로 바뀌어요.")
-                illustration { settingRow("실행 모드", "공통 설정 따름 (일반 실행)") }
-                caption("↓ 한 번 누르면")
-                illustration { settingRow("실행 모드", "리컴파일 실행", highlight = true) }
-                note("③ 목록으로 돌아오면 카드 표시가 바뀌어요. 이제 게임을 켜면 리컴파일이 시작돼요.")
-                illustration { card("리컴파일: 첫 실행 때", Ui.ACCENT) }
+                page(L.t("리컴파일 켜는 방법"), L.f("리컴파일 안내 2/4 · 처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("① 게임 목록에서 게임을 고르고 Y를 누르세요. 터치라면 게임을 길게 누르세요. 그 게임의 설정이 열려요."))
+                illustration { card(L.t("일반 실행"), Ui.MUTED, highlight = true) }
+                note(L.t("② 맨 위 \"실행 모드\"를 한 번 누르면 \"리컴파일 실행\"으로 바뀌어요."))
+                illustration { settingRow(L.t("실행 모드"), L.t("공통 설정 따름 (일반 실행)")) }
+                caption(L.t("↓ 한 번 누르면"))
+                illustration { settingRow(L.t("실행 모드"), L.t("리컴파일 실행"), highlight = true) }
+                note(L.t("③ 목록으로 돌아오면 카드 표시가 바뀌어요. 이제 게임을 켜면 리컴파일이 시작돼요."))
+                illustration { card(L.t("리컴파일: 첫 실행 때"), Ui.ACCENT) }
                 nav()
             }
             9 -> {
-                page("처음 한 번은 오래 걸려요", "리컴파일 안내 3/4 · 처음 설정 ${step + 1}/$steps")
-                note("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 수십 분 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요.")
-                note("리컴파일 실행으로 바꾼 게임을 처음 켜면 고르는 화면이 나와요.")
-                illustration { button("리컴파일하기 (끝나면 바로 게임 시작)", highlight = true) }
-                illustration { button("이번엔 일반 실행으로 하기") }
-                note("\"리컴파일하기\"를 고르면 진행 막대로 얼마나 됐는지 보여 주고, 끝나면 바로 게임이 켜져요.")
-                note("다 끝나면 카드 표시가 \"리컴파일 완료\"로 바뀌고, 그다음부터는 바로 빠르게 켜져요.")
-                illustration { card("리컴파일 완료", Ui.GOOD) }
+                page(L.t("처음 한 번은 오래 걸려요"), L.f("리컴파일 안내 3/4 · 처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("리컴파일은 게임마다 처음 한 번만 해요. 기기와 게임에 따라 수십 분 이상 걸릴 수 있어요. 충전기를 꽂고 하는 걸 권해요."))
+                note(L.t("리컴파일 실행으로 바꾼 게임을 처음 켜면 고르는 화면이 나와요."))
+                illustration { button(L.t("리컴파일하기 (끝나면 바로 게임 시작)"), highlight = true) }
+                illustration { button(L.t("이번엔 일반 실행으로 하기")) }
+                note(L.t("\"리컴파일하기\"를 고르면 진행 막대로 얼마나 됐는지 보여 주고, 끝나면 바로 게임이 켜져요."))
+                note(L.t("다 끝나면 카드 표시가 \"리컴파일 완료\"로 바뀌고, 그다음부터는 바로 빠르게 켜져요."))
+                illustration { card(L.t("리컴파일 완료"), Ui.GOOD) }
                 nav()
             }
             else -> {
-                page("알아 두세요", "리컴파일 안내 4/4 · 처음 설정 ${step + 1}/$steps")
-                note("• 게임 안 저장(세이브)은 두 방식이 같이 써요. 일반 실행으로 하던 게임을 리컴파일로 이어서 할 수 있어요.")
-                note("• 상태 저장(세이브스테이트)은 방식마다 따로예요. 일반 실행에서 만든 상태 저장은 리컴파일 실행에서 불러올 수 없어요.")
-                note("• 리컴파일 실행에서 문제가 있으면 같은 곳(게임 설정 › 실행 모드)에서 \"일반 실행\"으로 되돌리면 돼요.")
-                note("• 다 끝낸 게임은 게임 설정 › \"리컴파일 결과 지우기\"로 용량을 비울 수 있어요. 세이브는 남아요.")
-                note("• 게임 중 메뉴는 기기의 뒤로가기(버튼이나 제스처)로 열어요. 컨트롤러가 있으면 FN 또는 L3+R2로도 열려요(설정 › 게임패드 › 단축키에서 바꿀 수 있어요). 리컴파일 실행에서는 화면의 \"메뉴\" 터치 버튼으로도 열 수 있어요. 리컴파일 실행의 설정은 이 메뉴에서 바꿔요.")
-                note("이 안내는 설정 › 업데이트·정보 › \"처음 설정 다시 하기\"에서 다시 볼 수 있어요.")
+                page(L.t("알아 두세요"), L.f("리컴파일 안내 4/4 · 처음 설정 {0}/{1}", step + 1, steps))
+                note(L.t("• 게임 안 저장(세이브)은 두 방식이 같이 써요. 일반 실행으로 하던 게임을 리컴파일로 이어서 할 수 있어요."))
+                note(L.t("• 상태 저장(세이브스테이트)은 방식마다 따로예요. 일반 실행에서 만든 상태 저장은 리컴파일 실행에서 불러올 수 없어요."))
+                note(L.t("• 리컴파일 실행에서 문제가 있으면 같은 곳(게임 설정 › 실행 모드)에서 \"일반 실행\"으로 되돌리면 돼요."))
+                note(L.t("• 다 끝낸 게임은 게임 설정 › \"리컴파일 결과 지우기\"로 용량을 비울 수 있어요. 세이브는 남아요."))
+                note(L.t("• 게임 중 메뉴는 기기의 뒤로가기(버튼이나 제스처)로 열어요. 컨트롤러가 있으면 FN 또는 L3+R2로도 열려요(설정 › 게임패드 › 단축키에서 바꿀 수 있어요). 리컴파일 실행에서는 화면의 \"메뉴\" 터치 버튼으로도 열 수 있어요. 리컴파일 실행의 설정은 이 메뉴에서 바꿔요."))
+                note(L.t("이 안내는 설정 › 업데이트·정보 › \"처음 설정 다시 하기\"에서 다시 볼 수 있어요."))
                 nav(last = true)
             }
         }
@@ -154,27 +155,27 @@ class SetupActivity : RowsActivity() {
     /** 화면 배치: 화면이 둘인 기기는 그림 안내만, 하나인 기기는 방향과 배치를 그림을 보며 고른다. */
     private fun screenLayout() {
         if (dualScreen()) {
-            note("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요. 따로 정할 건 없어요.")
+            note(L.t("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요. 따로 정할 건 없어요."))
             illustration { LayoutPreview(this).apply { kind = LayoutPreview.Kind.DUAL } }
             return
         }
-        note("3DS는 화면이 두 개예요. 이 기기 한 화면에 두 화면을 어떻게 놓을지 정해요.")
-        val orientations = listOf("auto" to "자동(기기 방향 따라)", "landscape" to "가로", "portrait" to "세로")
-        row("기기 방향", "게임할 때 기기를 어떻게 들지 골라요.", { orientations.first { it.first == Library.orientation(this) }.second }) {
+        note(L.t("3DS는 화면이 두 개예요. 이 기기 한 화면에 두 화면을 어떻게 놓을지 정해요."))
+        val orientations = listOf("auto" to L.t("자동(기기 방향 따라)"), "landscape" to L.t("가로"), "portrait" to L.t("세로"))
+        row(L.t("기기 방향"), L.t("게임할 때 기기를 어떻게 들지 골라요."), { orientations.first { it.first == Library.orientation(this) }.second }) {
             val cur = orientations.indexOfFirst { it.first == Library.orientation(this) }
             AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                .setTitle("기기 방향")
+                .setTitle(L.t("기기 방향"))
                 .setSingleChoiceItems(orientations.map { it.second }.toTypedArray(), cur) { d, i ->
                     Library.prefs(this).edit().putString("orientation", orientations[i].first).apply()
                     d.dismiss()
                     show()
                 }
-                .setNegativeButton("취소", null)
+                .setNegativeButton(L.t("취소"), null)
                 .show()
         }
         val o = Library.orientation(this)
         if (o != "portrait") {
-            choice(Options.LAYOUT, "위아래: 3DS처럼 위·아래로 · 큰 화면 + 작은 화면: 위 화면을 크게, 아래 화면은 옆에 작게 · 좌우: 나란히 · 한 화면씩: 위 화면만 크게")
+            choice(Options.LAYOUT, L.t("위아래: 3DS처럼 위·아래로 · 큰 화면 + 작은 화면: 위 화면을 크게, 아래 화면은 옆에 작게 · 좌우: 나란히 · 한 화면씩: 위 화면만 크게"))
             illustration { LayoutPreview(this).also { v -> v.kind = LayoutPreview.Kind.LANDSCAPE; onRefresh { v.layout = Options.global(this, Options.LAYOUT) } } }
         }
         if (o != "landscape") {
@@ -219,11 +220,11 @@ class SetupActivity : RowsActivity() {
             }, android.widget.LinearLayout.LayoutParams(Ui.dp(ctx, 56), Ui.dp(ctx, 56)).apply { marginEnd = Ui.dp(ctx, 12) })
             addView(android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
-                addView(Ui.text(ctx, "예시 게임", 18f, Ui.TEXT, bold = true))
+                addView(Ui.text(ctx, L.t("예시 게임"), 18f, Ui.TEXT, bold = true))
                 addView(android.widget.LinearLayout(ctx).apply { addView(Ui.chip(ctx, chip, color)) },
                     android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(ctx, 6) })
             }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-            if (highlight) addView(Ui.text(ctx, "Y / 길게 누르기", Ui.SIZE_HELP, Ui.ACCENT, bold = true))
+            if (highlight) addView(Ui.text(ctx, L.t("Y / 길게 누르기"), Ui.SIZE_HELP, Ui.ACCENT, bold = true))
         }
     }
 
@@ -252,9 +253,9 @@ class SetupActivity : RowsActivity() {
     /** 이전 / 다음(또는 시작하기) / 건너뛰기 줄. */
     private fun nav(back: Boolean = true, last: Boolean = false) {
         // 글씨가 커져도 늘 보이게 화면 맨 아래에 고정
-        if (back) barButton("이전") { go(step - 1) }
-        if (!last) barButton("건너뛰기") { finishSetup() }
-        barButton(if (last) "시작하기" else "다음", primary = true) { if (last) finishSetup() else go(step + 1) }
+        if (back) barButton(L.t("이전")) { go(step - 1) }
+        if (!last) barButton(L.t("건너뛰기")) { finishSetup() }
+        barButton(if (last) L.t("시작하기") else L.t("다음"), primary = true) { if (last) finishSetup() else go(step + 1) }
     }
 
     private fun go(to: Int) {
@@ -279,14 +280,14 @@ class SetupActivity : RowsActivity() {
                     d.dismiss()
                     refreshAll()
                 }
-                .setNegativeButton("취소", null)
+                .setNegativeButton(L.t("취소"), null)
                 .show()
         }
     }
 
     private fun driverName(id: String): String {
-        if (id == "system" || id.isEmpty()) return "기기 기본"
-        return Drivers.list(this).firstOrNull { it.id == id }?.name ?: "기기 기본"
+        if (id == "system" || id.isEmpty()) return L.t("기기 기본")
+        return Drivers.list(this).firstOrNull { it.id == id }?.name ?: L.t("기기 기본")
     }
 
     private fun pickDriver() {
@@ -294,23 +295,23 @@ class SetupActivity : RowsActivity() {
         val ids = listOf("system") + Drivers.list(this).map { it.id }
         val labels = ids.map { driverName(it) }.toTypedArray()
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("GPU 드라이버")
+            .setTitle(L.t("GPU 드라이버"))
             .setSingleChoiceItems(labels, ids.indexOf(Options.driver(this, null)).coerceAtLeast(0)) { d, i ->
                 Options.setDriver(this, null, ids[i])
                 d.dismiss()
                 refreshAll()
             }
-            .setNegativeButton("취소", null)
+            .setNegativeButton(L.t("취소"), null)
             .show()
     }
 
     private fun editName() {
         val input = EditText(this).apply { setText(Options.name(this@SetupActivity)); setSingleLine(); setTextColor(Ui.TEXT); setHintTextColor(Ui.MUTED) }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("사용자 이름")
+            .setTitle(L.t("사용자 이름"))
             .setView(input)
-            .setPositiveButton("저장") { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
-            .setNegativeButton("취소", null)
+            .setPositiveButton(L.t("저장")) { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
+            .setNegativeButton(L.t("취소"), null)
             .show()
     }
 
@@ -326,12 +327,12 @@ class SetupActivity : RowsActivity() {
             val id = try { Drivers.import(this, tree) } catch (_: Exception) { null }
             if (id != null) {
                 Options.setDriver(this, null, id)
-                android.widget.Toast.makeText(this, "설치하고 선택했어요", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, L.t("설치하고 선택했어요"), android.widget.Toast.LENGTH_SHORT).show()
             } else {
                 AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                    .setTitle("드라이버를 설치하지 못했어요")
-                    .setMessage("드라이버 zip 파일이 아닌 것 같아요. zip 안에 meta.json과 드라이버 .so 파일이 있어야 해요. 고른 드라이버는 그대로예요.")
-                    .setPositiveButton("확인", null)
+                    .setTitle(L.t("드라이버를 설치하지 못했어요"))
+                    .setMessage(L.t("드라이버 zip 파일이 아닌 것 같아요. zip 안에 meta.json과 드라이버 .so 파일이 있어야 해요. 고른 드라이버는 그대로예요."))
+                    .setPositiveButton(L.t("확인"), null)
                     .show()
             }
             refreshAll()

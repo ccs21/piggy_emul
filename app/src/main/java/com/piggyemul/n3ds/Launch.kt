@@ -23,7 +23,7 @@ object Launch {
         if (Library.recompile(activity, rom) && !Library.isBuilt(activity, rom)) {
             if (Library.isBuilding(activity, rom)) {
                 // 이미 뒤에서 리컴파일 중: 끝날 때까지는 일반 실행으로
-                android.widget.Toast.makeText(activity, "리컴파일이 아직 진행 중이라 일반 실행으로 켭니다.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(activity, L.t("리컴파일이 아직 진행 중이라 일반 실행으로 켭니다."), android.widget.Toast.LENGTH_LONG).show()
                 start(activity, rom, forceNormal = true)
             } else {
                 // 처음: 안내 화면에서 고르게 한다(리컴파일만 / 하면서 게임 / 일반 실행)
@@ -137,7 +137,7 @@ object Launch {
             val out = context.getExternalFilesDir("logs") ?: return
             if (log.isFile) log.copyTo(java.io.File(out, "${rom.key}-log.txt"), overwrite = true)
         } catch (e: Exception) {
-            android.util.Log.e("PiggyLog", "engine log copy failed: $e")
+            android.util.Log.e("PiggyLog", "engine log copy failed: ${e}")
         }
     }
 }

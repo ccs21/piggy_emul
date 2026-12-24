@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.pad
 
+import com.piggyemul.n3ds.L
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -108,10 +110,10 @@ class PadEditActivity : Activity() {
     private fun askLeave() {
         if (!changed) { finish(); return }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setMessage("바꾼 배치를 저장할까요?")
-            .setPositiveButton("저장") { _, _ -> save() }
-            .setNegativeButton("저장 안 함") { _, _ -> finish() }
-            .setNeutralButton("계속 편집", null)
+            .setMessage(L.t("바꾼 배치를 저장할까요?"))
+            .setPositiveButton(L.t("저장")) { _, _ -> save() }
+            .setNegativeButton(L.t("저장 안 함")) { _, _ -> finish() }
+            .setNeutralButton(L.t("계속 편집"), null)
             .show()
     }
 
@@ -123,7 +125,7 @@ class PadEditActivity : Activity() {
         now.upright = keep(upright, hadUpright, dirtyUpright, resetUpright)
         now.sideways = keep(sideways, hadSideways, dirtySideways, resetSideways)
         Pad.save(Pad.fileFor(this, game), now)
-        android.widget.Toast.makeText(this, "가상 패드 배치를 저장했어요", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, L.t("가상 패드 배치를 저장했어요"), android.widget.Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -141,10 +143,10 @@ class PadEditActivity : Activity() {
     private fun buildBar() {
         bar.removeAllViews(); tools.clear()
         val rows = listOf(
-            listOf(tool("추가") { add() }, tool("여러 개 선택") { edit.multi = !edit.multi; edit.refresh() },
-                tool("크기 맞추기") { edit.sameSize() }, tool("작게") { edit.scale(1f / 1.1f) }, tool("크게") { edit.scale(1.1f) }),
-            listOf(tool("분리") { edit.split() }, tool("삭제") { edit.remove() }, tool(if (game != null) "공통 배치로" else "기본값") { edit.reset() },
-                tool("취소") { finish() }, tool("저장") { save() }),
+            listOf(tool(L.t("추가")) { add() }, tool(L.t("여러 개 선택")) { edit.multi = !edit.multi; edit.refresh() },
+                tool(L.t("크기 맞추기")) { edit.sameSize() }, tool(L.t("작게")) { edit.scale(1f / 1.1f) }, tool(L.t("크게")) { edit.scale(1.1f) }),
+            listOf(tool(L.t("분리")) { edit.split() }, tool(L.t("삭제")) { edit.remove() }, tool(if (game != null) L.t("공통 배치로") else L.t("기본값")) { edit.reset() },
+                tool(L.t("취소")) { finish() }, tool(L.t("저장")) { save() }),
         )
         for (row in rows) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -159,19 +161,19 @@ class PadEditActivity : Activity() {
     fun updateBar() {
         val sel = edit.selected
         fun on(name: String, enabled: Boolean) { tools[name]?.apply { isEnabled = enabled; alpha = if (enabled) 1f else 0.35f } }
-        on("크기 맞추기", sel.size >= 2)
-        on("분리", sel.size == 1 && edit.list().getOrNull(sel[0])?.control == "ABXY")
-        on("삭제", sel.isNotEmpty())
-        tools["여러 개 선택"]?.background = GradientDrawable().apply {
+        on(L.t("크기 맞추기"), sel.size >= 2)
+        on(L.t("분리"), sel.size == 1 && edit.list().getOrNull(sel[0])?.control == "ABXY")
+        on(L.t("삭제"), sel.isNotEmpty())
+        tools[L.t("여러 개 선택")]?.background = GradientDrawable().apply {
             setColor(if (edit.multi) Ui.ACCENT else 0xE62F6FE0.toInt()); cornerRadius = Ui.dp(this@PadEditActivity, 8).toFloat()
         }
         val list = edit.list()
         hint.text = when {
-            edit.multi && sel.size >= 2 -> "${sel.size}개 고름 · 크기 맞추기 = 처음 고른 ${name(list[sel[0]].control)} 크기(${pct(list[sel[0]].size)})로"
-            edit.multi -> "크기를 맞출 것들을 차례로 눌러 고르세요. 처음 고른 것이 기준이에요."
-            sel.size == 1 -> "${name(list[sel[0]].control)} · 크기 ${pct(list[sel[0]].size)} · 끌어서 옮기고, 분홍 점을 끌어 크기 조절"
-            else -> "컨트롤을 눌러 고르세요. 아무것도 안 고르고 작게/크게를 누르면 전부 바뀌어요.\n" +
-                (intent.getStringExtra("gameName")?.let { "$it · " } ?: "모든 게임 · ") + (if (edit.height > edit.width) "세로" else "가로") + " 배치"
+            edit.multi && sel.size >= 2 -> L.f("{0}개 고름 · 크기 맞추기 = 처음 고른 {1} 크기({2})로", sel.size, name(list[sel[0]].control), pct(list[sel[0]].size))
+            edit.multi -> L.t("크기를 맞출 것들을 차례로 눌러 고르세요. 처음 고른 것이 기준이에요.")
+            sel.size == 1 -> L.f("{0} · 크기 {1} · 끌어서 옮기고, 분홍 점을 끌어 크기 조절", name(list[sel[0]].control), pct(list[sel[0]].size))
+            else -> L.t("컨트롤을 눌러 고르세요. 아무것도 안 고르고 작게/크게를 누르면 전부 바뀌어요.\n") +
+                (intent.getStringExtra("gameName")?.let { "${it} · " } ?: L.t("모든 게임 · ")) + (if (edit.height > edit.width) L.t("세로") else L.t("가로")) + L.t(" 배치")
         }
         // 도구 줄은 컨트롤을 덜 가리는 높이로
         (hint.parent as? View)?.let { panel ->
@@ -187,10 +189,10 @@ class PadEditActivity : Activity() {
         val have = edit.list().map { it.control }.toSet()
         val names = Pad.CONTROLS.map { it.first }.filter { it !in have }
         if (names.isEmpty()) {
-            android.widget.Toast.makeText(this, "모든 컨트롤이 이미 있어요", android.widget.Toast.LENGTH_SHORT).show(); return
+            android.widget.Toast.makeText(this, L.t("모든 컨트롤이 이미 있어요"), android.widget.Toast.LENGTH_SHORT).show(); return
         }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("추가할 컨트롤")
+            .setTitle(L.t("추가할 컨트롤"))
             .setItems(names.map { name(it) }.toTypedArray()) { _, i -> edit.add(names[i]) }
             .setOnDismissListener { hideBars() }
             .show()
@@ -271,7 +273,7 @@ class PadEditActivity : Activity() {
             for ((i, r) in screens.withIndex()) {
                 paint.color = 0xFF1E2128.toInt(); canvas.drawRect(r, paint)
                 text.textSize = r.height() * 0.08f
-                canvas.drawText(if (i == 0) "위 화면" else "아래 화면", r.centerX(), r.centerY(), text)
+                canvas.drawText(if (i == 0) L.t("위 화면") else L.t("아래 화면"), r.centerX(), r.centerY(), text)
             }
             drawer.draw(canvas, { it.of in selected }, emptySet()) { null }
             paint.style = Paint.Style.STROKE; paint.strokeWidth = Ui.dp(context, 2).toFloat()

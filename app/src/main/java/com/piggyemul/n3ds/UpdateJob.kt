@@ -36,8 +36,8 @@ class UpdateJob : JobService() {
 
         fun channel(context: Context) {
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL, "업데이트", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "새 버전이 나오면 알려 줘요"
+                NotificationChannel(CHANNEL, L.t("업데이트"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = L.t("새 버전이 나오면 알려 줘요")
                 })
         }
     }
@@ -76,8 +76,8 @@ class UpdateJob : JobService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = android.app.Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("업데이트가 있습니다")
-            .setContentText("${getString(R.string.app_name)} $version 버전이 나왔어요. 눌러서 업데이트하세요.")
+            .setContentTitle(L.t("업데이트가 있습니다"))
+            .setContentText(L.f("{0} {1} 버전이 나왔어요. 눌러서 업데이트하세요.", getString(R.string.app_name), version))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

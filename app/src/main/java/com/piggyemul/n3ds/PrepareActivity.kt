@@ -38,16 +38,16 @@ class PrepareActivity : Activity() {
         }
         root.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
             LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        title = Ui.text(this, "${rom.displayName}\n처음 실행 준비 중", 23f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+        title = Ui.text(this, L.f("{0}\n처음 실행 준비 중", rom.displayName), 23f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
         root.addView(title)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             progressTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
         }
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 24)).apply { topMargin = Ui.dp(this@PrepareActivity, 24) })
-        status = Ui.text(this, "게임 코드를 이 기기에 맞게 리컴파일합니다. 한 번만 하면 다음부터 바로 켜집니다.", 17f, Ui.MUTED).apply { gravity = Gravity.CENTER }
+        status = Ui.text(this, L.t("게임 코드를 이 기기에 맞게 리컴파일합니다. 한 번만 하면 다음부터 바로 켜집니다."), 17f, Ui.MUTED).apply { gravity = Gravity.CENTER }
         root.addView(status)
-        hint = Ui.text(this, "B 버튼: 뒤에서 계속하기", 15f, Ui.MUTED)
+        hint = Ui.text(this, L.t("B 버튼: 뒤에서 계속하기"), 15f, Ui.MUTED)
         root.addView(hint.apply {
             gravity = Gravity.CENTER
             setPadding(0, Ui.dp(this@PrepareActivity, 24), 0, 0)
@@ -74,11 +74,11 @@ class PrepareActivity : Activity() {
             // 게임 메뉴의 "리컴파일하기": 이 게임을 리컴파일 모드로 바꾸고 바로 리컴파일만
             Library.setForGame(this, rom, "recompile", true)
             if (Library.isBuilt(this, rom)) {
-                android.widget.Toast.makeText(this, "이미 리컴파일되어 있어요. 다음 실행부터 리컴파일 모드로 켜집니다.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, L.t("이미 리컴파일되어 있어요. 다음 실행부터 리컴파일 모드로 켜집니다."), android.widget.Toast.LENGTH_LONG).show()
                 return finish()
             }
             if (Library.isBuilding(this, rom)) {
-                android.widget.Toast.makeText(this, "이미 리컴파일 중이에요.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, L.t("이미 리컴파일 중이에요."), android.widget.Toast.LENGTH_LONG).show()
                 return finish()
             }
         }
@@ -88,31 +88,31 @@ class PrepareActivity : Activity() {
     /** 리컴파일 모드 첫 실행 안내: 오래 걸린다는 것을 알리고 고르게 한다(리컴파일하면서 게임하기는 뺌, 사용자 결정 2026-12-23). */
     private fun ask(root: LinearLayout) {
         asking = true
-        title.text = "${rom.displayName}\n리컴파일 실행 모드"
+        title.text = L.f("{0}\n리컴파일 실행 모드", rom.displayName)
         bar.visibility = android.view.View.GONE
-        status.text = "처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n" +
-            "리컴파일하는 동안 진행률이 보이고, 끝나면 바로 게임이 켜져요.\n" +
-            "리컴파일이 끝나면 다음 실행부터 빠르게 켜져요.\n\n" +
-            "※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). " +
-            "모드를 바꾸기 전에 게임 안에서 저장해 두세요. 게임 안 저장은 두 모드가 같이 써요."
+        status.text = L.t("처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n") +
+            L.t("리컴파일하는 동안 진행률이 보이고, 끝나면 바로 게임이 켜져요.\n") +
+            L.t("리컴파일이 끝나면 다음 실행부터 빠르게 켜져요.\n\n") +
+            L.t("※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). ") +
+            L.t("모드를 바꾸기 전에 게임 안에서 저장해 두세요. 게임 안 저장은 두 모드가 같이 써요.")
         hint.visibility = android.view.View.GONE
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun add(label: String, action: () -> Unit) {
             buttons.addView(Ui.button(this, label, action), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 10) })
         }
-        add("리컴파일하기 (끝나면 바로 게임 시작)") {
+        add(L.t("리컴파일하기 (끝나면 바로 게임 시작)")) {
             asking = false
-            title.text = "${rom.displayName}\n처음 실행 준비 중"
+            title.text = L.f("{0}\n처음 실행 준비 중", rom.displayName)
             bar.visibility = android.view.View.VISIBLE
             hint.visibility = android.view.View.VISIBLE
             buttons.visibility = android.view.View.GONE
             startBuild()
         }
-        add("이번엔 일반 실행으로 하기") {
+        add(L.t("이번엔 일반 실행으로 하기")) {
             Launch.start(this, rom, forceNormal = true)
             finish()
         }
-        add("취소") { finish() }
+        add(L.t("취소")) { finish() }
         bottom.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 6) })
         buttons.getChildAt(0).requestFocus()
     }
@@ -129,7 +129,7 @@ class PrepareActivity : Activity() {
         val byMemory = (mem.availMem / (300L shl 20)).toInt().coerceAtLeast(1)
         val jobs = minOf(Runtime.getRuntime().availableProcessors(), byMemory).coerceAtLeast(verdict.getOrNull(1)?.toIntOrNull() ?: 1)
         if (verdict[0] == "blocked") {
-            status.text = "이 기기는 리컴파일이 오래 걸릴 수 있습니다. (${verdict.getOrNull(2) ?: ""})"
+            status.text = L.f("이 기기는 리컴파일이 오래 걸릴 수 있습니다. ({0})", verdict.getOrNull(2) ?: "")
         }
         val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
             override fun onReceiveResult(code: Int, data: Bundle) = onProgress(code, data)
@@ -165,8 +165,8 @@ class PrepareActivity : Activity() {
                 val error = data.getString("error")
                 if (error != null) {
                     finished = true
-                    title.text = "${rom.displayName}\n리컴파일 실패"
-                    status.text = "$error\n\nA: 일반 실행으로 실행   B: 돌아가기"
+                    title.text = L.f("{0}\n리컴파일 실패", rom.displayName)
+                    status.text = L.f("{0}\n\nA: 일반 실행으로 실행   B: 돌아가기", error)
                     bar.isIndeterminate = false
                     bar.progress = 0
                     failed = true

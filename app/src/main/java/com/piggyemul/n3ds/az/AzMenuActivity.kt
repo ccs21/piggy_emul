@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.az
 
+import com.piggyemul.n3ds.L
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -53,37 +55,37 @@ class AzMenuActivity : RowsActivity() {
     }
 
     private fun root() {
-        page("게임 메뉴", gameName)
+        page(L.t("게임 메뉴"), gameName)
         // 리컴파일 메뉴처럼: 한 번 누르면 안내, 한 번 더 누르면 끝내기, 다른 줄로 옮기면 취소
         quitArmed = false
-        row("게임 끝내기", null, { if (quitArmed) "한 번 더 누르면 끝나요" else "" }) {
+        row(L.t("게임 끝내기"), null, { if (quitArmed) L.t("한 번 더 누르면 끝나요") else "" }) {
             if (quitArmed) done(QUIT) else quitArmed = true
         }.setOnFocusChangeListener { _, has -> if (!has && quitArmed) { quitArmed = false; refreshAll() } }
-        row("계속하기") { finish() }
-        row("재시작", "게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요") { done(RESET) }
-        category("상태 저장", "지금 장면을 슬롯 ${AzActivity.SLOTS}개 중 하나에 저장") { openSlots(SAVE) }
-        category("상태 불러오기", "저장한 장면으로 돌아가기") { openSlots(LOAD) }
-        section("설정 · 이 게임만")
+        row(L.t("계속하기")) { finish() }
+        row(L.t("재시작"), L.t("게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요")) { done(RESET) }
+        category(L.t("상태 저장"), L.f("지금 장면을 슬롯 {0}개 중 하나에 저장", AzActivity.SLOTS)) { openSlots(SAVE) }
+        category(L.t("상태 불러오기"), L.t("저장한 장면으로 돌아가기")) { openSlots(LOAD) }
+        section(L.t("설정 · 이 게임만"))
         for ((info, perGame) in SettingsActivity.CATEGORIES) {
             if (!perGame || game.isEmpty()) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, game, gameName) }
         }
-        category("와이파이 통신", if (com.piggyemul.n3ds.netplay.Netplay.state() != 0) "방에 있어요 · 사람들, 나가기" else "방 만들기, 같은 와이파이 방 찾기, 주소로 참가") {
+        category(L.t("와이파이 통신"), if (com.piggyemul.n3ds.netplay.Netplay.state() != 0) L.t("방에 있어요 · 사람들, 나가기") else L.t("방 만들기, 같은 와이파이 방 찾기, 주소로 참가")) {
             startActivity(Intent(this, AzNetplayActivity::class.java).putExtra("game", game).putExtra("gameName", gameName))
         }
-        category("amiibo", "amiibo를 리더에 올리기 · 게임이 amiibo를 찾을 때") {
+        category("amiibo", L.t("amiibo를 리더에 올리기 · 게임이 amiibo를 찾을 때")) {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(intent).putExtra("page", AMIIBO), REQ_SLOT)
         }
-        if (game.isNotEmpty()) category("치트", "켜고 끄기, 코드 추가 · 메뉴를 닫으면 적용") { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, game, gameName) }
-        note("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 백엔드·드라이버·New 3DS·지역·언어는 다음 실행부터예요.")
-        section("게임")
-        row("리컴파일하기", "게임을 끝내고 리컴파일 모드로 바꿔요") { done(RECOMPILE) }
+        if (game.isNotEmpty()) category(L.t("치트"), L.t("켜고 끄기, 코드 추가 · 메뉴를 닫으면 적용")) { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, game, gameName) }
+        note(L.t("화면·소리·속도는 메뉴를 닫으면 바로 적용돼요. 그래픽 백엔드·드라이버·New 3DS·지역·언어는 다음 실행부터예요."))
+        section(L.t("게임"))
+        row(L.t("리컴파일하기"), L.t("게임을 끝내고 리컴파일 모드로 바꿔요")) { done(RECOMPILE) }
     }
 
     private fun openSlots(page: String) {
         if (page == LOAD && !intent.getBooleanExtra("canLoad", true)) {
-            Toast.makeText(this, "게임이 다 켜진 뒤에 불러올 수 있어요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.t("게임이 다 켜진 뒤에 불러올 수 있어요"), Toast.LENGTH_SHORT).show()
             return
         }
         @Suppress("DEPRECATION")
@@ -92,15 +94,15 @@ class AzMenuActivity : RowsActivity() {
 
     private fun slots(page: String) {
         val save = page == SAVE
-        page(if (save) "상태 저장" else "상태 불러오기", gameName)
+        page(if (save) L.t("상태 저장") else L.t("상태 불러오기"), gameName)
         val times = AzNative.saveStateTimes(AzActivity.SLOTS)
         val fmt = java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA)
         for (i in 0 until AzActivity.SLOTS) {
             val empty = times.getOrElse(i) { 0L } == 0L
-            val label = if (empty) "비어 있음" else fmt.format(java.util.Date(times[i] * 1000))
-            row("슬롯 ${i + 1}", null, { label }) {
+            val label = if (empty) L.t("비어 있음") else fmt.format(java.util.Date(times[i] * 1000))
+            row(L.f("슬롯 {0}", i + 1), null, { label }) {
                 if (!save && empty) {
-                    Toast.makeText(this, "슬롯 ${i + 1}은 비어 있어요", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.f("슬롯 {0}은 비어 있어요", i + 1), Toast.LENGTH_SHORT).show()
                 } else {
                     done(page, i + 1)
                 }
@@ -110,19 +112,19 @@ class AzMenuActivity : RowsActivity() {
 
     /** amiibo 목록(두 모드 공통 폴더). 고르면 게임으로 돌아가 리더에 올린다. */
     private fun amiibo() {
-        page("amiibo", "게임이 amiibo를 읽으라고 할 때 골라요")
+        page("amiibo", L.t("게임이 amiibo를 읽으라고 할 때 골라요"))
         val list = com.piggyemul.n3ds.amiibo.Amiibo.list(this)
-        if (list.isEmpty()) note("amiibo가 없어요. 아래 '파일에서 추가'로 amiibo 덤프(.bin)를 넣으세요. 리컴파일 실행과 같은 목록을 써요.")
+        if (list.isEmpty()) note(L.t("amiibo가 없어요. 아래 '파일에서 추가'로 amiibo 덤프(.bin)를 넣으세요. 리컴파일 실행과 같은 목록을 써요."))
         for (f in list) row(com.piggyemul.n3ds.amiibo.Amiibo.label(f)) {
             setResult(Activity.RESULT_OK, Intent().putExtra("action", AMIIBO).putExtra("path", f.absolutePath))
             finish()
         }
-        section("관리")
-        row("파일에서 추가", "amiibo 덤프 파일(.bin)을 골라 목록에 넣어요") {
+        section(L.t("관리"))
+        row(L.t("파일에서 추가"), L.t("amiibo 덤프 파일(.bin)을 골라 목록에 넣어요")) {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_AMIIBO_FILE)
         }
-        row("amiibo 내리기", "리더에서 amiibo를 치워요") { done(AMIIBO_OFF) }
+        row(L.t("amiibo 내리기"), L.t("리더에서 amiibo를 치워요")) { done(AMIIBO_OFF) }
     }
 
     private fun done(action: String, slot: Int = 0) {
@@ -138,7 +140,7 @@ class AzMenuActivity : RowsActivity() {
             val uri = data?.data
             if (resultCode == Activity.RESULT_OK && uri != null) {
                 val f = com.piggyemul.n3ds.amiibo.Amiibo.import(this, uri)
-                Toast.makeText(this, if (f == null) "amiibo 덤프 파일이 아니에요" else "추가했어요: " + com.piggyemul.n3ds.amiibo.Amiibo.label(f), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (f == null) L.t("amiibo 덤프 파일이 아니에요") else L.t("추가했어요: ") + com.piggyemul.n3ds.amiibo.Amiibo.label(f), Toast.LENGTH_SHORT).show()
                 amiibo()
             }
             return

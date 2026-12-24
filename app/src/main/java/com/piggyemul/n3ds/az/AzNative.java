@@ -136,6 +136,8 @@ public final class AzNative {
 
     static String keyboard(int buttons, int maxLength, boolean multiline, boolean numbers, String hint, String[] buttonText, String text, String error) {
         Listener l = listener;
+        // 글루가 한국어로 준 입력 오류 문구를 화면 언어로
+        if (error != null && !error.isEmpty()) error = com.piggyemul.n3ds.L.t(error);
         return l != null ? l.keyboard(buttons, maxLength, multiline, numbers, hint, buttonText, text, error) : "0\n";
     }
 

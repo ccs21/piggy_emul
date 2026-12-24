@@ -49,20 +49,20 @@ class MainActivity : Activity() {
         header.addView(Ui.text(this, getString(R.string.app_name), 26f, Ui.TEXT, bold = true))
         // 앱 이름 옆 작은 글씨로 현재 버전
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { null }
-        header.addView(Ui.text(this, version?.let { "v$it" } ?: "", 14f, Ui.MUTED).apply { gravity = Gravity.BOTTOM },
+        header.addView(Ui.text(this, version?.let { "v${it}" } ?: "", 14f, Ui.MUTED).apply { gravity = Gravity.BOTTOM },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = Ui.dp(this@MainActivity, 8); gravity = Gravity.BOTTOM; bottomMargin = Ui.dp(this@MainActivity, 4) })
         count = Ui.text(this, "", 16f, Ui.MUTED)
         header.addView(count)
         val gap = Ui.dp(this, 8)
-        header.addView(Ui.button(this, "롬 폴더") { folders() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
-        header.addView(Ui.button(this, "CIA 설치") {
+        header.addView(Ui.button(this, L.t("롬 폴더")) { folders() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap * 2 })
+        header.addView(Ui.button(this, L.t("CIA 설치")) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
-        header.addView(Ui.button(this, "설정") { SettingsActivity.open(this) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
+        header.addView(Ui.button(this, L.t("설정")) { SettingsActivity.open(this) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = gap })
         root.addView(header)
 
-        empty = Ui.text(this, "롬 폴더를 추가하면 3DS 게임이 여기에 나옵니다.\n(.3ds .cci .cxi .cia)", 18f, Ui.MUTED).apply {
+        empty = Ui.text(this, L.t("롬 폴더를 추가하면 3DS 게임이 여기에 나옵니다.\n(.3ds .cci .cxi .cia)"), 18f, Ui.MUTED).apply {
             gravity = Gravity.CENTER
             visibility = View.GONE
         }
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
                 (grid.adapter as BaseAdapter).notifyDataSetChanged()
                 empty.visibility = if (found.isEmpty()) View.VISIBLE else View.GONE
                 grid.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
-                count.text = if (found.isEmpty()) "" else "${found.size}개"
+                count.text = if (found.isEmpty()) "" else L.f("{0}개", found.size)
                 if (found.isNotEmpty() && !grid.hasFocus()) grid.requestFocus()
                 // 고른 게임이 없을 때(처음 켰을 때·설정에서 돌아왔을 때): 마지막에 고른 게임, 없으면 첫 게임
                 banner.select(found.getOrNull(grid.selectedItemPosition)
@@ -162,15 +162,15 @@ class MainActivity : Activity() {
         val list = Library.romFolders(this)
         val names = list.map { folderName(it) }.toTypedArray()
         val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("롬 폴더")
-            .setPositiveButton("폴더 추가") { _, _ -> pickFolder() }
-            .setNegativeButton("닫기", null)
-        if (list.isEmpty()) b.setMessage("등록된 폴더가 없습니다.")
-        else b.setItems(names.map { "$it      ·  삭제" }.toTypedArray()) { _, i ->
+            .setTitle(L.t("롬 폴더"))
+            .setPositiveButton(L.t("폴더 추가")) { _, _ -> pickFolder() }
+            .setNegativeButton(L.t("닫기"), null)
+        if (list.isEmpty()) b.setMessage(L.t("등록된 폴더가 없습니다."))
+        else b.setItems(names.map { L.f("{0}      ·  삭제", it) }.toTypedArray()) { _, i ->
             android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                .setMessage("${names[i]} 폴더를 삭제할까요?\n목록에서만 빠지고, 폴더와 게임 파일은 지워지지 않아요.")
-                .setPositiveButton("삭제") { _, _ -> Library.removeRomFolder(this, list[i]); refresh(); folders() }
-                .setNegativeButton("취소") { _, _ -> folders() }
+                .setMessage(L.f("{0} 폴더를 삭제할까요?\n목록에서만 빠지고, 폴더와 게임 파일은 지워지지 않아요.", names[i]))
+                .setPositiveButton(L.t("삭제")) { _, _ -> Library.removeRomFolder(this, list[i]); refresh(); folders() }
+                .setNegativeButton(L.t("취소")) { _, _ -> folders() }
                 .show()
         }
         b.show()
@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         val id = android.provider.DocumentsContract.getTreeDocumentId(tree)
         val path = id.substringAfter(':', "")
         val vol = id.substringBefore(':')
-        (if (vol == "primary") "내장 저장소" else "SD카드") + if (path.isEmpty()) "" else " / $path"
+        (if (vol == "primary") L.t("내장 저장소") else L.t("SD카드")) + if (path.isEmpty()) "" else " / ${path}"
     } catch (_: Exception) { tree.toString() }
 
     private fun pickFolder() {
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
             val now = android.os.SystemClock.uptimeMillis()
             if (now - backAt < 2000) { finish(); return true }
             backAt = now
-            android.widget.Toast.makeText(this, "한 번 더 누르면 종료됩니다", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, L.t("한 번 더 누르면 종료됩니다"), android.widget.Toast.LENGTH_SHORT).show()
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_Y || keyCode == KeyEvent.KEYCODE_MENU) {
@@ -275,11 +275,11 @@ class MainActivity : Activity() {
             chips.removeAllViews()
             val recompile = Library.recompile(this@MainActivity, rom)
             chips.addView(
-                if (!recompile) Ui.chip(this@MainActivity, "일반 실행", Ui.MUTED)
-                else if (Library.isBuilt(this@MainActivity, rom)) Ui.chip(this@MainActivity, "리컴파일 완료", Ui.GOOD)
-                else Ui.chip(this@MainActivity, "리컴파일: 첫 실행 때", Ui.ACCENT)
+                if (!recompile) Ui.chip(this@MainActivity, L.t("일반 실행"), Ui.MUTED)
+                else if (Library.isBuilt(this@MainActivity, rom)) Ui.chip(this@MainActivity, L.t("리컴파일 완료"), Ui.GOOD)
+                else Ui.chip(this@MainActivity, L.t("리컴파일: 첫 실행 때"), Ui.ACCENT)
             )
-            if (rom.encrypted) chips.addView(Ui.chip(this@MainActivity, "암호화됨", Ui.MUTED), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(this@MainActivity, 6) })
+            if (rom.encrypted) chips.addView(Ui.chip(this@MainActivity, L.t("암호화됨"), Ui.MUTED), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Ui.dp(this@MainActivity, 6) })
             return card
         }
     }

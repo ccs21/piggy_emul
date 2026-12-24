@@ -22,6 +22,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
+        android:name=".PiggyApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:extractNativeLibs="true"

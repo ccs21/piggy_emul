@@ -1,5 +1,6 @@
 package io.github.pocketnative;
 
+import com.piggyemul.n3ds.L;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -83,11 +84,11 @@ public final class Builder extends Service {
         receiver = intent.getParcelableExtra("receiver");
         count = roms.size();
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "게임 최적화", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, L.t("게임 최적화"), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent().setClassName(this, "com.piggyemul.n3ds.MainActivity"), PendingIntent.FLAG_IMMUTABLE);
         shown = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("게임 최적화 중")
+                .setContentTitle(L.t("게임 최적화 중"))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true);
@@ -126,7 +127,7 @@ public final class Builder extends Service {
             }
             for (index = 0; tools != null && index < count; index++) {
                 name = names.get(index);
-                shown.setContentTitle(name + " 최적화 중");
+                shown.setContentTitle(L.f("{0} 최적화 중", name));
                 note("== " + name);
                 String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games);
                 if (error == null) {
@@ -145,8 +146,8 @@ public final class Builder extends Service {
             } catch (IOException ignored) {
             }
             shareLog(buildLog(games));
-            String title = built == count ? name + " 최적화 완료" : name + " 최적화 실패";
-            String words = failed.length() == 0 ? "이제 바로 실행됩니다" : failed + "로그: 다운로드 폴더의 piggy-build.log";
+            String title = built == count ? L.f("{0} 최적화 완료", name) : L.f("{0} 최적화 실패", name);
+            String words = failed.length() == 0 ? L.t("이제 바로 실행됩니다") : failed + L.t("로그: 다운로드 폴더의 piggy-build.log");
             shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
             stopForeground(STOP_FOREGROUND_DETACH);
@@ -245,7 +246,7 @@ public final class Builder extends Service {
                         while ((read = in.read(buffer)) > 0) {
                             to.write(buffer, 0, read);
                             copied += read;
-                            show("롬 읽는 중", (int) (copied >> 20), (int) Math.max(1, size >> 20));
+                            show(L.t("롬 읽는 중"), (int) (copied >> 20), (int) Math.max(1, size >> 20));
                         }
                     }
                 }
@@ -304,7 +305,7 @@ public final class Builder extends Service {
         File part = new File(getFilesDir(), "llvm.part");
         Files.deleteAll(part);
         note("== unpacking the C compiler, LLVM " + LLVM + ", once");
-        shown.setContentText("컴파일러 준비 중 (처음 한 번)");
+        shown.setContentText(L.t("컴파일러 준비 중 (처음 한 번)"));
         getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
         MessageDigest digest;
         try {
@@ -422,7 +423,7 @@ public final class Builder extends Service {
     }
 
     synchronized void compiled(int done, int total) {
-        show("컴파일 " + done + " / " + total, done, total);
+        show(L.f("컴파일 {0} / {1}", done, total), done, total);
     }
 
     private void show(String text, int done, int total) {

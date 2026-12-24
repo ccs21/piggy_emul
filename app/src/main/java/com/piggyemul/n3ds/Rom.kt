@@ -31,7 +31,7 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
                     header.icon?.let { Icons.save(context, id ?: return@let, it) }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("Piggy", "헤더를 읽을 수 없음: $name", e)
+                android.util.Log.w("Piggy", "헤더를 읽을 수 없음: ${name}", e)
             }
             return Rom(uri, name, id, encrypted, title)
         }

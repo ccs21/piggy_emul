@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.netplay
 
+import com.piggyemul.n3ds.L
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -74,22 +76,22 @@ object Netplay {
     }
 
     fun message(code: Int, port: Int = PORT): String = when (code) {
-        0 -> "됐어요"
-        1 -> "통신을 준비하지 못했어요. 게임을 다시 켜 주세요."
-        2 -> "이미 방에 있어요."
-        3 -> "방을 열지 못했어요. 포트 $port 를 다른 앱이 쓰고 있을 수 있어요."
-        4 -> "방에서 응답이 없어요. 주소·포트를 확인하고, 인터넷으로 들어간다면 방장 쪽 포트가 열려 있어야 해요."
-        100 -> "연결이 끊겼어요."
-        101 -> "방장이 내보냈어요."
-        103 -> "같은 사용자 이름이 방에 있어요. 설정 › 시스템 › 사용자 이름을 바꿔 주세요."
-        104 -> "같은 MAC 주소를 쓰는 사람이 방에 있어요."
-        105 -> "같은 본체 ID를 쓰는 사람이 방에 있어요."
-        106 -> "방 버전이 달라요(에뮬레이터 버전이 너무 차이 나요)."
-        107 -> "비밀번호가 틀렸어요."
-        108 -> "방에 연결하지 못했어요. 주소·포트와 방장 쪽 포트 열림을 확인하세요."
-        109 -> "방이 꽉 찼어요."
-        110 -> "이 방에서 차단됐어요."
-        else -> "알 수 없는 오류예요($code)."
+        0 -> L.t("됐어요")
+        1 -> L.t("통신을 준비하지 못했어요. 게임을 다시 켜 주세요.")
+        2 -> L.t("이미 방에 있어요.")
+        3 -> L.f("방을 열지 못했어요. 포트 {0} 를 다른 앱이 쓰고 있을 수 있어요.", port)
+        4 -> L.t("방에서 응답이 없어요. 주소·포트를 확인하고, 인터넷으로 들어간다면 방장 쪽 포트가 열려 있어야 해요.")
+        100 -> L.t("연결이 끊겼어요.")
+        101 -> L.t("방장이 내보냈어요.")
+        103 -> L.t("같은 사용자 이름이 방에 있어요. 설정 › 시스템 › 사용자 이름을 바꿔 주세요.")
+        104 -> L.t("같은 MAC 주소를 쓰는 사람이 방에 있어요.")
+        105 -> L.t("같은 본체 ID를 쓰는 사람이 방에 있어요.")
+        106 -> L.t("방 버전이 달라요(에뮬레이터 버전이 너무 차이 나요).")
+        107 -> L.t("비밀번호가 틀렸어요.")
+        108 -> L.t("방에 연결하지 못했어요. 주소·포트와 방장 쪽 포트 열림을 확인하세요.")
+        109 -> L.t("방이 꽉 찼어요.")
+        110 -> L.t("이 방에서 차단됐어요.")
+        else -> L.f("알 수 없는 오류예요({0}).", code)
     }
 
     /** 방 만들기. 오래 걸리니 백그라운드에서. 결과 코드(0 성공). */
@@ -107,11 +109,11 @@ object Netplay {
         val routerIp = gw?.externalIp()
         publicIp = fetchPublicIp() ?: routerIp
         upnpNote = when {
-            gw == null -> "공유기 UPnP를 찾지 못했어요. 인터넷으로 받으려면 공유기 설정에서 포트포워드(UDP $port → ${localIp ?: "이 기기"})나 DMZ로 이 기기를 열어 주세요."
-            !opened -> "공유기가 포트 자동 열기를 거절했어요(${gw.lastError}). 공유기 설정에서 포트포워드(UDP $port → $localIp)나 DMZ를 해 주세요."
+            gw == null -> L.f("공유기 UPnP를 찾지 못했어요. 인터넷으로 받으려면 공유기 설정에서 포트포워드(UDP {0} → {1})나 DMZ로 이 기기를 열어 주세요.", port, localIp ?: L.t("이 기기"))
+            !opened -> L.f("공유기가 포트 자동 열기를 거절했어요({0}). 공유기 설정에서 포트포워드(UDP {1} → {2})나 DMZ를 해 주세요.", gw.lastError, port, localIp)
             routerIp != null && publicIp != null && routerIp != publicIp ->
-                "포트는 열었지만 공유기 바깥에 통신사 공유기(NAT)가 또 있어요. 인터넷으로는 들어오기 어려울 수 있어요. 같은 와이파이에서는 돼요."
-            else -> "공유기 포트를 자동으로 열었어요(UPnP). 인터넷 친구는 아래 공인 주소로 들어오면 돼요."
+                L.t("포트는 열었지만 공유기 바깥에 통신사 공유기(NAT)가 또 있어요. 인터넷으로는 들어오기 어려울 수 있어요. 같은 와이파이에서는 돼요.")
+            else -> L.t("공유기 포트를 자동으로 열었어요(UPnP). 인터넷 친구는 아래 공인 주소로 들어오면 돼요.")
         }
         startBeacon(context, nickname)
         return 0
@@ -120,7 +122,7 @@ object Netplay {
     fun join(context: Context, address: String, port: Int, nickname: String, password: String): Int {
         attach(context)
         val code = AzNative.netJoin(address, port, nickname, password)
-        if (code == 0) joinedAddress = "$address:$port"
+        if (code == 0) joinedAddress = "${address}:${port}"
         return code
     }
 
@@ -188,7 +190,7 @@ object Netplay {
                     val from = p.address.hostAddress ?: continue
                     if (from == mine) continue
                     val port = f[2].toIntOrNull() ?: continue
-                    found["$from:$port"] = Found(f[1], from, port, f[3] == "1", f[4], f[5])
+                    found["${from}:${port}"] = Found(f[1], from, port, f[3] == "1", f[4], f[5])
                 }
             }
         } catch (_: Exception) {
@@ -201,20 +203,20 @@ object Netplay {
     fun event(type: Int, nickname: String) {
         val ctx = app ?: return
         val text = when (type) {
-            1 -> "$nickname 님이 들어왔어요"
-            2 -> "$nickname 님이 나갔어요"
-            3 -> "방 연결이 끊겼어요"
-            4 -> "방장이 나를 내보냈어요"
+            1 -> L.f("{0} 님이 들어왔어요", nickname)
+            2 -> L.f("{0} 님이 나갔어요", nickname)
+            3 -> L.t("방 연결이 끊겼어요")
+            4 -> L.t("방장이 나를 내보냈어요")
             else -> return
         }
         if (type >= 3) Thread { leave() }.start()
         main.post {
             Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show()
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return@post
-            nm.createNotificationChannel(NotificationChannel("netplay", "와이파이 통신", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel("netplay", L.t("와이파이 통신"), NotificationManager.IMPORTANCE_DEFAULT))
             val n = android.app.Notification.Builder(ctx, "netplay")
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("와이파이 통신")
+                .setContentTitle(L.t("와이파이 통신"))
                 .setContentText(text)
                 .setAutoCancel(true)
                 .setTimeoutAfter(15000)

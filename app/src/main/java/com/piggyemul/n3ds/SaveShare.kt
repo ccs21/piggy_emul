@@ -24,7 +24,7 @@ object SaveShare {
     /** 이 기기들은 앱의 I/W 로그를 버려서, 진단은 파일(Android/data/<앱>/files/save-share.log)과 E 로그로. */
     private fun note(text: String) {
         Log.e(TAG, text)
-        try { logFile?.appendText("${java.util.Date()} $text\n") } catch (_: Exception) {}
+        try { logFile?.appendText("${java.util.Date()} ${text}\n") } catch (_: Exception) {}
     }
 
     fun link(context: Context, rom: Rom) {
@@ -34,13 +34,13 @@ object SaveShare {
             val id = tid.toULong(16)
             val hi = String.format("%08x", (id shr 32).toLong())
             val lo = String.format("%08x", (id and 0xFFFFFFFFu).toLong())
-            val azData = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/title/$hi/$lo/data")
+            val azData = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/title/${hi}/${lo}/data")
             val azDir = File(azData, "00000001")
             val azMeta = File(azData, "00000001.metadata")
             val zkBase = File(Library.dataDir(context, rom), "user/savedata")
             val zkDir = File(zkBase, tid.uppercase())
             val zkMeta = File(zkBase, tid.uppercase() + ".format")
-            note("link $tid az=${azData.path} [${azData.list()?.joinToString() ?: "없음"}] zk=${zkBase.path} [${zkBase.list()?.joinToString() ?: "없음"}]")
+            note("link ${tid} az=${azData.path} [${azData.list()?.joinToString() ?: L.t("없음")}] zk=${zkBase.path} [${zkBase.list()?.joinToString() ?: L.t("없음")}]")
             azData.mkdirs()
             zkBase.mkdirs()
             share(azDir, zkDir, directory = true)
@@ -48,7 +48,7 @@ object SaveShare {
             shareExtdata(context, rom)
         } catch (e: Exception) {
             // 세이브 공유가 안 돼도 게임은 켜져야 한다
-            note("save share failed for $tid: $e")
+            note("save share failed for ${tid}: ${e}")
         }
     }
 
@@ -59,10 +59,10 @@ object SaveShare {
      * 게임마다 extdata ID를 알 수 없어서, 양쪽에 있는 것을 모두 맞춘다.
      */
     private fun shareExtdata(context: Context, rom: Rom) {
-        val az = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/extdata")
+        val az = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/extdata")
         val zk = File(Library.dataDir(context, rom), "user/extdata")
         zk.mkdirs()
-        note("extdata az=[${az.listFiles()?.flatMap { h -> h.list()?.map { h.name + "/" + it } ?: emptyList() }?.joinToString() ?: "없음"}] zk=[${zk.list()?.joinToString() ?: "없음"}]")
+        note("extdata az=[${az.listFiles()?.flatMap { h -> h.list()?.map { h.name + "/" + it } ?: emptyList() }?.joinToString() ?: L.t("없음")}] zk=[${zk.list()?.joinToString() ?: L.t("없음")}]")
         // 포켓네이티브에만 있는 확장 세이브는 Azahar 자리로 옮긴다
         zk.listFiles()?.forEach { f ->
             val id = f.name
@@ -73,7 +73,7 @@ object SaveShare {
                 home.mkdirs()
                 if (user.exists()) user.deleteRecursively()
                 if (f.renameTo(user)) note("moved extdata ${f.path} -> ${user.path}")
-                val format = File(zk, "$id.format")
+                val format = File(zk, "${id}.format")
                 val meta = File(home, "metadata")
                 if (format.isFile && !java.nio.file.Files.isSymbolicLink(format.toPath()) && !meta.exists()) format.renameTo(meta)
             }
@@ -85,7 +85,7 @@ object SaveShare {
                 if (!user.isDirectory) return@forEach
                 val id = (hi.name + lo.name).uppercase()
                 share(user, File(zk, id), directory = true)
-                share(File(lo, "metadata"), File(zk, "$id.format"), directory = false)
+                share(File(lo, "metadata"), File(zk, "${id}.format"), directory = false)
             }
         }
     }
@@ -107,13 +107,13 @@ object SaveShare {
                 // 포켓네이티브 쪽이 비어 있으면 그냥 치운다(빈 쪽은 절대 이기지 않음)
                 !hasData(link) -> if (link.isDirectory) link.deleteRecursively() else link.delete()
                 !hasData(real) -> {
-                    if (real.exists()) real.renameTo(File(real.path + ".empty-$stamp"))
+                    if (real.exists()) real.renameTo(File(real.path + ".empty-${stamp}"))
                     if (!link.renameTo(real)) { note("could not move ${link.path}"); return }
                 }
                 // 둘 다 있으면 일반 실행(Azahar) 쪽이 이긴다. 리컴파일 모드는 게임을 켜기만 해도
                 // 새 확장 세이브를 만들어서 "최근 것"이 진짜 진행이 아니다. 다른 쪽은 지우지 않고 백업.
                 else -> {
-                    link.renameTo(File(link.path + ".zk-backup-$stamp"))
+                    link.renameTo(File(link.path + ".zk-backup-${stamp}"))
                     note("both had data: kept ${real.path}, moved ${link.path} aside")
                 }
             }
@@ -130,9 +130,9 @@ object SaveShare {
         if (file.isDirectory) file.walkTopDown().any { it.isFile && it.length() > 0 } else file.isFile && file.length() > 0
 
     private fun describe(file: File): String = when {
-        !file.exists() -> "없음"
-        file.isDirectory -> "폴더, 파일 ${file.walkTopDown().count { it.isFile }}개"
-        else -> "파일 ${file.length()}B"
+        !file.exists() -> L.t("없음")
+        file.isDirectory -> L.f("폴더, 파일 {0}개", file.walkTopDown().count { it.isFile })
+        else -> L.f("파일 {0}B", file.length())
     }
 
     private fun restoreBackup(real: File) {

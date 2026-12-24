@@ -11,8 +11,8 @@ object Banner {
     /** 롬에서 CBMD 원본을 꺼낸다(캐시 우선). 없거나 못 읽으면 null. 느리니 백그라운드에서 부를 것. */
     fun cbmd(context: Context, rom: Rom): ByteArray? {
         val id = rom.titleId ?: return null
-        val file = File(dir(context), "$id.cbmd")
-        val none = File(dir(context), "$id.none")
+        val file = File(dir(context), "${id}.cbmd")
+        val none = File(dir(context), "${id}.none")
         if (file.isFile) return try { file.readBytes() } catch (_: Exception) { null }
         if (none.isFile) return null
         val out = Rom.banner(context, rom.uri)?.takeIf { it.size >= 0x88 && String(it, 0, 4, Charsets.US_ASCII) == "CBMD" }
@@ -37,7 +37,7 @@ object Banner {
         val b = cbmd(context, rom)
         if (b == null) emptyList() else models(b)
     } catch (e: Throwable) {
-        BannerLog.write(context, "parse ${rom.titleId}: $e")
+        BannerLog.write(context, "parse ${rom.titleId}: ${e}")
         emptyList()
     }
 
@@ -131,7 +131,7 @@ object BannerLog {
         try {
             val f = File(context.getExternalFilesDir(null) ?: return, "banner.log")
             if (f.length() > 64 * 1024) f.delete()
-            f.appendText("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} $line\n")
+            f.appendText("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} ${line}\n")
         } catch (_: Exception) {
         }
     }

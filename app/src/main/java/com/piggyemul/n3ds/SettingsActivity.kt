@@ -28,16 +28,16 @@ open class SettingsActivity : RowsActivity() {
     companion object {
         /** 카테고리: id, 이름, 설명, 게임별로도 있는지. 사용자가 자주 만지는 것부터. */
         val CATEGORIES = listOf(
-            Triple("display", "디스플레이", "해상도, 화면 배치, 오른쪽 눈, FPS 표시") to true,
-            Triple("audio", "오디오", "음량, 소리 늘이기, 실시간 오디오") to true,
-            Triple("gamepad", "게임패드", "버튼 배치, 스틱 데드존, 가상 패드, 단축키") to true,
-            Triple("graphics", "그래픽", "Vulkan/OpenGL, GPU 드라이버, 셰이더") to true,
-            Triple("textures", "텍스처", "텍스처 교체(텍스처 팩), 텍스처 덤프") to true,
-            Triple("system", "시스템", "New 3DS 모드, 지역, 언어, 사용자 이름") to true,
-            Triple("performance", "성능", "게임 속도, CPU 클럭") to true,
-            Triple("mode", "실행 모드", "새 게임의 기본 실행 모드, 화면 방향") to false,
-            Triple("files", "파일", "롬 폴더, CIA 설치, 콘솔 키") to false,
-            Triple("about", "업데이트·정보", "업데이트 확인, 버전") to false,
+            Triple("display", L.t("디스플레이"), L.t("해상도, 화면 배치, 오른쪽 눈, FPS 표시")) to true,
+            Triple("audio", L.t("오디오"), L.t("음량, 소리 늘이기, 실시간 오디오")) to true,
+            Triple("gamepad", L.t("게임패드"), L.t("버튼 배치, 스틱 데드존, 가상 패드, 단축키")) to true,
+            Triple("graphics", L.t("그래픽"), L.t("Vulkan/OpenGL, GPU 드라이버, 셰이더")) to true,
+            Triple("textures", L.t("텍스처"), L.t("텍스처 교체(텍스처 팩), 텍스처 덤프")) to true,
+            Triple("system", L.t("시스템"), L.t("앱 언어, New 3DS 모드, 지역, 언어, 사용자 이름")) to true,
+            Triple("performance", L.t("성능"), L.t("게임 속도, CPU 클럭")) to true,
+            Triple("mode", L.t("실행 모드"), L.t("새 게임의 기본 실행 모드, 화면 방향")) to false,
+            Triple("files", L.t("파일"), L.t("롬 폴더, CIA 설치, 콘솔 키")) to false,
+            Triple("about", L.t("업데이트·정보"), L.t("업데이트 확인, 버전")) to false,
         )
 
         fun open(context: Context, category: String? = null, game: String? = null, gameName: String? = null) {
@@ -56,25 +56,25 @@ open class SettingsActivity : RowsActivity() {
         val cat = intent.getStringExtra("cat")
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         if (cat == null) {
-            page("설정", "${getString(R.string.app_name)} $version · 모든 게임에 적용")
+            page(L.t("설정"), L.f("{0} {1} · 모든 게임에 적용", getString(R.string.app_name), version))
             for ((info, _) in CATEGORIES) category(info.second, info.third) { open(this, info.first) }
             return
         }
         val title = CATEGORIES.first { it.first.first == cat }.first.second
-        page(title, if (game != null) "$gameName · 이 게임만" else "모든 게임에 적용")
+        page(title, if (game != null) L.f("{0} · 이 게임만", gameName) else L.t("모든 게임에 적용"))
         when (cat) {
             "display" -> {
                 opt(Options.RESOLUTION)
                 // 화면 배치: 화면이 둘인 기기는 안내 그림만, 하나인 기기는 방향과 배치(그림으로 미리보기)
                 if (LayoutPreview.dualScreen(this)) {
-                    section("화면 배치")
-                    note("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요.")
+                    section(L.t("화면 배치"))
+                    note(L.t("이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요."))
                     preview(LayoutPreview.Kind.DUAL, null)
                 } else {
-                    section("화면 배치")
-                    val orientations = listOf("auto" to "자동", "landscape" to "가로", "portrait" to "세로")
+                    section(L.t("화면 배치"))
+                    val orientations = listOf("auto" to L.t("자동"), "landscape" to L.t("가로"), "portrait" to L.t("세로"))
                     if (game == null) {
-                        row("기기 방향", "게임할 때 기기를 어떻게 들지 골라요.", { orientations.first { it.first == Library.orientation(this) }.second }) {
+                        row(L.t("기기 방향"), L.t("게임할 때 기기를 어떻게 들지 골라요."), { orientations.first { it.first == Library.orientation(this) }.second }) {
                             val i = orientations.indexOfFirst { it.first == Library.orientation(this) }
                             Library.prefs(this).edit().putString("orientation", orientations[(i + 1) % orientations.size].first).apply()
                         }
@@ -83,47 +83,47 @@ open class SettingsActivity : RowsActivity() {
                     preview(LayoutPreview.Kind.LANDSCAPE, Options.LAYOUT)
                     opt(Options.PORTRAIT_LAYOUT)
                     preview(LayoutPreview.Kind.PORTRAIT, Options.PORTRAIT_LAYOUT)
-                    section("기타")
+                    section(L.t("기타"))
                 }
                 opt(Options.RIGHT_EYE)
                 opt(Options.FILTER)
                 opt(Options.TEXTURE_FILTER)
                 opt(Options.VSYNC)
                 opt(Options.SHOW_FPS)
-                note("프레임 제한은 성능 › 게임 속도 제한(100% = 60fps)으로 정해요.")
+                note(L.t("프레임 제한은 성능 › 게임 속도 제한(100% = 60fps)으로 정해요."))
             }
             "audio" -> {
                 opt(Options.VOLUME)
                 opt(Options.STRETCH)
                 opt(Options.REALTIME)
-                note("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(뒤로가기, FN 또는 L3+R2) › 설정 › 바로 적용에 있어요.")
+                note(L.t("리컴파일 실행의 저지연 사운드·소리 타이밍은 게임 중 메뉴(뒤로가기, FN 또는 L3+R2) › 설정 › 바로 적용에 있어요."))
             }
             "gamepad" -> {
-                section("버튼 (일반·리컴파일 같이 적용)")
-                row(if (game == null) "버튼 맵핑" else "이 게임 버튼 맵핑", "3DS 버튼마다 기기 버튼·스틱 방향을 정해요.") {
+                section(L.t("버튼 (일반·리컴파일 같이 적용)"))
+                row(if (game == null) L.t("버튼 맵핑") else L.t("이 게임 버튼 맵핑"), L.t("3DS 버튼마다 기기 버튼·스틱 방향을 정해요.")) {
                     com.piggyemul.n3ds.input.ButtonMapActivity.open(this, "map", game, gameName)
                 }
-                if (game == null) row("단축키", "메뉴, 끝내기, 화면 바꾸기, 배속, 상태 저장 등") {
+                if (game == null) row(L.t("단축키"), L.t("메뉴, 끝내기, 화면 바꾸기, 배속, 상태 저장 등")) {
                     com.piggyemul.n3ds.input.ButtonMapActivity.open(this, "shortcuts")
                 }
                 opt(Options.DEAD_ZONE)
-                section("가상 패드 (일반·리컴파일 같이 적용)")
+                section(L.t("가상 패드 (일반·리컴파일 같이 적용)"))
                 padRows()
-                row(if (game == null) "버튼 배치 편집" else "이 게임 버튼 배치 편집",
-                    "버튼마다 위치·크기를 바꾸고, 여러 개를 골라 크기를 똑같이 맞춰요. 가로·세로 배치는 따로 저장돼요.") {
+                row(if (game == null) L.t("버튼 배치 편집") else L.t("이 게임 버튼 배치 편집"),
+                    L.t("버튼마다 위치·크기를 바꾸고, 여러 개를 골라 크기를 똑같이 맞춰요. 가로·세로 배치는 따로 저장돼요.")) {
                     com.piggyemul.n3ds.pad.PadEditActivity.open(this, game, gameName)
                 }
-                note(if (game == null) "모든 게임에 쓰는 배치예요. 게임별 배치를 따로 정한 게임은 그 배치를 써요. 일반 실행과 리컴파일 실행이 같은 배치를 써요."
-                    else "이 게임만의 배치예요. 정하지 않으면 공통 배치를 따라요. 리컴파일 실행의 게임 중 메뉴에서 옮긴 위치도 이 게임 배치로 저장돼 일반 실행에 그대로 나오고, 반대도 마찬가지예요.")
+                note(if (game == null) L.t("모든 게임에 쓰는 배치예요. 게임별 배치를 따로 정한 게임은 그 배치를 써요. 일반 실행과 리컴파일 실행이 같은 배치를 써요.")
+                    else L.t("이 게임만의 배치예요. 정하지 않으면 공통 배치를 따라요. 리컴파일 실행의 게임 중 메뉴에서 옮긴 위치도 이 게임 배치로 저장돼 일반 실행에 그대로 나오고, 반대도 마찬가지예요."))
             }
             "graphics" -> {
                 opt(Options.RENDERER)
-                row("GPU 드라이버", if (Drivers.systemLabel().contains("Adreno")) "Vulkan일 때 써요. Adreno용 Mesa Turnip이 앱에 들어 있어요." else "Vulkan일 때 써요.", { driverLabel() }) { nextDriver() }
+                row(L.t("GPU 드라이버"), if (Drivers.systemLabel().contains("Adreno")) L.t("Vulkan일 때 써요. Adreno용 Mesa Turnip이 앱에 들어 있어요.") else L.t("Vulkan일 때 써요."), { driverLabel() }) { nextDriver() }
                 if (game == null) {
-                    row("드라이버 설치", "드라이버 zip 파일을 고르면 설치하고 바로 선택해요.") {
+                    row(L.t("드라이버 설치"), L.t("드라이버 zip 파일을 고르면 설치하고 바로 선택해요.")) {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
                     }
-                    row("설치한 드라이버 지우기", "드라이버 설치로 넣은 드라이버를 기기에서 지워요. 내장 Turnip은 지울 수 없어요.") { removeDrivers() }
+                    row(L.t("설치한 드라이버 지우기"), L.t("드라이버 설치로 넣은 드라이버를 기기에서 지워요. 내장 Turnip은 지울 수 없어요.")) { removeDrivers() }
                 }
                 opt(Options.ASYNC_SHADERS)
                 opt(Options.SHADER_CACHE)
@@ -136,15 +136,16 @@ open class SettingsActivity : RowsActivity() {
                 opt(Options.CUSTOM_TEX)
                 opt(Options.PRELOAD_TEX)
                 opt(Options.DUMP_TEX)
-                section("폴더")
-                note("폴더 구조는 Azahar와 같아요. Azahar용 텍스처 팩을 그대로 넣으면 돼요.\n\n" +
-                    "교체: ${root.absolutePath}/load/textures/<게임 ID>/\n" +
-                    "덤프: ${root.absolutePath}/dump/textures/<게임 ID>/\n\n" +
-                    "덤프한 그림을 고쳐 쓸 때는 게임 ID 폴더를 pack.json과 함께 통째로 교체 폴더에 넣어 주세요.\n\n" +
-                    "게임 ID는 16자리예요(예: 00040000001B5000). PC에 연결하면 내부 저장소 › Android › data › $packageName › files 에서 보여요.\n" +
-                    "일반 실행에서만 써요.")
+                section(L.t("폴더"))
+                note(L.t("폴더 구조는 Azahar와 같아요. Azahar용 텍스처 팩을 그대로 넣으면 돼요.\n\n") +
+                    L.f("교체: {0}/load/textures/<게임 ID>/\n", root.absolutePath) +
+                    L.f("덤프: {0}/dump/textures/<게임 ID>/\n\n", root.absolutePath) +
+                    L.t("덤프한 그림을 고쳐 쓸 때는 게임 ID 폴더를 pack.json과 함께 통째로 교체 폴더에 넣어 주세요.\n\n") +
+                    L.f("게임 ID는 16자리예요(예: 00040000001B5000). PC에 연결하면 내부 저장소 › Android › data › {0} › files 에서 보여요.\n", packageName) +
+                    L.t("일반 실행에서만 써요."))
             }
             "system" -> {
+                if (game == null) row(L.t("앱 언어"), L.t("앱 화면에 쓰는 언어예요. 바꾸면 앱이 다시 켜져요."), { L.label(this) }) { L.pick(this) }
                 opt(Options.NEW3DS)
                 opt(Options.REGION)
                 opt(Options.LANGUAGE)
@@ -154,34 +155,34 @@ open class SettingsActivity : RowsActivity() {
                         Ui.load(this)
                         recreate()
                     }
-                    row("사용자 이름", "게임에 보이는 본체 이름이에요(최대 10자).", { Options.name(this) }) { editName() }
+                    row(L.t("사용자 이름"), L.t("게임에 보이는 본체 이름이에요(최대 10자)."), { Options.name(this) }) { editName() }
                 }
-                note("지역·언어·이름은 리컴파일 실행에도 처음 값으로 넘어가요. 게임 중 메뉴에서 바꾸면 그 게임은 바꾼 값을 써요.")
+                note(L.t("지역·언어·이름은 리컴파일 실행에도 처음 값으로 넘어가요. 게임 중 메뉴에서 바꾸면 그 게임은 바꾼 값을 써요."))
             }
             "performance" -> {
                 opt(Options.SPEED)
                 opt(Options.CPU_CLOCK)
                 opt(Options.SKIP_DUPLICATE)
-                note("메모리: New 3DS 모드를 켜면 게임이 쓸 수 있는 메모리가 늘어나요(시스템). 리컴파일 실행의 작은 텍스처 캐시 등은 게임 중 메뉴 › 고급 설정에 있어요.")
+                note(L.t("메모리: New 3DS 모드를 켜면 게임이 쓸 수 있는 메모리가 늘어나요(시스템). 리컴파일 실행의 작은 텍스처 캐시 등은 게임 중 메뉴 › 고급 설정에 있어요."))
             }
             "mode" -> {
-                row("기본 실행 모드", "게임별 설정이 없는 게임에 적용돼요.", { if (Library.global(this, "recompile", false)) "리컴파일 실행" else "일반 실행" }) {
+                row(L.t("기본 실행 모드"), L.t("게임별 설정이 없는 게임에 적용돼요."), { if (Library.global(this, "recompile", false)) L.t("리컴파일 실행") else L.t("일반 실행") }) {
                     Library.setGlobal(this, "recompile", !Library.global(this, "recompile", false))
                 }
             }
             "files" -> files()
             "about" -> {
-                row("버전", null, { version ?: "" }) {}
-                row("처음 설정 다시 하기", "국가·언어, 화면, 그래픽, 롬 폴더를 단계별로 정해요.") { SetupActivity.open(this) }
-                row("지금 업데이트 확인", "GitHub 릴리스(ccs21/piggy_emul)에서 받아요.") { Updater.check(this, force = true, then = null) }
-                row("앱·게임을 켤 때 자동 확인", null, { if (Library.global(this, "autoUpdate", true)) "켬" else "끔" }) {
+                row(L.t("버전"), null, { version ?: "" }) {}
+                row(L.t("처음 설정 다시 하기"), L.t("국가·언어, 화면, 그래픽, 롬 폴더를 단계별로 정해요.")) { SetupActivity.open(this) }
+                row(L.t("지금 업데이트 확인"), L.t("GitHub 릴리스(ccs21/piggy_emul)에서 받아요.")) { Updater.check(this, force = true, then = null) }
+                row(L.t("앱·게임을 켤 때 자동 확인"), null, { if (Library.global(this, "autoUpdate", true)) L.t("켬") else L.t("끔") }) {
                     Library.setGlobal(this, "autoUpdate", !Library.global(this, "autoUpdate", true))
                 }
-                section("오픈 소스")
-                row("소스 코드", "이 앱은 GPL-3.0 자유 소프트웨어예요. github.com/ccs21/piggy_emul") {
+                section(L.t("오픈 소스"))
+                row(L.t("소스 코드"), L.t("이 앱은 GPL-3.0 자유 소프트웨어예요. github.com/ccs21/piggy_emul")) {
                     try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/ccs21/piggy_emul"))) } catch (_: Exception) {}
                 }
-                row("오픈 소스 라이선스", "앱에 들어간 오픈 소스와 글꼴의 라이선스") { licenses() }
+                row(L.t("오픈 소스 라이선스"), L.t("앱에 들어간 오픈 소스와 글꼴의 라이선스")) { licenses() }
             }
         }
     }
@@ -189,19 +190,19 @@ open class SettingsActivity : RowsActivity() {
     /** 앱에 들어간 라이선스 파일 목록 → 고르면 전문. */
     private fun licenses() {
         val names = linkedMapOf(
-            "AZAHAR-LICENSE.txt" to "Azahar (일반 실행 코어, GPL-3.0)",
-            "AZAHAR-RF-LICENSE.txt" to "Azahar-RF (일반 실행 코어, GPL-3.0)",
-            "AZAHAR-THIRD-PARTY.txt" to "일반 실행 코어가 쓰는 라이브러리",
-            "POCKET-NATIVE-LICENSE.txt" to "Pocket Native (리컴파일 실행, MIT)",
-            "POCKET-NATIVE-CREDITS.md" to "Pocket Native 만든 사람들",
-            "POCKET-NATIVE-THIRD_PARTY_LICENSES.txt" to "리컴파일 실행이 쓰는 라이브러리",
-            "licenses/Mesa-Turnip-MIT.txt" to "Mesa Turnip 드라이버 (MIT)",
-            "fonts/MPLUSRounded1c-OFL.txt" to "M PLUS Rounded 1c 글꼴 (OFL)",
-            "POCKET-NATIVE-OFL-GowunDodum.txt" to "고운돋움 글꼴 (OFL)",
+            "AZAHAR-LICENSE.txt" to L.t("Azahar (일반 실행 코어, GPL-3.0)"),
+            "AZAHAR-RF-LICENSE.txt" to L.t("Azahar-RF (일반 실행 코어, GPL-3.0)"),
+            "AZAHAR-THIRD-PARTY.txt" to L.t("일반 실행 코어가 쓰는 라이브러리"),
+            "POCKET-NATIVE-LICENSE.txt" to L.t("Pocket Native (리컴파일 실행, MIT)"),
+            "POCKET-NATIVE-CREDITS.md" to L.t("Pocket Native 만든 사람들"),
+            "POCKET-NATIVE-THIRD_PARTY_LICENSES.txt" to L.t("리컴파일 실행이 쓰는 라이브러리"),
+            "licenses/Mesa-Turnip-MIT.txt" to L.t("Mesa Turnip 드라이버 (MIT)"),
+            "fonts/MPLUSRounded1c-OFL.txt" to L.t("M PLUS Rounded 1c 글꼴 (OFL)"),
+            "POCKET-NATIVE-OFL-GowunDodum.txt" to L.t("고운돋움 글꼴 (OFL)"),
         ).filterKeys { name -> try { assets.open(name).close(); true } catch (_: Exception) { false } }
         val files = names.keys.toList()
         android.app.AlertDialog.Builder(this, Ui.DIALOG)
-            .setTitle("오픈 소스 라이선스")
+            .setTitle(L.t("오픈 소스 라이선스"))
             .setItems(names.values.toTypedArray()) { _, which ->
                 val text = try { assets.open(files[which]).bufferedReader().readText() } catch (_: Exception) { "" }
                 val view = android.widget.TextView(this).apply {
@@ -210,10 +211,10 @@ open class SettingsActivity : RowsActivity() {
                 android.app.AlertDialog.Builder(this, Ui.DIALOG)
                     .setTitle(names.values.toList()[which])
                     .setView(android.widget.ScrollView(this).apply { addView(view) })
-                    .setPositiveButton("닫기", null)
+                    .setPositiveButton(L.t("닫기"), null)
                     .show()
             }
-            .setNegativeButton("닫기", null)
+            .setNegativeButton(L.t("닫기"), null)
             .show()
     }
 
@@ -229,7 +230,7 @@ open class SettingsActivity : RowsActivity() {
         val g = game
         row(opt.label, opt.help, {
             if (g == null) Options.label(opt, Options.global(this, opt))
-            else Options.own(this, g, opt)?.let { Options.label(opt, it) } ?: "공통 (${Options.label(opt, Options.global(this, opt))})"
+            else Options.own(this, g, opt)?.let { Options.label(opt, it) } ?: L.f("공통 ({0})", Options.label(opt, Options.global(this, opt)))
         }) { Options.next(this, g, opt) }
     }
 
@@ -241,14 +242,14 @@ open class SettingsActivity : RowsActivity() {
         val g = game
         val pad = com.piggyemul.n3ds.pad.Pad
         fun own() = pad.load(pad.fileFor(this, g))
-        val onLabel = { v: Boolean -> if (v) "켬" else "끔" }
-        val alphas = listOf(100f to "보통", 60f to "연하게", 160f to "진하게")
+        val onLabel = { v: Boolean -> if (v) L.t("켬") else L.t("끔") }
+        val alphas = listOf(100f to L.t("보통"), 60f to L.t("연하게"), 160f to L.t("진하게"))
         val alphaLabel = { v: Float -> alphas.firstOrNull { it.first == v }?.second ?: "${v.toInt()}%" }
-        row("가상 패드", "화면에 버튼을 그려 손가락으로 조작해요. 게임패드를 누르면 저절로 숨고, 화면을 터치하면 다시 나와요.", {
+        row(L.t("가상 패드"), L.t("화면에 버튼을 그려 손가락으로 조작해요. 게임패드를 누르면 저절로 숨고, 화면을 터치하면 다시 나와요."), {
             val v = own().on
             when {
                 v != null -> onLabel(v)
-                g != null -> "공통 (${onLabel(pad.on(this, null))})"
+                g != null -> L.f("공통 ({0})", onLabel(pad.on(this, null)))
                 else -> onLabel(true)
             }
         }) {
@@ -257,11 +258,11 @@ open class SettingsActivity : RowsActivity() {
                 f.on = if (g == null) !(f.on ?: true) else when (f.on) { null -> true; true -> false; false -> null }
             }
         }
-        row("가상 패드 진하기", "버튼이 게임 화면을 가리는 정도예요.", {
+        row(L.t("가상 패드 진하기"), L.t("버튼이 게임 화면을 가리는 정도예요."), {
             val v = own().alpha
             when {
                 v != null -> alphaLabel(v)
-                g != null -> "공통 (${alphaLabel(pad.alpha(this, null))})"
+                g != null -> L.f("공통 ({0})", alphaLabel(pad.alpha(this, null)))
                 else -> alphaLabel(100f)
             }
         }) {
@@ -277,12 +278,12 @@ open class SettingsActivity : RowsActivity() {
 
     private fun driverLabel(): String {
         val g = game
-        if (g != null && Options.ownDriver(this, g) == null) return "공통 (${driverName(Options.driver(this, null))})"
+        if (g != null && Options.ownDriver(this, g) == null) return L.f("공통 ({0})", driverName(Options.driver(this, null)))
         return driverName(Options.driver(this, g))
     }
 
     private fun driverName(id: String): String {
-        val system = "기기 기본 · ${Drivers.systemLabel()}".removeSuffix(" · 기기 기본")
+        val system = L.f("기기 기본 · {0}", Drivers.systemLabel()).removeSuffix(L.t(" · 기기 기본"))
         if (id == "system" || id.isEmpty()) return system
         return Drivers.list(this).firstOrNull { it.id == id }?.name ?: system
     }
@@ -290,13 +291,13 @@ open class SettingsActivity : RowsActivity() {
     /** 직접 설치한 드라이버를 골라 파일째 지운다. 그 드라이버를 쓰던 설정(공통·게임별)은 기기 기본으로. */
     private fun removeDrivers() {
         val mine = Drivers.list(this).filter { it.id != Drivers.BUNDLED }
-        if (mine.isEmpty()) { android.widget.Toast.makeText(this, "지울 드라이버가 없어요", android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (mine.isEmpty()) { android.widget.Toast.makeText(this, L.t("지울 드라이버가 없어요"), android.widget.Toast.LENGTH_SHORT).show(); return }
         val pick = BooleanArray(mine.size)
         android.app.AlertDialog.Builder(this, Ui.DIALOG)
-            .setTitle("지울 드라이버 고르기")
+            .setTitle(L.t("지울 드라이버 고르기"))
             .setMultiChoiceItems(mine.map { it.name }.toTypedArray(), pick) { _, i, on -> pick[i] = on }
-            .setNegativeButton("취소", null)
-            .setPositiveButton("지우기") { _, _ ->
+            .setNegativeButton(L.t("취소"), null)
+            .setPositiveButton(L.t("지우기")) { _, _ ->
                 val gone = mine.filterIndexed { i, _ -> pick[i] }.map { it.id }.toSet()
                 if (gone.isEmpty()) return@setPositiveButton
                 for (id in gone) Drivers.delete(this, id)
@@ -306,7 +307,7 @@ open class SettingsActivity : RowsActivity() {
                     if (k == Options.globalKey("driver")) e.putString(k, "system") else e.remove(k)
                 }
                 e.apply()
-                android.widget.Toast.makeText(this, "${gone.size}개 지웠어요", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, L.f("{0}개 지웠어요", gone.size), android.widget.Toast.LENGTH_SHORT).show()
                 refreshAll()
             }
             .show()
@@ -329,39 +330,39 @@ open class SettingsActivity : RowsActivity() {
     private fun editName() {
         val input = EditText(this).apply { setText(Options.name(this@SettingsActivity)); setSingleLine(); setTextColor(Ui.TEXT); setHintTextColor(Ui.MUTED) }
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("사용자 이름")
+            .setTitle(L.t("사용자 이름"))
             .setView(input)
-            .setPositiveButton("저장") { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
-            .setNegativeButton("취소", null)
+            .setPositiveButton(L.t("저장")) { _, _ -> Options.setName(this, input.text.toString().trim().ifEmpty { Options.NAME_DEFAULT }); refreshAll() }
+            .setNegativeButton(L.t("취소"), null)
             .show()
     }
 
     private fun files() {
-        section("롬 폴더")
+        section(L.t("롬 폴더"))
         for (tree in Library.romFolders(this)) {
-            row(folderName(tree), "누르면 목록에서 빼요(파일은 그대로).") {
+            row(folderName(tree), L.t("누르면 목록에서 빼요(파일은 그대로).")) {
                 AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                    .setMessage("${folderName(tree)} 폴더를 목록에서 뺄까요? 파일은 지워지지 않아요.")
-                    .setPositiveButton("빼기") { _, _ -> Library.removeRomFolder(this, tree); recreate() }
-                    .setNegativeButton("취소", null)
+                    .setMessage(L.f("{0} 폴더를 목록에서 뺄까요? 파일은 지워지지 않아요.", folderName(tree)))
+                    .setPositiveButton(L.t("빼기")) { _, _ -> Library.removeRomFolder(this, tree); recreate() }
+                    .setNegativeButton(L.t("취소"), null)
                     .show()
             }
         }
-        row("+ 롬 폴더 추가", "여러 폴더를 등록할 수 있어요.") {
+        row(L.t("+ 롬 폴더 추가"), L.t("여러 폴더를 등록할 수 있어요.")) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
         }
-        section("설치")
-        row("CIA 설치", "게임 업데이트·DLC·게임(.cia)을 설치해요. 일반 실행에서 쓰여요.") {
+        section(L.t("설치"))
+        row(L.t("CIA 설치"), L.t("게임 업데이트·DLC·게임(.cia)을 설치해요. 일반 실행에서 쓰여요.")) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 4)
         }
-        row("콘솔 키 (aes_keys.txt)", "암호화된 게임·CIA에 필요해요.", { if (Library.keysFile(this).isFile) "있음" else "없음" }) {
+        row(L.t("콘솔 키 (aes_keys.txt)"), L.t("암호화된 게임·CIA에 필요해요."), { if (Library.keysFile(this).isFile) L.t("있음") else L.t("없음") }) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
         }
     }
 
     private fun folderName(tree: Uri): String = try {
-        DocumentsContract.getTreeDocumentId(tree).substringAfterLast(':').ifEmpty { "SD카드" }
+        DocumentsContract.getTreeDocumentId(tree).substringAfterLast(':').ifEmpty { L.t("SD카드") }
     } catch (_: Exception) { tree.toString() }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
@@ -382,10 +383,10 @@ open class SettingsActivity : RowsActivity() {
             3 -> {
                 val id = try { Drivers.import(this, uri) } catch (e: Exception) { null }
                 if (id == null) {
-                    Toast.makeText(this, "드라이버 zip을 읽을 수 없어요 (meta.json 필요)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, L.t("드라이버 zip을 읽을 수 없어요 (meta.json 필요)"), Toast.LENGTH_LONG).show()
                 } else {
                     Options.setDriver(this, null, id)
-                    Toast.makeText(this, "설치하고 선택했어요", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.t("설치하고 선택했어요"), Toast.LENGTH_SHORT).show()
                 }
             }
             2 -> try {
@@ -394,9 +395,9 @@ open class SettingsActivity : RowsActivity() {
                     File(to.path + ".part").outputStream().use { input.copyTo(it) }
                     File(to.path + ".part").renameTo(to)
                 }
-                Toast.makeText(this, "콘솔 키를 넣었어요", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.t("콘솔 키를 넣었어요"), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                Toast.makeText(this, "읽을 수 없음: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, L.f("읽을 수 없음: {0}", e.message), Toast.LENGTH_LONG).show()
             }
         }
         refreshAll()

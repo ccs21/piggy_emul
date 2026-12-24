@@ -34,7 +34,7 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        getIntent().putExtra("lang", java.util.Locale.getDefault().getLanguage());
+        getIntent().putExtra("lang", com.piggyemul.n3ds.L.getLang());
         String orientation = getIntent().getStringExtra("orientation");
         if ("portrait".equals(orientation)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);

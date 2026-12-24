@@ -25,7 +25,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 context.startActivity(confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> {}
-            else -> Toast.makeText(context, "업데이트 설치 실패: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(context, L.t("업데이트 설치 실패: ") + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), Toast.LENGTH_LONG).show()
         }
     }
 }

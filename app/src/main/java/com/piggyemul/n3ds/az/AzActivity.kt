@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.az
 
+import com.piggyemul.n3ds.L as Tr
+
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
@@ -92,9 +94,9 @@ class AzActivity : Activity(), AzNative.Listener {
             driver?.name ?: "",
         )
         driverLabel = when {
-            driver == null -> "기기 기본 드라이버"
-            custom -> "드라이버: " + (driver.parentFile?.name ?: driver.name)
-            else -> "드라이버를 못 불러와 기기 기본으로 실행"
+            driver == null -> Tr.t("기기 기본 드라이버")
+            custom -> Tr.t("드라이버: ") + (driver.parentFile?.name ?: driver.name)
+            else -> Tr.t("드라이버를 못 불러와 기기 기본으로 실행")
         }
 
         val root = FrameLayout(this)
@@ -146,7 +148,7 @@ class AzActivity : Activity(), AzNative.Listener {
         setContentView(root)
         setFps(Options.on(this, gameKey, Options.SHOW_FPS))
         setPad()
-        status.text = if (notice != null) "$driverLabel\n$notice" else driverLabel
+        status.text = if (notice != null) "${driverLabel}\n${notice}" else driverLabel
         status.postDelayed({ if (status.text == driverLabel) status.visibility = View.GONE }, 4000)
         // 고른 드라이버를 이 기기에서 못 써서 다른 걸로 넘어갔으면 알려 주기(조용히 느려지지 않게)
         for (delay in longArrayOf(1500, 5000)) status.postDelayed({ noticeFallback() }, delay)
@@ -168,10 +170,10 @@ class AzActivity : Activity(), AzNative.Listener {
                     "!/proc/self/fd/" + rom!!.fd
                 }
                 "file" -> "!" + uri.path
-                else -> "!$source"
+                else -> "!${source}"
             }
         } catch (e: Exception) {
-            Log.e(TAG, "롬을 열 수 없음: $source", e)
+            Log.e(TAG, "롬을 열 수 없음: ${source}", e)
             null
         }
     }
@@ -253,7 +255,7 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun setFast(on: Boolean, quiet: Boolean = false) {
         fast = on
         AzNative.fastForward(on, fastPercent)
-        if (!quiet) toast(if (on) "배속: " + (if (fastPercent == 0.0) "무제한" else "${(fastPercent / 100).toInt()}배") else "배속: 끔")
+        if (!quiet) toast(if (on) Tr.t("배속: ") + (if (fastPercent == 0.0) Tr.t("무제한") else Tr.f("{0}배", (fastPercent / 100).toInt())) else Tr.t("배속: 끔"))
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -330,11 +332,11 @@ class AzActivity : Activity(), AzNative.Listener {
         val dual = secondDisplay() != null
         when (name) {
             "Menu" -> showMenu()
-            "Quit" -> confirm("끝내기", "게임을 끝낼까요?\n저장하지 않은 진행은 사라져요.", "끝내기") { quit() }
-            "Swap" -> if (dual) toast("화면이 둘인 기기에서는 바꿀 수 없어요") else { swapped = !swapped; AzNative.swapScreens(swapped, portrait) }
-            "OneScreen", "Layout" -> if (dual) toast("화면이 둘인 기기에서는 바꿀 수 없어요") else cycleLayout(name == "OneScreen", portrait)
-            "Dpad" -> { dpadAsCircle = !dpadAsCircle; toast(if (dpadAsCircle) "십자 버튼 = 슬라이드 패드" else "십자 버튼 = 십자 버튼") }
-            "RightStick" -> toast("일반 실행에서는 오른쪽 스틱이 늘 C 스틱이에요")
+            "Quit" -> confirm(Tr.t("끝내기"), Tr.t("게임을 끝낼까요?\n저장하지 않은 진행은 사라져요."), Tr.t("끝내기")) { quit() }
+            "Swap" -> if (dual) toast(Tr.t("화면이 둘인 기기에서는 바꿀 수 없어요")) else { swapped = !swapped; AzNative.swapScreens(swapped, portrait) }
+            "OneScreen", "Layout" -> if (dual) toast(Tr.t("화면이 둘인 기기에서는 바꿀 수 없어요")) else cycleLayout(name == "OneScreen", portrait)
+            "Dpad" -> { dpadAsCircle = !dpadAsCircle; toast(if (dpadAsCircle) Tr.t("십자 버튼 = 슬라이드 패드") else Tr.t("십자 버튼 = 십자 버튼")) }
+            "RightStick" -> toast(Tr.t("일반 실행에서는 오른쪽 스틱이 늘 C 스틱이에요"))
             "Fps" -> setFps(fps.visibility != View.VISIBLE)
             "FastForward" -> setFast(!fast)
             "SaveState" -> quickSave(1)
@@ -362,7 +364,7 @@ class AzActivity : Activity(), AzNative.Listener {
 
     private fun quickSave(slot: Int) {
         AzNative.saveState(slot)
-        toast("상태 저장: 슬롯 $slot")
+        toast(Tr.f("상태 저장: 슬롯 {0}", slot))
     }
 
     /** 게임이 막 켜졌을 때 불러오면 화면 연결과 겹쳐 튕길 수 있어서, 첫 화면이 그려지고 몇 초 뒤부터 허용. */
@@ -370,16 +372,16 @@ class AzActivity : Activity(), AzNative.Listener {
 
     private fun quickLoad(slot: Int) {
         if (android.os.SystemClock.uptimeMillis() < readyAt) {
-            toast("게임이 다 켜진 뒤에 불러올 수 있어요")
+            toast(Tr.t("게임이 다 켜진 뒤에 불러올 수 있어요"))
             return
         }
         val times = AzNative.saveStateTimes(SLOTS)
         if (times.getOrElse(slot - 1) { 0L } == 0L) {
-            toast("슬롯 $slot 은 비어 있어요")
+            toast(Tr.f("슬롯 {0} 은 비어 있어요", slot))
             return
         }
         AzNative.loadState(slot)
-        toast("상태 불러오기: 슬롯 $slot")
+        toast(Tr.f("상태 불러오기: 슬롯 {0}", slot))
     }
 
     /** 게임 메뉴(앱 설정과 같은 모양): 열려 있는 동안 게임은 멈춘다. */
@@ -404,13 +406,13 @@ class AzActivity : Activity(), AzNative.Listener {
             AzMenuActivity.LOAD -> quickLoad(slot)
             AzMenuActivity.RECOMPILE -> confirmRecompile()
             AzMenuActivity.AMIIBO -> data.getStringExtra("path")?.let { path ->
-                val ok = AzNative.loadAmiibo("!$path")
-                android.widget.Toast.makeText(this, if (ok) "amiibo를 올렸어요: " + java.io.File(path).nameWithoutExtension
-                    else "지금은 올릴 수 없어요. 게임이 amiibo를 찾을 때 다시 해 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+                val ok = AzNative.loadAmiibo("!${path}")
+                android.widget.Toast.makeText(this, if (ok) Tr.t("amiibo를 올렸어요: ") + java.io.File(path).nameWithoutExtension
+                    else Tr.t("지금은 올릴 수 없어요. 게임이 amiibo를 찾을 때 다시 해 주세요."), android.widget.Toast.LENGTH_SHORT).show()
             }
-            AzMenuActivity.AMIIBO_OFF -> { AzNative.removeAmiibo(); android.widget.Toast.makeText(this, "amiibo를 내렸어요", android.widget.Toast.LENGTH_SHORT).show() }
+            AzMenuActivity.AMIIBO_OFF -> { AzNative.removeAmiibo(); android.widget.Toast.makeText(this, Tr.t("amiibo를 내렸어요"), android.widget.Toast.LENGTH_SHORT).show() }
             AzMenuActivity.QUIT -> quit()
-            AzMenuActivity.RESET -> confirm("재시작", "게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.", "재시작") { AzNative.reset() }
+            AzMenuActivity.RESET -> confirm(Tr.t("재시작"), Tr.t("게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요."), Tr.t("재시작")) { AzNative.reset() }
         }
     }
 
@@ -460,8 +462,8 @@ class AzActivity : Activity(), AzNative.Listener {
     private fun noticeFallback() {
         if (fallbackShown || isFinishing) return
         val why = when (try { AzNative.rendererFallback() } catch (_: Throwable) { 0 }) {
-            1 -> "고른 드라이버를 이 기기에서 쓸 수 없어서 기기 기본 드라이버로 켰어요. 설정 › 그래픽 › GPU 드라이버를 확인해 주세요."
-            2 -> "Vulkan을 쓸 수 없어서 OpenGL ES로 켰어요. 설정 › 그래픽을 확인해 주세요."
+            1 -> Tr.t("고른 드라이버를 이 기기에서 쓸 수 없어서 기기 기본 드라이버로 켰어요. 설정 › 그래픽 › GPU 드라이버를 확인해 주세요.")
+            2 -> Tr.t("Vulkan을 쓸 수 없어서 OpenGL ES로 켰어요. 설정 › 그래픽을 확인해 주세요.")
             else -> return
         }
         fallbackShown = true
@@ -496,7 +498,7 @@ class AzActivity : Activity(), AzNative.Listener {
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton(yes) { _, _ -> chosen = true }
-            .setNegativeButton("취소", null)
+            .setNegativeButton(Tr.t("취소"), null)
             .setOnDismissListener {
                 holdPause = false
                 AzNative.pause(false)
@@ -511,9 +513,9 @@ class AzActivity : Activity(), AzNative.Listener {
         AzNative.pause(true)
         holdPause = true
         android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setTitle("리컴파일하기")
-            .setMessage("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?\n\n※ 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요. 게임 안에서 저장한 데이터는 이어서 쓸 수 있어요.")
-            .setPositiveButton("계속") { _, _ ->
+            .setTitle(Tr.t("리컴파일하기"))
+            .setMessage(Tr.t("이걸 누를 경우 게임이 종료됩니다.\n진행 중인 사항은 저장되지 않습니다.\n계속하시겠습니까?\n\n※ 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요. 게임 안에서 저장한 데이터는 이어서 쓸 수 있어요."))
+            .setPositiveButton(Tr.t("계속")) { _, _ ->
                 val source = intent.getStringExtra("rom")
                 if (source != null) {
                     val uri = Uri.parse(source)
@@ -526,7 +528,7 @@ class AzActivity : Activity(), AzNative.Listener {
                 }
                 finish()
             }
-            .setNegativeButton("취소", null)
+            .setNegativeButton(Tr.t("취소"), null)
             .setOnDismissListener { holdPause = false; AzNative.pause(false); hideBars() }
             .show()
     }
@@ -603,15 +605,15 @@ class AzActivity : Activity(), AzNative.Listener {
     }
 
     override fun onExit(result: Int) {
-        Log.i(TAG, "엔진 종료: $result")
+        Log.i(TAG, "엔진 종료: ${result}")
         runOnUiThread {
             if (isFinishing) return@runOnUiThread
             val why = exitReason(result)
             if (why == null) { quit(); return@runOnUiThread }
             android.app.AlertDialog.Builder(this)
-                .setTitle("게임을 켜지 못했어요")
+                .setTitle(Tr.t("게임을 켜지 못했어요"))
                 .setMessage(why)
-                .setPositiveButton("확인", null)
+                .setPositiveButton(Tr.t("확인"), null)
                 .setOnDismissListener { quit() }
                 .show()
         }
@@ -620,17 +622,17 @@ class AzActivity : Activity(), AzNative.Listener {
     /** Core::System::ResultStatus → 안내 문구. 정상 종료면 null. */
     private fun exitReason(result: Int): String? = when (result) {
         0, 16 -> null
-        1, 2, 4 -> "롬 파일을 읽지 못했어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요. (코드 $result)"
-        3 -> "롬 파일을 해석하지 못했어요. 암호화된 롬이면 키가 맞지 않을 수 있어요. (코드 3)"
-        5 -> "암호화된 롬을 풀 키가 없어요. 설정 › 파일 › 콘솔 키에서 aes_keys.txt를 넣어 주세요. (코드 5)"
-        6 -> "3DS 롬 형식이 아니에요. (코드 6)"
-        7 -> "GBA 가상 콘솔 게임은 지원하지 않아요. (코드 7)"
-        8, 9 -> "게임 패치(모드) 파일에 문제가 있어요. (코드 $result)"
-        10 -> "필요한 시스템 파일이 없어요. (코드 10)"
-        13 -> "New 3DS 전용 게임이에요. 게임별 설정 › 시스템 › New 3DS 모드를 켜 주세요. (코드 13)"
-        14 -> "에뮬레이션 중 오류가 났어요. (코드 14)"
-        17 -> "지난번 셰이더 준비 중에 멈췄어요. 다시 켜 보세요. (코드 17)"
-        else -> "알 수 없는 오류로 게임이 꺼졌어요. (코드 $result)"
+        1, 2, 4 -> Tr.f("롬 파일을 읽지 못했어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요. (코드 {0})", result)
+        3 -> Tr.t("롬 파일을 해석하지 못했어요. 암호화된 롬이면 키가 맞지 않을 수 있어요. (코드 3)")
+        5 -> Tr.t("암호화된 롬을 풀 키가 없어요. 설정 › 파일 › 콘솔 키에서 aes_keys.txt를 넣어 주세요. (코드 5)")
+        6 -> Tr.t("3DS 롬 형식이 아니에요. (코드 6)")
+        7 -> Tr.t("GBA 가상 콘솔 게임은 지원하지 않아요. (코드 7)")
+        8, 9 -> Tr.f("게임 패치(모드) 파일에 문제가 있어요. (코드 {0})", result)
+        10 -> Tr.t("필요한 시스템 파일이 없어요. (코드 10)")
+        13 -> Tr.t("New 3DS 전용 게임이에요. 게임별 설정 › 시스템 › New 3DS 모드를 켜 주세요. (코드 13)")
+        14 -> Tr.t("에뮬레이션 중 오류가 났어요. (코드 14)")
+        17 -> Tr.t("지난번 셰이더 준비 중에 멈췄어요. 다시 켜 보세요. (코드 17)")
+        else -> Tr.f("알 수 없는 오류로 게임이 꺼졌어요. (코드 {0})", result)
     }
 
     // ── 게임이 부르는 본체 글자 입력 창·Mii 선택(에뮬 스레드에서 불려 답이 올 때까지 기다림) ──
@@ -668,21 +670,21 @@ class AzActivity : Activity(), AzNative.Listener {
             val box = FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
             fun label(i: Int, default: String) = buttonText?.getOrNull(i)?.takeIf { it.isNotBlank() } ?: default
             var sent = false
-            fun send(button: Int) { if (!sent) { sent = true; done("$button\n${input.text}") } }
+            fun send(button: Int) { if (!sent) { sent = true; done("${button}\n${input.text}") } }
             val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                .setTitle("글자 입력")
+                .setTitle(Tr.t("글자 입력"))
                 .setView(box)
                 .setCancelable(false)
             if (!error.isNullOrEmpty()) b.setMessage(error)
             // 3DS 버튼 순서: 취소 | (잊어버림) | 확인. 확인 번호 = 버튼 수 - 1
             when (buttons) {
-                1 -> { b.setNegativeButton(label(0, "취소")) { _, _ -> send(0) }; b.setPositiveButton(label(1, "확인")) { _, _ -> send(1) } }
+                1 -> { b.setNegativeButton(label(0, Tr.t("취소"))) { _, _ -> send(0) }; b.setPositiveButton(label(1, Tr.t("확인"))) { _, _ -> send(1) } }
                 2 -> {
-                    b.setNegativeButton(label(0, "취소")) { _, _ -> send(0) }
-                    b.setNeutralButton(label(1, "잊어버렸어요")) { _, _ -> send(1) }
-                    b.setPositiveButton(label(2, "확인")) { _, _ -> send(2) }
+                    b.setNegativeButton(label(0, Tr.t("취소"))) { _, _ -> send(0) }
+                    b.setNeutralButton(label(1, Tr.t("잊어버렸어요"))) { _, _ -> send(1) }
+                    b.setPositiveButton(label(2, Tr.t("확인"))) { _, _ -> send(2) }
                 }
-                else -> b.setPositiveButton(label(0, "확인")) { _, _ -> send(0) }
+                else -> b.setPositiveButton(label(0, Tr.t("확인"))) { _, _ -> send(0) }
             }
             val dialog = b.create()
             dialog.setOnDismissListener { send(if (buttons in 1..2) buttons else 0); hideBars() }
@@ -693,14 +695,14 @@ class AzActivity : Activity(), AzNative.Listener {
 
     override fun miiSelect(cancel: Boolean, title: String?, names: Array<String>?, initial: Int): Int =
         ask(0) { done ->
-            val list = listOf("기본 Mii") + (names?.toList() ?: emptyList())
+            val list = listOf(Tr.t("기본 Mii")) + (names?.toList() ?: emptyList())
             var sent = false
             fun send(i: Int) { if (!sent) { sent = true; done(i) } }
             val b = android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                .setTitle(title?.takeIf { it.isNotBlank() } ?: "Mii 고르기")
+                .setTitle(title?.takeIf { it.isNotBlank() } ?: Tr.t("Mii 고르기"))
                 .setSingleChoiceItems(list.toTypedArray(), initial.coerceIn(0, list.size - 1)) { d, i -> send(i); d.dismiss() }
                 .setCancelable(false)
-            if (cancel) b.setNegativeButton("취소") { _, _ -> send(-1) }
+            if (cancel) b.setNegativeButton(Tr.t("취소")) { _, _ -> send(-1) }
             val dialog = b.create()
             dialog.setOnDismissListener { send(if (cancel) -1 else 0); hideBars() }
             dialog.show()
@@ -714,7 +716,7 @@ class AzActivity : Activity(), AzNative.Listener {
                 status.visibility = View.GONE
             } else {
                 status.visibility = View.VISIBLE
-                status.text = "셰이더 준비 중 $value/$max"
+                status.text = Tr.f("셰이더 준비 중 {0}/{1}", value, max)
             }
         }
     }

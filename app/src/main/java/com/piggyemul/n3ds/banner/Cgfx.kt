@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.banner
 
+import com.piggyemul.n3ds.L
+
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -17,9 +19,9 @@ object Cgfx {
         val head: Int
 
         init {
-            require(d.getInt(0) == 0x58464743) { "CGFX 아님" }
+            require(d.getInt(0) == 0x58464743) { L.t("CGFX 아님") }
             head = d.getShort(6).toInt() and 0xffff
-            require(d.getInt(head) == 0x41544144) { "DATA 없음" }
+            require(d.getInt(head) == 0x41544144) { L.t("DATA 없음") }
         }
 
         fun i(o: Int) = d.getInt(o)
@@ -69,7 +71,7 @@ object Cgfx {
         }
 
         fun bones(sk: Int): List<BBone> = dict(sk + 0x18).map { it.second }.sortedBy { i(it + 8) }.mapIndexed { n, o ->
-            require(i(o + 8) == n && i(o + 0xC) < n) { "뼈 순서" }
+            require(i(o + 8) == n && i(o + 0xC) < n) { L.t("뼈 순서") }
             val inv = FloatArray(16)
             for (r in 0 until 3) for (c in 0 until 4) inv[c * 4 + r] = f(o + 0xA4 + 4 * (r * 4 + c))
             inv[15] = 1f

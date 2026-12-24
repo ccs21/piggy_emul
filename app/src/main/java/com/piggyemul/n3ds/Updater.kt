@@ -61,15 +61,15 @@ object Updater {
                 prefs.edit().putLong("updateChecked", now).apply()
                 val current = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "0"
                 if (release == null || !newer(release.version, current)) {
-                    if (force) Toast.makeText(activity, if (release == null) "업데이트를 확인할 수 없습니다" else "최신 버전입니다 ($current)", Toast.LENGTH_SHORT).show()
+                    if (force) Toast.makeText(activity, if (release == null) L.t("업데이트를 확인할 수 없습니다") else L.f("최신 버전입니다 ({0})", current), Toast.LENGTH_SHORT).show()
                     then?.invoke()
                     return@post
                 }
                 AlertDialog.Builder(activity, Ui.DIALOG)
-                    .setTitle("새 버전 ${release.version}")
-                    .setMessage(release.notes.take(1200) + "\n\n받을 크기: ${release.size / 1048576} MB")
-                    .setPositiveButton(if (then != null) "업데이트 후 실행" else "업데이트") { _, _ -> download(activity, release, then) }
-                    .setNegativeButton(if (then != null) "이번엔 그냥 실행" else "나중에") { _, _ -> then?.invoke() }
+                    .setTitle(L.f("새 버전 {0}", release.version))
+                    .setMessage(L.section(release.notes).take(1200) + L.f("\n\n받을 크기: {0} MB", release.size / 1048576))
+                    .setPositiveButton(if (then != null) L.t("업데이트 후 실행") else L.t("업데이트")) { _, _ -> download(activity, release, then) }
+                    .setNegativeButton(if (then != null) L.t("이번엔 그냥 실행") else L.t("나중에")) { _, _ -> then?.invoke() }
                     .setOnCancelListener { then?.invoke() }
                     .show()
             }
@@ -123,9 +123,9 @@ object Updater {
         // 이 앱이 앱을 설치하도록 허용돼 있지 않으면 먼저 그 화면으로(돌아오면 다시 확인)
         if (!activity.packageManager.canRequestPackageInstalls()) {
             AlertDialog.Builder(activity, Ui.DIALOG)
-                .setTitle("설치 허용이 필요해요")
-                .setMessage("업데이트를 설치하려면 다음 화면에서 '이 출처 허용'(기기에 따라 '이 소스에서 가져온 앱 설치 허용')을 켜고 돌아와 주세요.")
-                .setPositiveButton("허용하러 가기") { _, _ ->
+                .setTitle(L.t("설치 허용이 필요해요"))
+                .setMessage(L.t("업데이트를 설치하려면 다음 화면에서 '이 출처 허용'(기기에 따라 '이 소스에서 가져온 앱 설치 허용')을 켜고 돌아와 주세요."))
+                .setPositiveButton(L.t("허용하러 가기")) { _, _ ->
                     Library.prefs(activity).edit().putBoolean("updateAfterAllow", true).apply()
                     try {
                         activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + activity.packageName)))
@@ -133,13 +133,13 @@ object Updater {
                         activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
                     }
                 }
-                .setNegativeButton(if (then != null) "이번엔 그냥 실행" else "나중에") { _, _ -> then?.invoke() }
+                .setNegativeButton(if (then != null) L.t("이번엔 그냥 실행") else L.t("나중에")) { _, _ -> then?.invoke() }
                 .setOnCancelListener { then?.invoke() }
                 .show()
             return
         }
         val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val dialog = AlertDialog.Builder(activity, Ui.DIALOG).setTitle("${release.version} 받는 중").setView(bar).setCancelable(false).show()
+        val dialog = AlertDialog.Builder(activity, Ui.DIALOG).setTitle(L.f("{0} 받는 중", release.version)).setView(bar).setCancelable(false).show()
         val main = Handler(Looper.getMainLooper())
         thread {
             val error = try {
@@ -147,9 +147,9 @@ object Updater {
                 get(release.apkUrl, apk) { p -> main.post { bar.progress = p } }
                 release.sha256Url?.let { url ->
                     val expected = URL(url).readText().trim().split(Regex("\\s+"))[0].lowercase()
-                    if (sha256(apk) != expected) throw Exception("받은 파일의 해시가 맞지 않습니다")
+                    if (sha256(apk) != expected) throw Exception(L.t("받은 파일의 해시가 맞지 않습니다"))
                 }
-                if (!sameSigner(activity, apk)) throw Exception("서명이 지금 앱과 다릅니다")
+                if (!sameSigner(activity, apk)) throw Exception(L.t("서명이 지금 앱과 다릅니다"))
                 install(activity, apk)
                 null
             } catch (e: Exception) {
@@ -158,7 +158,7 @@ object Updater {
             main.post {
                 dialog.dismiss()
                 if (error != null) {
-                    Toast.makeText(activity, "업데이트 실패: $error", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, L.f("업데이트 실패: {0}", error), Toast.LENGTH_LONG).show()
                     then?.invoke()
                 }
             }

@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.input
 
+import com.piggyemul.n3ds.L
+
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -35,14 +37,14 @@ class ButtonMapActivity : RowsActivity() {
     private fun own() = game?.let { B.load(B.gameFile(this, it)) }
 
     private fun map(gameName: String?) {
-        page("버튼 맵핑", if (game != null) "$gameName · 이 게임만 (일반·리컴파일 같이 적용)" else "모든 게임 (일반·리컴파일 같이 적용)")
-        note("3DS 버튼을 누르고, 쓸 기기 버튼이나 스틱 방향을 누르세요. 게임별로 정하지 않은 건 공통 맵핑을 따라요.")
+        page(L.t("버튼 맵핑"), if (game != null) L.f("{0} · 이 게임만 (일반·리컴파일 같이 적용)", gameName) else L.t("모든 게임 (일반·리컴파일 같이 적용)"))
+        note(L.t("3DS 버튼을 누르고, 쓸 기기 버튼이나 스틱 방향을 누르세요. 게임별로 정하지 않은 건 공통 맵핑을 따라요."))
         for ((input, label) in B.INPUTS) {
-            row(label, null, { valueOf(input) }) { capture("$label 에 쓸 버튼", single = true) { words -> setMap(input, words?.firstOrNull()) } }
+            row(label, null, { valueOf(input) }) { capture(L.f("{0} 에 쓸 버튼", label), single = true) { words -> setMap(input, words?.firstOrNull()) } }
         }
-        section("되돌리기")
-        row(if (game != null) "이 게임 맵핑 지우기 (공통 따름)" else "모두 기본값으로", null) {
-            confirm(if (game != null) "이 게임의 맵핑을 지우고 공통 맵핑을 따를까요?" else "버튼 맵핑을 모두 기본값으로 되돌릴까요?") {
+        section(L.t("되돌리기"))
+        row(if (game != null) L.t("이 게임 맵핑 지우기 (공통 따름)") else L.t("모두 기본값으로"), null) {
+            confirm(if (game != null) L.t("이 게임의 맵핑을 지우고 공통 맵핑을 따를까요?") else L.t("버튼 맵핑을 모두 기본값으로 되돌릴까요?")) {
                 if (game != null) B.save(B.gameFile(this, game!!), Buttons.Shared(), false)
                 else { val s = shared(); s.mapping.clear(); B.save(B.sharedFile(this), s, true) }
                 refreshAll()
@@ -55,10 +57,10 @@ class ButtonMapActivity : RowsActivity() {
         val own = own()
         val shared = shared()
         val mine = if (own != null) own.mapping[input] else shared.mapping[input]
-        fun label(word: String?) = word?.let { B.padByWord(it)?.label } ?: "없음"
-        if (mine != null) return if (mine == "Off") "끔" else B.padByKey(mine)?.label ?: mine
+        fun label(word: String?) = word?.let { B.padByWord(it)?.label } ?: L.t("없음")
+        if (mine != null) return if (mine == "Off") L.t("끔") else B.padByKey(mine)?.label ?: mine
         val under = B.bound(input, shared, emptyMap())
-        return if (own != null) "공통 (${label(under)})" else "기본 (${label(under)})"
+        return if (own != null) L.f("공통 ({0})", label(under)) else L.f("기본 ({0})", label(under))
     }
 
     private fun setMap(input: String, word: String?) {
@@ -77,28 +79,28 @@ class ButtonMapActivity : RowsActivity() {
     }
 
     private fun shortcuts() {
-        page("단축키", "모든 게임 (일반·리컴파일 같이 적용)")
-        row("배속 속도", "배속 단축키를 쓸 때 게임 속도", { B.fastLabel(B.fastSpeed(shared())) }) {
+        page(L.t("단축키"), L.t("모든 게임 (일반·리컴파일 같이 적용)"))
+        row(L.t("배속 속도"), L.t("배속 단축키를 쓸 때 게임 속도"), { B.fastLabel(B.fastSpeed(shared())) }) {
             val s = shared()
             val i = B.FAST_SPEEDS.indexOf(B.fastSpeed(s))
             s.fastForward = B.FAST_SPEEDS[(i + 1) % B.FAST_SPEEDS.size]
             B.save(B.sharedFile(this), s, true)
         }
-        note("단축키를 누르고 조합을 누르세요. 앞의 버튼을 누른 채 마지막 버튼을 누르면 돼요. FN은 기기의 뒤로/홈 버튼이에요.")
+        note(L.t("단축키를 누르고 조합을 누르세요. 앞의 버튼을 누른 채 마지막 버튼을 누르면 돼요. FN은 기기의 뒤로/홈 버튼이에요."))
         for (sc in B.SHORTCUTS) {
-            row(sc.label + if (sc.normalOnly) " · 일반 실행만" else "", null, { comboText(sc) }) {
+            row(sc.label + if (sc.normalOnly) L.t(" · 일반 실행만") else "", null, { comboText(sc) }) {
                 capture(sc.label, single = false) { words -> setShortcut(sc, words) }
             }
         }
-        section("되돌리기")
-        row("단축키 모두 기본값으로", null) {
-            confirm("단축키를 모두 기본값으로 되돌릴까요?") { val s = shared(); s.shortcuts.clear(); B.save(B.sharedFile(this), s, true); refreshAll() }
+        section(L.t("되돌리기"))
+        row(L.t("단축키 모두 기본값으로"), null) {
+            confirm(L.t("단축키를 모두 기본값으로 되돌릴까요?")) { val s = shared(); s.shortcuts.clear(); B.save(B.sharedFile(this), s, true); refreshAll() }
         }
     }
 
     private fun comboText(sc: Buttons.Shortcut): String {
         val list = B.combos(shared(), sc)
-        if (list.isEmpty()) return "없음"
+        if (list.isEmpty()) return L.t("없음")
         return list.joinToString(" / ") { c -> c.joinToString("+") { B.padByWord(it)?.label?.substringBefore('(') ?: it } }
     }
 
@@ -123,7 +125,7 @@ class ButtonMapActivity : RowsActivity() {
 
     private fun confirm(message: String, yes: () -> Unit) {
         AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-            .setMessage(message).setPositiveButton("확인") { _, _ -> yes() }.setNegativeButton("취소", null).show()
+            .setMessage(message).setPositiveButton(L.t("확인")) { _, _ -> yes() }.setNegativeButton(L.t("취소"), null).show()
     }
 
     /**
@@ -136,7 +138,7 @@ class ButtonMapActivity : RowsActivity() {
         val text = TextView(this).apply {
             setTextColor(Ui.TEXT); textSize = 18f
             val p = Ui.dp(this@ButtonMapActivity, 20); setPadding(p, p, p, p)
-            text = "기기 버튼이나 스틱을 누르세요…"
+            text = L.t("기기 버튼이나 스틱을 누르세요…")
             isFocusable = true; isFocusableInTouchMode = true
         }
         var dialog: AlertDialog? = null
@@ -171,9 +173,9 @@ class ButtonMapActivity : RowsActivity() {
         dialog = AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
             .setTitle(title)
             .setView(text)
-            .setNegativeButton("취소", null)
-            .setNeutralButton("기본값") { _, _ -> done(null) }
-            .setPositiveButton("끄기") { _, _ -> done(if (single) listOf("Off") else emptyList()) }
+            .setNegativeButton(L.t("취소"), null)
+            .setNeutralButton(L.t("기본값")) { _, _ -> done(null) }
+            .setPositiveButton(L.t("끄기")) { _, _ -> done(if (single) listOf("Off") else emptyList()) }
             .setOnKeyListener { _, code, e ->
                 val word = B.word(code) ?: return@setOnKeyListener false
                 if (e.repeatCount > 0) return@setOnKeyListener true

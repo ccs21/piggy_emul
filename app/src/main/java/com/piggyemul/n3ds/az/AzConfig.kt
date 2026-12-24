@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.az
 
+import com.piggyemul.n3ds.L
+
 import android.content.Context
 import com.piggyemul.n3ds.Library
 import com.piggyemul.n3ds.Options
@@ -49,7 +51,7 @@ object AzConfig {
         var notice: String? = null
         val new3ds = when (s(Options.NEW3DS)) {
             "1" -> true
-            "0" -> if (n3ds == 2) { notice = "이 게임은 New 3DS가 필요해서 New 3DS 모드로 켰어요"; true } else false
+            "0" -> if (n3ds == 2) { notice = L.t("이 게임은 New 3DS가 필요해서 New 3DS 모드로 켰어요"); true } else false
             else -> n3ds > 0
         }
         // 지역: 게임이 고른 지역을 지원하면 그 지역, 아니면 게임의 지역(자동)
@@ -73,7 +75,7 @@ object AzConfig {
             appendLine("use_hw_shader = 1")
             appendLine("shaders_accurate_mul = ${b(Options.ACCURATE_MUL)}")
             appendLine("use_vsync = ${b(Options.VSYNC)}")
-            appendLine("frame_limit = $speed")
+            appendLine("frame_limit = ${speed}")
             appendLine("use_skip_duplicate_frames = ${b(Options.SKIP_DUPLICATE)}")
             appendLine("disable_right_eye_render = ${b(Options.RIGHT_EYE)}")
             appendLine("filter_mode = ${b(Options.FILTER)}")
@@ -98,7 +100,7 @@ object AzConfig {
             appendLine("camera_inner_name = blank")
             appendLine("[System]")
             appendLine("is_new_3ds = ${if (new3ds) 1 else 0}")
-            appendLine("region_value = $region")
+            appendLine("region_value = ${region}")
         }
         File(user, "config").apply { mkdirs() }.resolve("config.ini").writeText(ini)
 

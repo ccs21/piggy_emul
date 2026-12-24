@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.pad
 
+import com.piggyemul.n3ds.L as Tr
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -70,8 +72,8 @@ object Pad {
 
     /** 편집기에 보이는 한글 이름. */
     val LABELS = mapOf(
-        "Circle pad" to "슬라이드 패드", "D-pad" to "십자 버튼", "C-stick" to "C 스틱", "ABXY" to "ABXY 버튼",
-        "Start" to "START", "Select" to "SELECT", "Menu" to "메뉴",
+        "Circle pad" to Tr.t("슬라이드 패드"), "D-pad" to Tr.t("십자 버튼"), "C-stick" to Tr.t("C 스틱"), "ABXY" to Tr.t("ABXY 버튼"),
+        "Start" to "START", "Select" to "SELECT", "Menu" to Tr.t("메뉴"),
     )
 
     fun parts(name: String): List<Part> = CONTROLS.firstOrNull { it.first == name }?.second ?: emptyList()

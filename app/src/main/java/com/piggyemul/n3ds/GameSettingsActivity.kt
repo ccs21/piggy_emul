@@ -13,8 +13,8 @@ class GameSettingsActivity : RowsActivity() {
         rom = Rom.read(this, uri, intent.getStringExtra("name"))
         page(rom.displayName, rom.titleId ?: rom.fileName)
 
-        section("리컴파일")
-        row("실행 모드", "리컴파일 실행: 처음 한 번 이 기기에서 리컴파일하고, 이후 빠르게 실행.\n일반 실행: 리컴파일 없이 JIT 엔진으로 바로 실행.", { modeLabel() }) {
+        section(L.t("리컴파일"))
+        row(L.t("실행 모드"), L.t("리컴파일 실행: 처음 한 번 이 기기에서 리컴파일하고, 이후 빠르게 실행.\n일반 실행: 리컴파일 없이 JIT 엔진으로 바로 실행."), { modeLabel() }) {
             // 전역 따름 → 리컴파일 → 일반 → 전역 따름
             val next: Boolean? = when {
                 !Library.hasOwn(this, rom, "recompile") -> true
@@ -24,57 +24,57 @@ class GameSettingsActivity : RowsActivity() {
             Library.setForGame(this, rom, "recompile", next)
             Library.applyMode(this, rom)
         }
-        row("리컴파일 상태", null, { if (Library.isBuilt(this, rom)) "완료" else "아직" }) {}
-        row("리컴파일 다시 하기", "다음 실행 때 처음부터 다시 리컴파일합니다. 세이브는 유지됩니다.") {
+        row(L.t("리컴파일 상태"), null, { if (Library.isBuilt(this, rom)) L.t("완료") else L.t("아직") }) {}
+        row(L.t("리컴파일 다시 하기"), L.t("다음 실행 때 처음부터 다시 리컴파일합니다. 세이브는 유지됩니다.")) {
             Library.deleteBuild(this, rom)
-            Toast.makeText(this, "다음 실행 때 다시 리컴파일합니다", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.t("다음 실행 때 다시 리컴파일합니다"), Toast.LENGTH_SHORT).show()
         }
 
-        row("리컴파일 결과 지우기", "게임을 다 했으면 리컴파일한 코드를 지워 용량을 비워요. 게임 세이브와 설정은 남고, 이 게임은 일반 실행으로 바뀝니다.",
-            { if (Library.isBuilt(this, rom)) "%.0f MB".format(Library.buildSize(this, rom) / 1048576.0) else "없음" }) {
+        row(L.t("리컴파일 결과 지우기"), L.t("게임을 다 했으면 리컴파일한 코드를 지워 용량을 비워요. 게임 세이브와 설정은 남고, 이 게임은 일반 실행으로 바뀝니다."),
+            { if (Library.isBuilt(this, rom)) "%.0f MB".format(Library.buildSize(this, rom) / 1048576.0) else L.t("없음") }) {
             if (!Library.isBuilt(this, rom) && Library.buildSize(this, rom) == 0L) {
-                Toast.makeText(this, "지울 리컴파일 결과가 없어요", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.t("지울 리컴파일 결과가 없어요"), Toast.LENGTH_SHORT).show()
                 return@row
             }
             android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                .setTitle("리컴파일 결과 지우기")
-                .setMessage("리컴파일한 코드를 지웁니다. 게임 세이브와 설정은 남아요.\n다시 리컴파일 모드로 하려면 처음부터 리컴파일해야 해요.\n지울까요?")
-                .setPositiveButton("지우기") { _, _ ->
+                .setTitle(L.t("리컴파일 결과 지우기"))
+                .setMessage(L.t("리컴파일한 코드를 지웁니다. 게임 세이브와 설정은 남아요.\n다시 리컴파일 모드로 하려면 처음부터 리컴파일해야 해요.\n지울까요?"))
+                .setPositiveButton(L.t("지우기")) { _, _ ->
                     Library.removeBuild(this, rom)
-                    Toast.makeText(this, "지웠어요. 이제 일반 실행으로 켜집니다.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.t("지웠어요. 이제 일반 실행으로 켜집니다."), Toast.LENGTH_SHORT).show()
                     recreate()
                 }
-                .setNegativeButton("취소", null)
+                .setNegativeButton(L.t("취소"), null)
                 .show()
         }
 
-        section("설정")
+        section(L.t("설정"))
         for ((info, perGame) in SettingsActivity.CATEGORIES) {
             if (!perGame) continue
             category(info.second, info.third) { SettingsActivity.open(this, info.first, rom.key, rom.displayName) }
         }
-        category("치트", "치트 켜고 끄기, 코드 추가, 치트 파일 가져오기") { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, rom.titleId, rom.displayName) }
-        note("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(FN 또는 L3+R2)에서 바꿔요.")
+        category(L.t("치트"), L.t("치트 켜고 끄기, 코드 추가, 치트 파일 가져오기")) { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, rom.titleId, rom.displayName) }
+        note(L.t("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(FN 또는 L3+R2)에서 바꿔요."))
 
-        section("설치된 업데이트·DLC")
+        section(L.t("설치된 업데이트·DLC"))
         val low = rom.titleId?.takeLast(8)?.lowercase()
         val titles = java.io.File(com.piggyemul.n3ds.az.AzConfig.userDir(this), "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title")
-        val update = low != null && java.io.File(titles, "0004000e/$low").isDirectory
-        val dlc = low != null && java.io.File(titles, "0004008c/$low").isDirectory
+        val update = low != null && java.io.File(titles, "0004000e/${low}").isDirectory
+        val dlc = low != null && java.io.File(titles, "0004008c/${low}").isDirectory
         note(when {
-            update && dlc -> "업데이트와 DLC가 설치돼 있어요."
-            update -> "업데이트가 설치돼 있어요."
-            dlc -> "DLC가 설치돼 있어요."
-            else -> "설치된 게 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요."
+            update && dlc -> L.t("업데이트와 DLC가 설치돼 있어요.")
+            update -> L.t("업데이트가 설치돼 있어요.")
+            dlc -> L.t("DLC가 설치돼 있어요.")
+            else -> L.t("설치된 게 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요.")
         })
 
-        section("게임")
-        row("실행", null) { Launch.playChecked(this, rom) }
+        section(L.t("게임"))
+        row(L.t("실행"), null) { Launch.playChecked(this, rom) }
     }
 
     private fun modeLabel(): String {
         val own = Library.hasOwn(this, rom, "recompile")
-        val mode = if (Library.recompile(this, rom)) "리컴파일 실행" else "일반 실행"
-        return if (own) mode else "공통 설정 따름 ($mode)"
+        val mode = if (Library.recompile(this, rom)) L.t("리컴파일 실행") else L.t("일반 실행")
+        return if (own) mode else L.f("공통 설정 따름 ({0})", mode)
     }
 }

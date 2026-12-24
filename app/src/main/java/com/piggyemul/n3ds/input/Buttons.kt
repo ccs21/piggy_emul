@@ -1,5 +1,7 @@
 package com.piggyemul.n3ds.input
 
+import com.piggyemul.n3ds.L
+
 import android.content.Context
 import android.view.KeyEvent
 import java.io.File
@@ -16,9 +18,9 @@ object Buttons {
     val INPUTS = listOf(
         "A" to "A", "B" to "B", "X" to "X", "Y" to "Y", "L" to "L", "R" to "R",
         "Start" to "START", "Select" to "SELECT", "ZL" to "ZL", "ZR" to "ZR",
-        "Up" to "십자 ↑", "Down" to "십자 ↓", "Left" to "십자 ←", "Right" to "십자 →",
-        "CircleUp" to "슬라이드 패드 ↑", "CircleDown" to "슬라이드 패드 ↓", "CircleLeft" to "슬라이드 패드 ←", "CircleRight" to "슬라이드 패드 →",
-        "CStickUp" to "C 스틱 ↑", "CStickDown" to "C 스틱 ↓", "CStickLeft" to "C 스틱 ←", "CStickRight" to "C 스틱 →",
+        "Up" to L.t("십자 ↑"), "Down" to L.t("십자 ↓"), "Left" to L.t("십자 ←"), "Right" to L.t("십자 →"),
+        "CircleUp" to L.t("슬라이드 패드 ↑"), "CircleDown" to L.t("슬라이드 패드 ↓"), "CircleLeft" to L.t("슬라이드 패드 ←"), "CircleRight" to L.t("슬라이드 패드 →"),
+        "CStickUp" to L.t("C 스틱 ↑"), "CStickDown" to L.t("C 스틱 ↓"), "CStickLeft" to L.t("C 스틱 ←"), "CStickRight" to L.t("C 스틱 →"),
     )
 
     /** 기기 키: 맵핑 이름(Key), 단축키 글자, 화면 이름. */
@@ -26,14 +28,14 @@ object Buttons {
     val PADS = listOf(
         Pad("A", "A", "A"), Pad("B", "B", "B"), Pad("X", "X", "X"), Pad("Y", "Y", "Y"),
         Pad("L", "L1", "L1"), Pad("R", "R1", "R1"), Pad("L2", "L2", "L2"), Pad("R2", "R2", "R2"),
-        Pad("L3", "L3", "L3(왼쪽 스틱 누름)"), Pad("R3", "R3", "R3(오른쪽 스틱 누름)"),
+        Pad("L3", "L3", L.t("L3(왼쪽 스틱 누름)")), Pad("R3", "R3", L.t("R3(오른쪽 스틱 누름)")),
         Pad("Select", "Select", "SELECT"), Pad("Start", "Start", "START"),
-        Pad("", "FN", "뒤로/홈(FN)"),
-        Pad("Up", "Up", "십자 ↑"), Pad("Down", "Down", "십자 ↓"), Pad("Left", "Left", "십자 ←"), Pad("Right", "Right", "십자 →"),
-        Pad("LeftStickUp", "LeftStickUp", "왼쪽 스틱 ↑"), Pad("LeftStickDown", "LeftStickDown", "왼쪽 스틱 ↓"),
-        Pad("LeftStickLeft", "LeftStickLeft", "왼쪽 스틱 ←"), Pad("LeftStickRight", "LeftStickRight", "왼쪽 스틱 →"),
-        Pad("RightStickUp", "RightStickUp", "오른쪽 스틱 ↑"), Pad("RightStickDown", "RightStickDown", "오른쪽 스틱 ↓"),
-        Pad("RightStickLeft", "RightStickLeft", "오른쪽 스틱 ←"), Pad("RightStickRight", "RightStickRight", "오른쪽 스틱 →"),
+        Pad("", "FN", L.t("뒤로/홈(FN)")),
+        Pad("Up", "Up", L.t("십자 ↑")), Pad("Down", "Down", L.t("십자 ↓")), Pad("Left", "Left", L.t("십자 ←")), Pad("Right", "Right", L.t("십자 →")),
+        Pad("LeftStickUp", "LeftStickUp", L.t("왼쪽 스틱 ↑")), Pad("LeftStickDown", "LeftStickDown", L.t("왼쪽 스틱 ↓")),
+        Pad("LeftStickLeft", "LeftStickLeft", L.t("왼쪽 스틱 ←")), Pad("LeftStickRight", "LeftStickRight", L.t("왼쪽 스틱 →")),
+        Pad("RightStickUp", "RightStickUp", L.t("오른쪽 스틱 ↑")), Pad("RightStickDown", "RightStickDown", L.t("오른쪽 스틱 ↓")),
+        Pad("RightStickLeft", "RightStickLeft", L.t("오른쪽 스틱 ←")), Pad("RightStickRight", "RightStickRight", L.t("오른쪽 스틱 →")),
     )
 
     fun padByKey(key: String) = PADS.firstOrNull { it.key == key && key.isNotEmpty() }
@@ -56,25 +58,25 @@ object Buttons {
     /** 단축키: 이름, 화면 이름, 기본 조합(엔진 Shortcut::defaults와 같음), 일반 실행에만 있는지. */
     class Shortcut(val name: String, val label: String, val defaults: List<List<String>>, val normalOnly: Boolean = false)
     val SHORTCUTS = listOf(
-        Shortcut("Menu", "게임 중 메뉴", listOf(listOf("FN"), listOf("L3", "R2"))),
-        Shortcut("Quit", "게임 끝내기", listOf(listOf("FN", "Start"), listOf("L3", "Start"))),
-        Shortcut("Swap", "위아래 화면 바꾸기", listOf(listOf("FN", "L1"), listOf("L3", "L1"), listOf("L2"))),
-        Shortcut("OneScreen", "한 화면만 보기", listOf(listOf("FN", "R1"), listOf("L3", "R1"))),
-        Shortcut("Layout", "화면 배치 바꾸기", emptyList()),
-        Shortcut("Dpad", "십자 버튼을 슬라이드 패드로", listOf(listOf("FN", "Select"), listOf("L3", "Select"))),
-        Shortcut("RightStick", "오른쪽 스틱 역할 바꾸기", listOf(listOf("R3"))),
-        Shortcut("Fps", "FPS 표시", emptyList()),
-        Shortcut("FastForward", "배속 켜기/끄기", emptyList()),
-        Shortcut("FastForwardHold", "배속 (누르고 있는 동안)", emptyList()),
-        Shortcut("SaveState", "상태 저장 (슬롯 1)", listOf(listOf("Select", "L1")), normalOnly = true),
-        Shortcut("LoadState", "상태 불러오기 (슬롯 1)", listOf(listOf("Select", "R1")), normalOnly = true),
+        Shortcut("Menu", L.t("게임 중 메뉴"), listOf(listOf("FN"), listOf("L3", "R2"))),
+        Shortcut("Quit", L.t("게임 끝내기"), listOf(listOf("FN", "Start"), listOf("L3", "Start"))),
+        Shortcut("Swap", L.t("위아래 화면 바꾸기"), listOf(listOf("FN", "L1"), listOf("L3", "L1"), listOf("L2"))),
+        Shortcut("OneScreen", L.t("한 화면만 보기"), listOf(listOf("FN", "R1"), listOf("L3", "R1"))),
+        Shortcut("Layout", L.t("화면 배치 바꾸기"), emptyList()),
+        Shortcut("Dpad", L.t("십자 버튼을 슬라이드 패드로"), listOf(listOf("FN", "Select"), listOf("L3", "Select"))),
+        Shortcut("RightStick", L.t("오른쪽 스틱 역할 바꾸기"), listOf(listOf("R3"))),
+        Shortcut("Fps", L.t("FPS 표시"), emptyList()),
+        Shortcut("FastForward", L.t("배속 켜기/끄기"), emptyList()),
+        Shortcut("FastForwardHold", L.t("배속 (누르고 있는 동안)"), emptyList()),
+        Shortcut("SaveState", L.t("상태 저장 (슬롯 1)"), listOf(listOf("Select", "L1")), normalOnly = true),
+        Shortcut("LoadState", L.t("상태 불러오기 (슬롯 1)"), listOf(listOf("Select", "R1")), normalOnly = true),
     )
 
     // ── 파일 ──
 
     /** 배속 속도(엔진 settings.fast_forward와 같은 값): 2·3·4배, 1000 = 제한 없음 */
     val FAST_SPEEDS = listOf(2, 3, 4, 1000)
-    fun fastLabel(speed: Int) = if (speed >= 1000) "무제한" else "${speed}배"
+    fun fastLabel(speed: Int) = if (speed >= 1000) L.t("무제한") else L.f("{0}배", speed)
     fun fastSpeed(s: Shared) = s.fastForward?.takeIf { it in FAST_SPEEDS } ?: 2
 
     class Shared(var fastForward: Int? = null, var layout: String? = null, val mapping: MutableMap<String, String> = sortedMapOf(), val shortcuts: MutableMap<String, List<String>> = sortedMapOf())
@@ -113,7 +115,7 @@ object Buttons {
         for ((k, v) in s.mapping) out.append(k).append(" = \"").append(v).append("\"\n")
         if (withShared) {
             out.append("\n[shortcuts]\n")
-            for ((k, v) in s.shortcuts) out.append(k).append(" = [").append(v.joinToString(", ") { "\"$it\"" }).append("]\n")
+            for ((k, v) in s.shortcuts) out.append(k).append(" = [").append(v.joinToString(", ") { "\"${it}\"" }).append("]\n")
         }
         f.parentFile?.mkdirs()
         val tmp = File(f.path + ".new")

@@ -34,7 +34,7 @@ object Library {
         val new = dataDir(context, rom)
         if (old.isDirectory && !new.exists()) {
             new.parentFile?.mkdirs()
-            if (!old.renameTo(new)) android.util.Log.e("PiggyLib", "could not move $old to $new")
+            if (!old.renameTo(new)) android.util.Log.e("PiggyLib", "could not move ${old} to ${new}")
         }
     }
     fun codeFile(context: Context, rom: Rom): File = File(File(context.filesDir, "code"), rom.key + ".so")
@@ -42,31 +42,31 @@ object Library {
     fun keysFile(context: Context): File = File(context.filesDir, "aes_keys.txt")
 
     // ── 게임별 설정 (전역 값 + 게임별 값, 게임별 값이 우선) ──
-    fun global(context: Context, key: String, default: Boolean) = prefs(context).getBoolean("global.$key", default)
-    fun setGlobal(context: Context, key: String, value: Boolean) = prefs(context).edit().putBoolean("global.$key", value).apply()
+    fun global(context: Context, key: String, default: Boolean) = prefs(context).getBoolean("global.${key}", default)
+    fun setGlobal(context: Context, key: String, value: Boolean) = prefs(context).edit().putBoolean("global.${key}", value).apply()
     fun forGame(context: Context, rom: Rom, key: String, default: Boolean): Boolean {
         val p = prefs(context)
-        val own = "game.${rom.key}.$key"
+        val own = "game.${rom.key}.${key}"
         return if (p.contains(own)) p.getBoolean(own, default) else global(context, key, default)
     }
-    fun hasOwn(context: Context, rom: Rom, key: String) = prefs(context).contains("game.${rom.key}.$key")
+    fun hasOwn(context: Context, rom: Rom, key: String) = prefs(context).contains("game.${rom.key}.${key}")
     fun setForGame(context: Context, rom: Rom, key: String, value: Boolean?) {
         val e = prefs(context).edit()
-        if (value == null) e.remove("game.${rom.key}.$key") else e.putBoolean("game.${rom.key}.$key", value)
+        if (value == null) e.remove("game.${rom.key}.${key}") else e.putBoolean("game.${rom.key}.${key}", value)
         e.apply()
     }
     fun globalStr(context: Context, key: String, default: String): String =
-        prefs(context).getString("global.$key", default) ?: default
-    fun setGlobalStr(context: Context, key: String, value: String) = prefs(context).edit().putString("global.$key", value).apply()
+        prefs(context).getString("global.${key}", default) ?: default
+    fun setGlobalStr(context: Context, key: String, value: String) = prefs(context).edit().putString("global.${key}", value).apply()
     /** 게임별 문자열 설정: key가 null(게임을 모를 때)이면 전역 값. */
     fun forGameStr(context: Context, gameKey: String?, key: String, default: String): String {
         val p = prefs(context)
-        val own = "game.$gameKey.$key"
+        val own = "game.${gameKey}.${key}"
         return if (gameKey != null && p.contains(own)) p.getString(own, default) ?: default else globalStr(context, key, default)
     }
     fun forGameKey(context: Context, gameKey: String?, key: String, default: Boolean): Boolean {
         val p = prefs(context)
-        val own = "game.$gameKey.$key"
+        val own = "game.${gameKey}.${key}"
         return if (gameKey != null && p.contains(own)) p.getBoolean(own, default) else global(context, key, default)
     }
 
@@ -138,10 +138,10 @@ object Library {
         var any = false
         for (folder in built) {
             val id = folder.name.removePrefix(".built-")
-            prefs(context).edit().remove("building.$id").apply()
+            prefs(context).edit().remove("building.${id}").apply()
             val target = File(gamesDir(context), id)
             target.mkdirs()
-            val code = File(File(context.filesDir, "code"), "$id.so")
+            val code = File(File(context.filesDir, "code"), "${id}.so")
             code.parentFile?.mkdirs()
             val so = File(folder, "title.so")
             if (so.isFile) {
@@ -199,19 +199,19 @@ object Library {
         for (tree in romFolders(context)) {
             try {
                 walk(context, tree, DocumentsContract.getTreeDocumentId(tree), 0) { uri, name, size ->
-                    val stamp = "$size"
+                    val stamp = "${size}"
                     val cached = cache.getString(uri.toString(), null)?.split('|', limit = 5)
                     val rom = if (cached != null && cached.size == 5 && cached[0] == "v3" && cached[1] == stamp) {
                         Rom(uri, name, cached[2].ifEmpty { null }, cached[3] == "1", cached[4].ifEmpty { null })
                     } else {
                         Rom.read(context, uri, name).also {
-                            edit.putString(uri.toString(), "v3|$stamp|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}|${(it.title ?: "").replace('|', ' ')}")
+                            edit.putString(uri.toString(), "v3|${stamp}|${it.titleId ?: ""}|${if (it.encrypted) 1 else 0}|${(it.title ?: "").replace('|', ' ')}")
                         }
                     }
                     found.add(rom)
                 }
             } catch (e: Exception) {
-                android.util.Log.w("Piggy", "롬 폴더를 읽을 수 없음: $tree", e)
+                android.util.Log.w("Piggy", "롬 폴더를 읽을 수 없음: ${tree}", e)
             }
         }
         edit.apply()
@@ -266,6 +266,6 @@ object Titles {
             return
         }
         to.mkdirs()
-        for (n in names) copy(context, "$path/$n", File(to, n))
+        for (n in names) copy(context, "${path}/${n}", File(to, n))
     }
 }

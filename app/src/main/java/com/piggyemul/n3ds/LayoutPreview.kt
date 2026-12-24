@@ -62,8 +62,8 @@ class LayoutPreview(context: Context) : View(context) {
                 val top = RectF(left, pad, left + dw, pad + half)
                 val bottom = RectF(left + dw * 0.08f, pad + half + 10 * density, left + dw * 0.92f, h - pad)
                 body(top); body(bottom)
-                screen(inset(top, 0.08f), TOP, "상단 화면: 메인", "3DS 위 화면")
-                screen(inset(bottom, 0.08f), BOTTOM, "하단 화면: 서브", "3DS 아래 화면 · 터치")
+                screen(inset(top, 0.08f), TOP, L.t("상단 화면: 메인"), L.t("3DS 위 화면"))
+                screen(inset(bottom, 0.08f), BOTTOM, L.t("하단 화면: 서브"), L.t("3DS 아래 화면 · 터치"))
             }
             Kind.LANDSCAPE -> {
                 val dw = minOf(w - 2 * pad, (h - 2 * pad) * 16f / 9f)
@@ -75,24 +75,24 @@ class LayoutPreview(context: Context) : View(context) {
                 val t = 400f / 240f
                 val b = 320f / 240f
                 when (layout) {
-                    "1" -> screen(fit(g, t, 0.5f, 0.5f, 1f), TOP, "위 화면만 크게", null)
+                    "1" -> screen(fit(g, t, 0.5f, 0.5f, 1f), TOP, L.t("위 화면만 크게"), null)
                     "3" -> {
                         val half = RectF(g.left, g.top, g.centerX(), g.bottom)
                         val rest = RectF(g.centerX(), g.top, g.right, g.bottom)
-                        screen(fit(half, t, 1f, 0.5f, 0.96f), TOP, "위", null)
-                        screen(fit(rest, b, 0f, 0.5f, 0.96f), BOTTOM, "아래", null)
+                        screen(fit(half, t, 1f, 0.5f, 0.96f), TOP, L.t("위"), null)
+                        screen(fit(rest, b, 0f, 0.5f, 0.96f), BOTTOM, L.t("아래"), null)
                     }
                     "2" -> {
                         val big = RectF(g.left, g.top, g.left + g.width() * 0.78f, g.bottom)
                         val small = RectF(big.right, g.top, g.right, g.bottom)
-                        screen(fit(big, t, 0.5f, 0.5f, 0.98f), TOP, "위", null)
-                        screen(fit(small, b, 0.5f, 1f, 0.94f), BOTTOM, "아래", null)
+                        screen(fit(big, t, 0.5f, 0.5f, 0.98f), TOP, L.t("위"), null)
+                        screen(fit(small, b, 0.5f, 1f, 0.94f), BOTTOM, L.t("아래"), null)
                     }
                     else -> {
                         val upper = RectF(g.left, g.top, g.right, g.centerY())
                         val lower = RectF(g.left, g.centerY(), g.right, g.bottom)
-                        screen(fit(upper, t, 0.5f, 1f, 0.96f), TOP, "위", null)
-                        screen(fit(lower, b, 0.5f, 0f, 0.96f), BOTTOM, "아래", null)
+                        screen(fit(upper, t, 0.5f, 1f, 0.96f), TOP, L.t("위"), null)
+                        screen(fit(lower, b, 0.5f, 0f, 0.96f), BOTTOM, L.t("아래"), null)
                     }
                 }
             }
@@ -109,13 +109,13 @@ class LayoutPreview(context: Context) : View(context) {
                     val top = RectF(g.centerX() - tw / 2, g.top + g.height() * 0.08f, g.centerX() + tw / 2, g.top + g.height() * 0.08f + tw * 240f / 400f)
                     val bw = tw * 320f / 400f
                     val bottom = RectF(g.centerX() - bw / 2, top.bottom + 4 * density, g.centerX() + bw / 2, top.bottom + 4 * density + bw * 240f / 320f)
-                    screen(top, TOP, "위", null); screen(bottom, BOTTOM, "아래", null)
+                    screen(top, TOP, L.t("위"), null); screen(bottom, BOTTOM, L.t("아래"), null)
                 } else {
                     // 꽉 차게: 두 화면 모두 폭에 맞춘다
                     val tw = g.width()
                     val top = RectF(g.left, g.top, g.right, g.top + tw * 240f / 400f)
                     val bottom = RectF(g.left, top.bottom, g.right, minOf(g.bottom, top.bottom + tw * 240f / 320f))
-                    screen(top, TOP, "위", null); screen(bottom, BOTTOM, "아래", null)
+                    screen(top, TOP, L.t("위"), null); screen(bottom, BOTTOM, L.t("아래"), null)
                 }
             }
         }
