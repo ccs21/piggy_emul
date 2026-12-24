@@ -115,6 +115,12 @@
             android:process=":builder"
             android:foregroundServiceType="dataSync" />
 
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="${applicationId}.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false">

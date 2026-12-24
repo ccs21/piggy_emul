@@ -2,9 +2,7 @@ package com.piggyemul.n3ds
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.PendingIntent
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -209,25 +207,14 @@ object Updater {
         return theirs.map { it.toCharsString() }.toSet() == ours.map { it.toCharsString() }.toSet()
     }
 
+    /**
+     * 기본 설치 관리자로 연다: 설치 확인 → 끝나면 "열기 / 완료" 화면이 나와 바로 다시 켤 수 있다.
+     * (앱이 직접 설치 세션을 만들면 설치 뒤 아무 화면 없이 닫혀 버린다.)
+     */
     private fun install(activity: Activity, apk: File) {
-        val installer = activity.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(activity.packageName)
-        // 이 앱이 설치한 적이 있으면 다음부터는 확인 창 없이 바로 바뀐다(Android 12+)
-        if (android.os.Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        // 설치가 끝나 새 앱이 뜨면 다시 열어 주기 위한 표시
-        Library.prefs(activity).edit().putLong("updating", System.currentTimeMillis()).apply()
-        val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            session.openWrite("piggy.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
-            }
-            val pending = PendingIntent.getBroadcast(
-                activity, id, Intent(activity, UpdateReceiver::class.java),
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            session.commit(pending.intentSender)
-        }
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(ApkProvider.uri(activity), "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        Handler(Looper.getMainLooper()).post { activity.startActivity(intent) }
     }
 }
