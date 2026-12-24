@@ -667,3 +667,4 @@ DLC 준비 중	Preparing DLC	DLCを準備中
 리컴파일용 업데이트·DLC 지우기	Delete update/DLC kept for recompile	リコンパイル用の更新データ・DLCを削除
 리컴파일 실행용으로 보관한 사본만 지워요. 일반 실행에 설치된 것은 그대로예요. 다음 실행 때 다시 리컴파일할지 물어봐요.	Deletes only the copies kept for recompile mode. What's installed for normal mode stays. You'll be asked about recompiling next time you play.	リコンパイル実行用に保存したコピーだけを削除します。通常実行にインストールしたものはそのままです。次回起動時にもう一度リコンパイルするか確認します。
 리컴파일 실행용으로 보관한 업데이트·DLC를 지울까요?\n다시 쓰려면 CIA를 한 번 더 설치하면 돼요.	Delete the update/DLC kept for recompile mode?\nTo use them again, install the CIA once more.	リコンパイル実行用に保存した更新データ・DLCを削除しますか?\nもう一度使うにはCIAを再インストールしてください。
+이 롬은 암호화가 되어있어서 바로 리컴파일 할 수 없습니다.\n복호화 후 복호화 된 롬을 기기 내부 저장소에 저장하고, 리컴파일을 진행 합니다.\n\n	This ROM is encrypted, so it can't be recompiled directly.\nIt will be decrypted, the decrypted ROM saved to the device's internal storage, and then recompiled.\n\n	このROMは暗号化されているため、そのままリコンパイルできません。\n復号したROMを本体の内部ストレージに保存してから、リコンパイルします。\n\n

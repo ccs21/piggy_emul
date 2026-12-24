@@ -90,7 +90,9 @@ class PrepareActivity : Activity() {
         asking = true
         title.text = L.f("{0}\n리컴파일 실행 모드", rom.displayName)
         bar.visibility = android.view.View.GONE
-        status.text = L.t("처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n") +
+        // 진짜 암호화된 롬(표시만 남은 풀린 롬은 Rom.encrypted가 false): 복호화 사본을 내장 저장소에 둔다는 안내
+        val encrypted = if (rom.encrypted) L.t("이 롬은 암호화가 되어있어서 바로 리컴파일 할 수 없습니다.\n복호화 후 복호화 된 롬을 기기 내부 저장소에 저장하고, 리컴파일을 진행 합니다.\n\n") else ""
+        status.text = encrypted + L.t("처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n") +
             L.t("리컴파일하는 동안 진행률이 보이고, 끝나면 바로 게임이 켜져요.\n") +
             L.t("리컴파일이 끝나면 다음 실행부터 빠르게 켜져요.\n\n") +
             L.t("※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). ") +

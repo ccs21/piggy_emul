@@ -42532,7 +42532,7 @@ index 0000000..07bd8b7
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index cc9046d..8a7e70c 100644
+index cc9046d..698b7a9 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -30,10 +30,13 @@ mod font;
@@ -42696,7 +42696,19 @@ index cc9046d..8a7e70c 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -408,6 +498,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -345,6 +435,11 @@ pub fn run(mut args: Vec<String>) {
+         Some(coins) => zakuro_core::services::fs::set_play_coins(&data, coins),
+         None => menu::set_play_coins(zakuro_core::services::fs::play_coins(&data)),
+     }
++    // Piggy: what DLC the game will find, for the log
++    match &config.dlc_dir {
++        Some(dir) => log::info!("DLC from {}, {} title(s)", dir.display(), zakuro_core::services::dlc::scan(dir).len()),
++        None => log::info!("no DLC"),
++    }
+     let mut system = if download_play {
+         loader::empty(config)
+     } else {
+@@ -408,6 +503,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -42706,7 +42718,7 @@ index cc9046d..8a7e70c 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -478,6 +571,17 @@ pub fn run(mut args: Vec<String>) {
+@@ -478,6 +576,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -42724,7 +42736,7 @@ index cc9046d..8a7e70c 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -496,6 +600,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -496,6 +605,9 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
@@ -42734,7 +42746,7 @@ index cc9046d..8a7e70c 100644
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -548,6 +655,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -548,6 +660,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -42742,7 +42754,7 @@ index cc9046d..8a7e70c 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -603,22 +711,38 @@ pub fn run(mut args: Vec<String>) {
+@@ -603,22 +716,38 @@ pub fn run(mut args: Vec<String>) {
      let (save_at, load_at) = (state_at("ZAKURO_STATE_SAVE_AT"), state_at("ZAKURO_STATE_LOAD_AT"));
      // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
      let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
@@ -42785,7 +42797,7 @@ index cc9046d..8a7e70c 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -673,7 +797,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -673,7 +802,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -42803,7 +42815,7 @@ index cc9046d..8a7e70c 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -769,7 +902,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -769,7 +907,9 @@ pub fn run(mut args: Vec<String>) {
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
                      // adding cheats: the codes, a name for ones typed alone,
                      // then the menu's page of what goes in
@@ -42814,7 +42826,7 @@ index cc9046d..8a7e70c 100644
                      match (answered, button) {
                          (Typing::Cheats, 1) => {
                              let unnamed = cheats::lock().type_in(text);
-@@ -779,7 +914,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -779,7 +919,10 @@ pub fn run(mut args: Vec<String>) {
                                  menu.adding(&profile, &settings);
                              }
                          }
@@ -42826,7 +42838,7 @@ index cc9046d..8a7e70c 100644
                          (Typing::CheatName, 1) => {
                              cheats::lock().name(&text);
                              menu.adding(&profile, &settings);
-@@ -787,6 +925,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -787,6 +930,10 @@ pub fn run(mut args: Vec<String>) {
                          (Typing::CheatName, _) => (typing, typing_drawn, purpose) = (Some(cheats_keyboard(cheats::lock().draft(), &keys, touching)), false, Typing::Cheats),
                          _ => {}
                      }
@@ -42837,7 +42849,7 @@ index cc9046d..8a7e70c 100644
                  }
              }
              held = keys.clone();
-@@ -822,7 +964,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -822,7 +969,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -42849,7 +42861,7 @@ index cc9046d..8a7e70c 100644
              };
              held = keys.clone();
              match action {
-@@ -870,6 +1015,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -870,6 +1020,9 @@ pub fn run(mut args: Vec<String>) {
                      apply_options(&mut system, &game, &profile, &base_drops);
                      let advanced = Advanced::of(&game, &profile);
                      (most_skipped, shown_only, unlock) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only, advanced.unlock_frame_rate);
@@ -42859,7 +42871,7 @@ index cc9046d..8a7e70c 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1030,22 +1178,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1030,22 +1183,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -42892,7 +42904,7 @@ index cc9046d..8a7e70c 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1102,7 +1255,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1102,7 +1260,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -42918,7 +42930,7 @@ index cc9046d..8a7e70c 100644
              }
          }
          held = keys.clone();
-@@ -1285,7 +1455,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1285,7 +1460,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -42934,7 +42946,7 @@ index cc9046d..8a7e70c 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1309,6 +1486,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1309,6 +1491,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -42942,7 +42954,7 @@ index cc9046d..8a7e70c 100644
          ran += 1;
  
          counted += 1;
-@@ -1326,6 +1504,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1326,6 +1509,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -42952,7 +42964,7 @@ index cc9046d..8a7e70c 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1390,13 +1571,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1390,13 +1576,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -42974,7 +42986,7 @@ index cc9046d..8a7e70c 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1429,6 +1615,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1429,6 +1620,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -43002,7 +43014,7 @@ index cc9046d..8a7e70c 100644
          if let Some(limit) = slow {
              let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
              if took > limit {
-@@ -1460,8 +1667,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1460,8 +1672,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -43013,7 +43025,7 @@ index cc9046d..8a7e70c 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1627,7 +1836,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
+@@ -1627,7 +1841,9 @@ pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new(
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
  pub fn vulkan_driver(turnip: bool) -> (Option<PathBuf>, PathBuf) {
