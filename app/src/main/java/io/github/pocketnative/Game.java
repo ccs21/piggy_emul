@@ -96,6 +96,25 @@ public final class Game extends NativeActivity {
                 Log.e(TAG, "업데이트를 이을 수 없음", e);
             }
         }
+        // 시험용 엔진 스위치: adb로 Android/data/<앱>/files/env.txt 에 NAME=value 줄을 넣으면 엔진에 넘긴다(파일이 없으면 아무것도 안 함)
+        File external = getExternalFilesDir(null);
+        File env = external == null ? null : new File(external, "env.txt");
+        if (env != null && env.isFile()) {
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(env))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    line = line.trim();
+                    int eq = line.indexOf('=');
+                    if (line.isEmpty() || line.startsWith("#") || eq <= 0) {
+                        continue;
+                    }
+                    Os.setenv(line.substring(0, eq).trim(), line.substring(eq + 1).trim(), true);
+                    Log.i(TAG, "env.txt: " + line);
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "env.txt를 읽을 수 없음", e);
+            }
+        }
         // DLC: 게임 폴더의 dlc/ (엔진 기본값은 롬 옆 dlc/라 게임마다 따로 쓰려면 직접 알려 준다)
         File dlc = new File(folder, "dlc");
         try {
