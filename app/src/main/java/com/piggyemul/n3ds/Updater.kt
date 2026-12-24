@@ -21,9 +21,7 @@ import kotlin.concurrent.thread
  * 받은 APK는 지금 앱과 같은 서명이어야 설치한다.
  */
 object Updater {
-    private const val LIST = "https://api.github.com/repos/ccs21/piggy_emul/releases?per_page=30"
-    /** 이 앱의 APK 이름(다른 기종 앱의 릴리스와 구별). */
-    private val APK = Regex("PiggyDDDS-(\\d+\\.\\d+\\.\\d+)\\.apk")
+    private const val LATEST = "https://api.github.com/repos/ccs21/piggy_emul/releases/latest"
     private const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
 
     data class Release(val version: String, val notes: String, val apkUrl: String, val apkName: String, val size: Long, val sha256Url: String?)
@@ -78,37 +76,34 @@ object Updater {
         }
     }
 
-    /**
-     * 같은 저장소에 DS·GBA 앱 릴리스도 올라오므로 "latest" 하나만 보지 않고 최근 릴리스 목록에서
-     * 이 앱의 APK(PiggyDDDS-X.Y.Z.apk)가 든 가장 새 릴리스를 고른다. 버전은 APK 이름에서 읽는다.
-     */
     fun fetch(timeout: Int): Release? {
-        val c = URL(LIST).openConnection() as HttpURLConnection
+        val c = URL(LATEST).openConnection() as HttpURLConnection
         c.connectTimeout = timeout
         c.readTimeout = timeout
         c.setRequestProperty("Accept", "application/vnd.github+json")
         try {
             if (c.responseCode != 200) return null
-            val list = org.json.JSONArray(c.inputStream.bufferedReader().readText())
-            var best: Release? = null
-            for (r in 0 until list.length()) {
-                val json = list.getJSONObject(r)
-                if (json.optBoolean("draft") || json.optBoolean("prerelease")) continue
-                val assets = json.getJSONArray("assets")
-                for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    val name = a.getString("name")
-                    val version = APK.matchEntire(name)?.groupValues?.get(1) ?: continue
-                    if (best != null && !newer(version, best.version)) continue
-                    var sum: String? = null
-                    for (j in 0 until assets.length()) {
-                        val s = assets.getJSONObject(j)
-                        if (s.getString("name") == "$name.sha256") sum = s.getString("browser_download_url")
-                    }
-                    best = Release(version, json.optString("body", ""), a.getString("browser_download_url"), name, a.optLong("size"), sum)
-                }
+            val json = JSONObject(c.inputStream.bufferedReader().readText())
+            val assets = json.getJSONArray("assets")
+            var apk: JSONObject? = null
+            var sum: String? = null
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.getString("name").endsWith(".apk")) apk = a
             }
-            return best
+            apk ?: return null
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.getString("name") == apk.getString("name") + ".sha256") sum = a.getString("browser_download_url")
+            }
+            return Release(
+                json.getString("tag_name").removePrefix("v"),
+                json.optString("body", ""),
+                apk.getString("browser_download_url"),
+                apk.getString("name"),
+                apk.optLong("size"),
+                sum,
+            )
         } finally {
             c.disconnect()
         }
