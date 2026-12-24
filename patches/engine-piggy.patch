@@ -40244,7 +40244,7 @@ index c127cf4..1e76a57 100644
          system.cpu_writes_gpu(output.address, len, "y2r, nothing drawn there");
      } else if output.gap == 0 {
 diff --git a/engine/fs/src/lib.rs b/engine/fs/src/lib.rs
-index 0f42e87..7a5a100 100644
+index 0f42e87..d17d529 100644
 --- a/engine/fs/src/lib.rs
 +++ b/engine/fs/src/lib.rs
 @@ -75,6 +75,44 @@ pub enum FsError {
@@ -40310,7 +40310,20 @@ index 0f42e87..7a5a100 100644
          Ok(RomImage { path, map })
      }
  
-@@ -299,3 +343,25 @@ impl Title {
+@@ -168,7 +212,11 @@ impl Title {
+         let ncch_data = &data[ncch_offset as usize..];
+         let ncch = NcchHeader::parse(ncch_data)?;
+ 
+-        if !ncch.is_decrypted() && ncch.crypto_method() != 0 {
++        // Piggy: older tools decrypted the contents and left the "encrypted"
++        // flag set; judge by the contents, as the kit's decrypt does: an
++        // ExeFS whose first file is named in the clear, or a RomFS starting
++        // with its IVFC magic, is stored in the clear whatever the flag says
++        if !ncch.is_decrypted() && !contents_in_the_clear(ncch_data, &ncch) {
+             return Err(FsError::Encrypted(ncch.crypto_method()));
+         }
+         let need = ncch_offset + ncch.content_size.min(if ncch.has_romfs() { ncch.romfs_offset + ncch.romfs_size } else { ncch.exefs_offset + ncch.exefs_size });
+@@ -299,3 +347,41 @@ impl Title {
          )
      }
  }
@@ -40336,6 +40349,22 @@ index 0f42e87..7a5a100 100644
 +    }
 +}
 +
++
++
++/// whether an NCCH flagged encrypted is stored in the clear anyway: its
++/// ExeFS's first file named as a game's are, or without an ExeFS its RomFS
++/// starting with IVFC.
++fn contents_in_the_clear(ncch_data: &[u8], ncch: &NcchHeader) -> bool {
++    const PLAIN: [&[u8]; 4] = [b".code", b"banner", b"icon", b"logo"];
++    let at = if ncch.exefs_size > 0 { ncch.exefs_offset } else { ncch.romfs_offset } as usize;
++    let Some(start) = ncch_data.get(at..at + 8) else { return false };
++    if ncch.exefs_size > 0 {
++        let name = &start[..start.iter().position(|&b| b == 0).unwrap_or(8)];
++        PLAIN.contains(&name)
++    } else {
++        &start[..4] == b"IVFC"
++    }
++}
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
 index 0c9432e..9ad0316 100644
 --- a/engine/gpu/src/lib.rs

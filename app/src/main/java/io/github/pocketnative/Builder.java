@@ -134,7 +134,7 @@ public final class Builder extends Service {
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, L.t("게임 최적화"), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent().setClassName(this, "com.piggyemul.n3ds.MainActivity"), PendingIntent.FLAG_IMMUTABLE);
         shown = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(com.piggyemul.n3ds.R.drawable.ic_stat_build)
                 .setContentTitle(L.t("게임 최적화 중"))
                 .setContentIntent(open)
                 .setOngoing(true)
@@ -196,7 +196,7 @@ public final class Builder extends Service {
             shareLog(buildLog(games));
             String title = built == count ? L.f("{0} 최적화 완료", name) : L.f("{0} 최적화 실패", name);
             String words = failed.length() == 0 ? L.t("이제 바로 실행됩니다") : failed + L.t("로그: 다운로드 폴더의 piggy-build.log");
-            shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
+            shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(built == count ? com.piggyemul.n3ds.R.drawable.ic_stat_build_done : com.piggyemul.n3ds.R.drawable.ic_stat_build)
                     .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
             stopForeground(STOP_FOREGROUND_DETACH);
             manager.notify(SHOWN, shown.build());

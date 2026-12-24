@@ -158,8 +158,8 @@ object Library {
                 if (!File(folder, extra).exists()) Files.deleteAll(File(target, extra))
             }
             val copy = File(folder, "game.3ds")
-            // 암호화 표시만 남은 풀린 롬도 리컴파일 엔진은 그대로 못 읽으니(검은 화면·튕김) 사본을 남긴다
-            if (copy.exists() && rom.key == id && !rom.encrypted && !Rom.cryptoFlagged(context, rom.uri)) copy.delete()
+            // 암호화 표시만 남은 풀린 롬은 엔진이 내용(평문인지)을 보고 SD 원본을 그대로 읽는다(엔진 fs Title::open)
+            if (copy.exists() && rom.key == id && !rom.encrypted) copy.delete()
             // 빌드 결과(시스템 데이터, 아이콘, 이름, 셰이더 목록 등)를 게임 폴더로. 세이브(data/)는 유지.
             folder.listFiles()?.forEach { f ->
                 val to = File(target, f.name)

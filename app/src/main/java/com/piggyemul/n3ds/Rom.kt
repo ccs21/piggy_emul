@@ -36,40 +36,6 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             return Rom(uri, name, id, encrypted, title)
         }
 
-        /**
-         * 롬의 NCCH에 NoCrypto 표시가 없는지(진짜 암호화 + "암호화 표시만 남은 풀린 롬" 둘 다).
-         * 리컴파일 엔진은 이런 롬을 그대로 못 읽으므로 빌드가 만든 정리된 사본(game.3ds)을 써야 한다.
-         */
-        fun cryptoFlagged(context: Context, uri: Uri): Boolean = try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val first = ByteArray(0x200)
-                if (input.readNBytesCompat(first) < 0x200) return@use false
-                val magic = String(first, 0x100, 4, Charsets.US_ASCII)
-                val ncch = when (magic) {
-                    "NCSD" -> {
-                        val offset = ((first[0x120].toLong() and 0xFF) or ((first[0x121].toLong() and 0xFF) shl 8) or
-                            ((first[0x122].toLong() and 0xFF) shl 16) or ((first[0x123].toLong() and 0xFF) shl 24)) * 0x200
-                        var skip = offset - 0x200
-                        while (skip > 0) { val n = input.skip(skip); if (n <= 0) return@use false; skip -= n }
-                        ByteArray(0x200).also { if (input.readNBytesCompat(it) < 0x200) return@use false }
-                    }
-                    "NCCH" -> first
-                    else -> return@use false
-                }
-                String(ncch, 0x100, 4, Charsets.US_ASCII) == "NCCH" && (ncch[0x188 + 7].toInt() and 0x04) == 0
-            } ?: false
-        } catch (_: Exception) { false }
-
-        private fun java.io.InputStream.readNBytesCompat(buffer: ByteArray): Int {
-            var got = 0
-            while (got < buffer.size) {
-                val n = read(buffer, got, buffer.size - got)
-                if (n <= 0) break
-                got += n
-            }
-            return got
-        }
-
         /** 게임을 켤 때 쓰는 정보: 지역 잠금 비트(모르면 null), New 3DS 기능 여부(0 없음, 1 강화, 2 New 3DS 메모리 모드 필요). */
         fun details(context: Context, uri: Uri): Pair<Int?, Int> = try {
             context.contentResolver.openInputStream(uri)?.use { input ->
