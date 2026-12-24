@@ -1,5 +1,7 @@
 # Piggy DDDS
 
+**한국어** | [English](README.en.md) | [日本語](README.ja.md)
+
 저사양 안드로이드 기기용 3DS 에뮬레이터예요. 게임마다 실행 방식을 고를 수 있어요.
 
 - **일반 실행**(기본): 리컴파일 없이 바로 켜요. [Azahar](https://github.com/azahar-emu/azahar)(GPL-3.0) 코어를
@@ -10,6 +12,8 @@
 
 두 방식이 게임 세이브, 가상 패드 배치, 버튼 맵핑·단축키, 치트, amiibo를 함께 써요.
 상태 저장(세이브스테이트)은 방식마다 따로예요.
+
+앱 화면은 한국어·영어·일본어를 지원해요. 기기 언어를 따라가고, 설정 › 시스템 › 앱 언어에서 직접 고를 수도 있어요.
 
 ## 설치
 
@@ -45,6 +49,8 @@ bash scripts/check-apk.sh
 `PIGGY_KEY_ALIAS`로 해요. 없으면 디버그 키로 서명돼요.
 
 릴리스: `release/PiggyDDDS-X.Y.Z.apk`와 `release/notes-X.Y.Z.md`를 올리면 GitHub Actions가 릴리스 `vX.Y.Z`를 만들어요.
+
+번역: 앱 문구는 `tools/i18n/app.tsv`(한국어·영어·일본어)에 있고 `python3 tools/i18n/build.py`가 `app/src/main/assets/i18n/`을 만들어요.
 
 ## 라이선스
 
