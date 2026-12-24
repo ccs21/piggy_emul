@@ -153,6 +153,10 @@ object Library {
                 part.renameTo(code)
                 so.delete()
             }
+            // 이번 빌드에 업데이트·DLC가 없으면 전 빌드의 것도 치운다
+            for (extra in listOf("game.update.3ds", "dlc", "update.txt")) {
+                if (!File(folder, extra).exists()) Files.deleteAll(File(target, extra))
+            }
             val copy = File(folder, "game.3ds")
             if (copy.exists() && rom.key == id && !rom.encrypted) copy.delete()
             // 빌드 결과(시스템 데이터, 아이콘, 이름, 셰이더 목록 등)를 게임 폴더로. 세이브(data/)는 유지.

@@ -5122,7 +5122,7 @@ zj2w0c+1onQfA$u=Jd3#mMYGVY<yp$!P1TVxW0>-`cr#!GzWe|8|F^*Zg9XkBu3k{Y
 XqLBA7l$q53LtJvwN>Y^)#)1C_zdwn3
 
 diff --git a/android/src/builder.rs b/android/src/builder.rs
-index f136f53..1d07f49 100644
+index f136f53..f14396c 100644
 --- a/android/src/builder.rs
 +++ b/android/src/builder.rs
 @@ -161,7 +161,9 @@ extern "system" fn Java_io_github_pocketnative_Builder_build<'a>(mut env: JNIEnv
@@ -5163,6 +5163,28 @@ index f136f53..1d07f49 100644
              fetch: Some(&fetch),
              extras: picked.as_deref(),
          };
+@@ -222,3 +232,21 @@ extern "system" fn Java_io_github_pocketnative_Builder_build<'a>(mut env: JNIEnv
+         Err(error) => text(env, &error),
+     }
+ }
++
++/// Piggy: a DLC .cia unpacked into out (a game's dlc folder), as the engine
++/// reads add-on content: out/<DLC title id>/{tmd, <index>.romfs}. keys is
++/// the console's aes_keys.txt or empty. Answers the error, or null.
++#[no_mangle]
++extern "system" fn Java_io_github_pocketnative_Builder_unpackDlc<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, cia: JString<'a>, out: JString<'a>, keys: JString<'a>) -> jstring {
++    let outcome = (|| -> Result<(), String> {
++        let mut get = |s: &JString| env.get_string(s).map(String::from).map_err(|e| e.to_string());
++        let (cia, out, keys) = (get(&cia)?, get(&out)?, get(&keys)?);
++        let keys = if keys.is_empty() { None } else { Some(recomp3ds::decrypt::load_keys(Path::new(&keys))?) };
++        std::fs::create_dir_all(&out).map_err(|e| format!("{out}, {e}"))?;
++        recomp3ds::decrypt::unpack_dlc(Path::new(&cia), Path::new(&out), keys.as_ref()).map(|_| ())
++    })();
++    match outcome {
++        Ok(()) => std::ptr::null_mut(),
++        Err(error) => text(env, &error),
++    }
++}
 diff --git a/android/src/lib.rs b/android/src/lib.rs
 index 0ca55c6..4c20a60 100644
 --- a/android/src/lib.rs

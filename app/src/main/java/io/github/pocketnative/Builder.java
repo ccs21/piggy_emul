@@ -55,6 +55,34 @@ public final class Builder extends Service {
     /** the error, or null when it built. */
     private static native String build(String[] paths, int jobs, boolean precache, Builder listener);
 
+    /** Piggy: DLC .cia를 게임의 dlc 폴더에 엔진이 읽는 모양으로 푼다. 오류 문구, 성공이면 null. */
+    private static native String unpackDlc(String cia, String out, String keys);
+
+    /** 리컴파일하는 게임의 타이틀 ID(업데이트·DLC를 찾는 데 씀), 모르면 null. */
+    private String titleId;
+
+    /**
+     * 보관한 DLC(Extras)를 게임 폴더의 dlc/에 푼다. 전에 푼 것은 지우고 새로.
+     * 실패한 것은 오류 문구를 모아 돌려준다(없으면 null).
+     */
+    private String unpackDlcs(String game, File into, String keys) {
+        java.util.List<File> dlcs = com.piggyemul.n3ds.Extras.INSTANCE.dlcFiles(this, game);
+        Files.deleteAll(into);
+        if (dlcs.isEmpty()) {
+            return null;
+        }
+        StringBuilder failed = new StringBuilder();
+        for (File cia : dlcs) {
+            note("== unpacking the DLC " + cia.getName());
+            String error = unpackDlc(cia.getPath(), into.getPath(), keys == null ? "" : keys);
+            if (error != null) {
+                note(error);
+                failed.append(cia.getName()).append(": ").append(error).append('\n');
+            }
+        }
+        return failed.length() == 0 ? null : failed.toString();
+    }
+
     static final String LLVM = "18.1.8";
     /** the zip's SHA-256, it being a program the app runs, packed in the app. */
     private static String LLVM_SHA256 = null;
@@ -75,6 +103,25 @@ public final class Builder extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // DLC만 풀기(리컴파일해 둔 게임에 DLC를 새로 넣었을 때): 게임 폴더의 dlc/만 다시 만든다
+        if (intent != null && intent.getStringExtra("dlcOnly") != null && !busy) {
+            busy = true;
+            final ResultReceiver told = intent.getParcelableExtra("receiver");
+            final String game = intent.getStringExtra("titleId");
+            final File into = new File(intent.getStringExtra("dlcOnly"), "dlc");
+            final String keys = intent.getStringExtra("keys");
+            new Thread(() -> {
+                String error = unpackDlcs(game, into, keys);
+                Bundle done = new Bundle();
+                done.putString("error", error);
+                if (told != null) {
+                    told.send(FINISHED, done);
+                }
+                busy = false;
+                stopSelf();
+            }).start();
+            return START_NOT_STICKY;
+        }
         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
         if (busy || roms == null || roms.isEmpty()) {
             return START_NOT_STICKY;
@@ -94,6 +141,7 @@ public final class Builder extends Service {
                 .setOnlyAlertOnce(true);
         startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         String keys = intent.getStringExtra("keys");
+        titleId = intent.getStringExtra("titleId");
         int jobs = intent.getIntExtra("jobs", 1);
         precache = intent.getBooleanExtra("precache", true);
         File games = new File(intent.getStringExtra("games"));
@@ -251,7 +299,20 @@ public final class Builder extends Service {
                     }
                 }
             }
-            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath(), ""};
+            // 보관한 업데이트가 있으면 합쳐서 리컴파일한다(엔진이 고른 업데이트 목록 파일로 받음)
+            String picks = com.piggyemul.n3ds.Extras.INSTANCE.picks(this, titleId);
+            String picked = "";
+            int updateVersion = 0;
+            if (picks != null) {
+                File list = new File(work, "picks.txt");
+                try (OutputStream to = new FileOutputStream(list)) {
+                    to.write(picks.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                picked = list.getPath();
+                updateVersion = com.piggyemul.n3ds.Extras.INSTANCE.updateVersion(this, titleId);
+                note("== with the update kept for it, " + com.piggyemul.n3ds.Extras.INSTANCE.versionText(updateVersion));
+            }
+            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath(), picked};
             // 기기 리컴파일은 -O1(뒤에 오는 -O가 이김): -O2보다 컴파일이 훨씬 빠르고 clang 메모리도 적게 쓴다.
             try {
                 android.system.Os.setenv("PIGGY_OPT", optFlags, true);
@@ -274,6 +335,24 @@ public final class Builder extends Service {
             File romCopy = new File(kitOut, "roms/" + built[0].getName() + ".3ds");
             if (romCopy.isFile() && !romCopy.renameTo(new File(built[0], "game.3ds"))) {
                 note("could not move the decrypted game beside its build");
+            }
+            // 합친 업데이트는 게임 옆 game.update.3ds로(엔진이 game.3ds 옆에서 찾는다), 어떤 버전으로 만들었는지 기록
+            File updateCopy = new File(kitOut, "roms/" + built[0].getName() + ".update.3ds");
+            if (updateCopy.isFile() && !updateCopy.renameTo(new File(built[0], "game.update.3ds"))) {
+                return "could not move the update beside its build";
+            }
+            if (!updateCopy.isFile() && !new File(built[0], "game.update.3ds").isFile()) {
+                updateVersion = 0;
+            }
+            try (OutputStream stamp = new FileOutputStream(new File(built[0], "update.txt"))) {
+                stamp.write(Integer.toString(updateVersion).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            // DLC는 다시 리컴파일할 필요 없이 풀어 두기만 하면 엔진이 읽는다
+            if (titleId != null) {
+                String dlcError = unpackDlcs(titleId, new File(built[0], "dlc"), keys);
+                if (dlcError != null) {
+                    note("some DLC could not be unpacked: " + dlcError);
+                }
             }
             // which Pocket Native built it, for Update games to tell, there
             // before the launcher can take it
@@ -420,7 +499,15 @@ public final class Builder extends Service {
         if (line.startsWith("== ")) {
             String step = line.substring(3);
             String korean = STEPS.get(step);
-            show(korean != null ? L.t(korean) : step, 0, 0);
+            if (korean != null) {
+                show(L.t(korean), 0, 0);
+            } else if (step.startsWith("with its update, ") || step.startsWith("with the update kept for it, ")) {
+                show(L.f("업데이트 {0} 합치는 중", step.substring(step.lastIndexOf(' ') + 1)), 0, 0);
+            } else if (step.startsWith("unpacking the DLC ")) {
+                show(L.t("DLC 넣는 중"), 0, 0);
+            } else {
+                show(step, 0, 0);
+            }
         }
     }
 

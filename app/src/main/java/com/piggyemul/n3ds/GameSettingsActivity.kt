@@ -67,6 +67,18 @@ class GameSettingsActivity : RowsActivity() {
             dlc -> L.t("DLC가 설치돼 있어요.")
             else -> L.t("설치된 게 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요.")
         })
+        // 리컴파일 실행은 CIA 설치 때 보관한 것(Extras)을 쓴다. 1.2.0 전에 설치한 것은 보관돼 있지 않다.
+        val keptUpdate = Extras.updateVersion(this, rom.titleId)
+        val keptDlc = rom.titleId?.let { Extras.dlcFiles(this, it).size } ?: 0
+        if (keptUpdate != 0 || keptDlc > 0) {
+            val parts = listOfNotNull(
+                if (keptUpdate != 0) L.f("업데이트 {0}", Extras.versionText(keptUpdate)) else null,
+                if (keptDlc > 0) L.f("DLC {0}개", keptDlc) else null)
+            note(L.f("리컴파일 실행에도 반영돼요: {0}", parts.joinToString(", ")))
+        }
+        if ((update && keptUpdate == 0) || (dlc && keptDlc == 0)) {
+            note(L.t("리컴파일 실행에도 쓰려면 그 CIA를 한 번 더 설치해 주세요. 이 버전 전에 설치한 것은 리컴파일 실행용으로 보관돼 있지 않아요."))
+        }
 
         section(L.t("게임"))
         row(L.t("실행"), null) { Launch.playChecked(this, rom) }

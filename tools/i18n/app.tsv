@@ -649,3 +649,18 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 화면이 둘인 기기에서는 바꿀 수 없어요	Can't be changed on dual-screen devices	画面が2つある端末では変更できません
 확대할 때 픽셀 경계를 부드럽게 해요.	Smooths pixel edges when scaling up.	拡大するときにピクセルの境界をなめらかにします。
 확인	OK	OK
+({0}/{1}) {2}\n리컴파일 실행용으로 보관하는 중	({0}/{1}) {2}\nKeeping a copy for recompile mode	({0}/{1}) {2}\nリコンパイル実行用に保存中
+DLC {0}개	{0} DLC	DLC {0}個
+DLC 넣는 중	Adding DLC	DLCを追加中
+DLC 일부를 넣지 못했어요: {0}	Some DLC couldn't be added: {0}	一部のDLCを追加できませんでした: {0}
+DLC 준비 중	Preparing DLC	DLCを準備中
+다시 리컴파일	Recompile again	もう一度リコンパイル
+리컴파일 실행에도 반영돼요: {0}	Also used in recompile mode: {0}	リコンパイル実行にも反映されます: {0}
+리컴파일 실행에도 쓰려면 그 CIA를 한 번 더 설치해 주세요. 이 버전 전에 설치한 것은 리컴파일 실행용으로 보관돼 있지 않아요.	To use it in recompile mode too, install that CIA once more. CIAs installed before this version weren't kept for recompile mode.	リコンパイル実行でも使うには、そのCIAをもう一度インストールしてください。このバージョンより前にインストールしたものはリコンパイル実行用に保存されていません。
+리컴파일에 쓴 업데이트가 없어졌어요.\n다시 리컴파일할까요?	The update used for the recompile is gone.\nRecompile again?	リコンパイルに使った更新データがなくなりました。\nもう一度リコンパイルしますか?
+새로 설치한 DLC를 리컴파일 실행에 넣고 있어요. 잠시만요.	Adding newly installed DLC to recompile mode. One moment.	新しくインストールしたDLCをリコンパイル実行に追加しています。少々お待ちください。
+업데이트 {0}	Update {0}	更新データ {0}
+업데이트 {0} 합치는 중	Merging update {0}	更新データ {0} を組み込み中
+업데이트 반영	Apply update	更新データの反映
+업데이트({0})가 설치돼 있어요.\n리컴파일 실행에 반영하려면 다시 리컴파일해야 해요. 세이브는 그대로예요.\n지금 다시 리컴파일할까요?	An update ({0}) is installed.\nTo use it in recompile mode, the game needs to be recompiled again. Your saves stay as they are.\nRecompile now?	更新データ({0})がインストールされています。\nリコンパイル実行に反映するには、もう一度リコンパイルが必要です。セーブデータはそのままです。\n今すぐリコンパイルしますか?
+이번엔 그냥 실행	Just play this time	今回はそのまま起動

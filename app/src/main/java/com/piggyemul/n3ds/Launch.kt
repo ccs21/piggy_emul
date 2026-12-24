@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import java.io.File
 import android.net.Uri
 import com.piggyemul.n3ds.az.AzActivity
 import io.github.pocketnative.Builder
@@ -35,9 +36,69 @@ object Launch {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
+        } else if (Library.recompile(activity, rom)) {
+            checkExtras(activity, rom)
         } else {
             start(activity, rom)
         }
+    }
+
+    /**
+     * 리컴파일해 둔 게임: 그 뒤에 업데이트가 바뀌었으면 다시 리컴파일할지 묻고,
+     * 새 DLC가 있으면 게임 폴더에 풀어 둔 뒤 켠다.
+     */
+    private fun checkExtras(activity: Activity, rom: Rom) {
+        val folder = Library.gameDir(activity, rom)
+        val built = File(folder, "update.txt").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0
+        val kept = Extras.updateVersion(activity, rom.titleId)
+        if (kept != built) {
+            val message = if (kept != 0)
+                L.f("업데이트({0})가 설치돼 있어요.\n리컴파일 실행에 반영하려면 다시 리컴파일해야 해요. 세이브는 그대로예요.\n지금 다시 리컴파일할까요?", Extras.versionText(kept))
+            else
+                L.t("리컴파일에 쓴 업데이트가 없어졌어요.\n다시 리컴파일할까요?")
+            android.app.AlertDialog.Builder(activity, Ui.DIALOG)
+                .setTitle(L.t("업데이트 반영"))
+                .setMessage(message)
+                .setPositiveButton(L.t("다시 리컴파일")) { _, _ ->
+                    Library.deleteBuild(activity, rom)
+                    play(activity, rom)
+                }
+                .setNegativeButton(L.t("이번엔 그냥 실행")) { _, _ -> dlcThenStart(activity, rom) }
+                .setCancelable(false)
+                .show()
+            return
+        }
+        dlcThenStart(activity, rom)
+    }
+
+    /** 새로 넣은 DLC가 있으면 리컴파일 엔진이 읽는 모양으로 풀고(리컴파일은 다시 안 함) 켠다. */
+    private fun dlcThenStart(activity: Activity, rom: Rom) {
+        val folder = Library.gameDir(activity, rom)
+        if (!Extras.dlcStale(activity, rom.titleId, folder)) {
+            start(activity, rom)
+            return
+        }
+        val dialog = android.app.AlertDialog.Builder(activity, Ui.DIALOG)
+            .setTitle(L.t("DLC 준비 중"))
+            .setMessage(L.t("새로 설치한 DLC를 리컴파일 실행에 넣고 있어요. 잠시만요."))
+            .setCancelable(false)
+            .show()
+        val receiver = object : android.os.ResultReceiver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onReceiveResult(code: Int, data: android.os.Bundle) {
+                if (!activity.isFinishing) dialog.dismiss()
+                data.getString("error")?.let {
+                    android.widget.Toast.makeText(activity, L.f("DLC 일부를 넣지 못했어요: {0}", it.lineSequence().first()), android.widget.Toast.LENGTH_LONG).show()
+                }
+                start(activity, rom)
+            }
+        }
+        activity.startService(
+            Intent(activity, Builder::class.java)
+                .putExtra("dlcOnly", folder.path)
+                .putExtra("titleId", rom.titleId)
+                .putExtra("keys", Library.keysFile(activity).takeIf { it.isFile }?.path)
+                .putExtra("receiver", receiver)
+        )
     }
 
     /** 게임 목록·게임 설정에서 켤 때: 새 릴리스가 있으면 먼저 물어본다(최대 2초 기다림). */
@@ -67,6 +128,7 @@ object Launch {
             .putExtra("precache", true)
             .putExtra("games", Library.gamesDir(context).path)
             .putExtra("keys", Library.keysFile(context).takeIf { it.isFile }?.path)
+            .putExtra("titleId", rom.titleId)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (rom.uri.scheme == "content") build.clipData = ClipData.newRawUri("rom", rom.uri)
         context.startForegroundService(build)

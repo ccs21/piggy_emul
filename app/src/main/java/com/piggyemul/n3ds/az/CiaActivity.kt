@@ -56,6 +56,13 @@ class CiaActivity : Activity() {
                 val code = try {
                     contentResolver.openFileDescriptor(uri, "r")?.use { fd -> AzNative.installCia("!/proc/self/fd/" + fd.fd) } ?: 1
                 } catch (e: Exception) { 1 }
+                // 업데이트·DLC는 리컴파일 실행에도 쓰도록 한 부 보관한다(Extras)
+                if (code == 0) {
+                    runOnUiThread { status.text = L.f("({0}/{1}) {2}\n리컴파일 실행용으로 보관하는 중", n + 1, uris.size, name); bar.progress = 0 }
+                    com.piggyemul.n3ds.Extras.keep(this, uri) { done, total ->
+                        if (total > 0) runOnUiThread { bar.progress = (done * 1000 / total).toInt() }
+                    }
+                }
                 results.add("${name}: " + when (code) {
                     0 -> L.t("설치했어요")
                     1, 2 -> L.t("파일을 열 수 없어요")

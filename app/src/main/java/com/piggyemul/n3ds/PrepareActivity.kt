@@ -142,6 +142,7 @@ class PrepareActivity : Activity() {
             .putExtra("precache", true)
             .putExtra("games", Library.gamesDir(this).path)
             .putExtra("keys", Library.keysFile(this).takeIf { it.isFile }?.path)
+            .putExtra("titleId", rom.titleId)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         build.clipData = android.content.ClipData.newRawUri("rom", rom.uri)
         startForegroundService(build)
