@@ -40897,7 +40897,7 @@ index 600c446..1e49672 100644
      fn a_trimui_pad_is_found_under_spruceos() {
 diff --git a/frontend/src/ja.rs b/frontend/src/ja.rs
 new file mode 100644
-index 0000000..2576cfd
+index 0000000..39697fb
 --- /dev/null
 +++ b/frontend/src/ja.rs
 @@ -0,0 +1,751 @@
@@ -41157,7 +41157,7 @@ index 0000000..2576cfd
 +    ("Android's faster sound path, heard a little sooner. Try Off if there is no sound.", "Androidの速い音声経路で、少し早く聞こえます。音が出ないならオフに。"),
 +    ("Newest picture", "最新の画面だけ表示"),
 +    ("Sound sync", "音のタイミング"),
-+    ("Minus plays the sound sooner, for a picture ahead of its music. Too far minus and it may cut out.", "マイナスにすると音が早く出ます。画面が音より早いときに使います。下げすぎると音が途切れることがあります。"),
++    ("Minus plays the sound sooner, for a picture ahead of its music. Too far minus and it may cut out.", "マイナスで音が早く出ます。画面が音より早いときに。下げすぎると途切れます。"),
 +    ("Shows the newest picture at each refresh, so a late one never holds up the game and its sound. For rhythm games.", "画面が遅れてもゲームと音が止まらないよう、最新の画面だけ表示します。判定が大事なゲーム向け。"),
 +    ("Big top", "大きい上画面"),
 +    ("Swapped", "上下入れ替え"),
