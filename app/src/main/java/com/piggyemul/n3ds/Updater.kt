@@ -83,14 +83,19 @@ object Updater {
      * 이 앱의 APK(PiggyDDDS-X.Y.Z.apk)가 든 가장 새 릴리스를 고른다. 버전은 APK 이름에서 읽는다.
      */
     fun fetch(timeout: Int): Release? {
-        val c = URL(LIST).openConnection() as HttpURLConnection
-        c.connectTimeout = timeout
-        c.readTimeout = timeout
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        try {
-            if (c.responseCode != 200) return null
-            val list = org.json.JSONArray(c.inputStream.bufferedReader().readText())
-            var best: Release? = null
+        var best: Release? = null
+        // 다른 앱 릴리스가 많이 쌓여도 이 앱 것을 찾을 때까지 다음 쪽도 본다(최대 5쪽)
+        for (page in 1..5) {
+            val c = URL("$LIST&page=$page").openConnection() as HttpURLConnection
+            c.connectTimeout = timeout
+            c.readTimeout = timeout
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            val list = try {
+                if (c.responseCode != 200) return best
+                org.json.JSONArray(c.inputStream.bufferedReader().readText())
+            } finally {
+                c.disconnect()
+            }
             for (r in 0 until list.length()) {
                 val json = list.getJSONObject(r)
                 if (json.optBoolean("draft") || json.optBoolean("prerelease")) continue
@@ -108,10 +113,9 @@ object Updater {
                     best = Release(version, json.optString("body", ""), a.getString("browser_download_url"), name, a.optLong("size"), sum)
                 }
             }
-            return best
-        } finally {
-            c.disconnect()
+            if (best != null || list.length() < 30) break
         }
+        return best
     }
 
     fun newer(a: String, b: String): Boolean {

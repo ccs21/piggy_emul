@@ -42974,7 +42974,7 @@ index cc9046d..8a7e70c 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..2aa9c08 100644
+index 0b76b00..98d4f22 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -43494,7 +43494,7 @@ index 0b76b00..2aa9c08 100644
              if self.confirm == Some(index) {
                  let ask = match field {
                      Field::Quit => "Quit? Unsaved progress is lost",
-@@ -1833,70 +2028,92 @@ impl Menu {
+@@ -1833,70 +2028,100 @@ impl Menu {
                      Field::Block => "Block this player?",
                      Field::Blocked(_) => "Unblock this player?",
                      Field::Identity => "Make a new address?",
@@ -43569,6 +43569,14 @@ index 0b76b00..2aa9c08 100644
 +                }
 +                if !value.is_empty() {
 +                    let shown = shortened(canvas, BIG, &crate::ko::tr(&value), right - label_x - canvas.measure(BIG, &name) - 16.0);
++                    // Piggy: a help line running under the value (longer Japanese help,
++                    // a long folder) moves the value up to the name's line
++                    let left = right - canvas.measure_plain(BIG, &shown) - 8.0;
++                    let covered = lines.iter().enumerate().any(|(line, text)| {
++                        let top = ry + 49.0 + line as f32 * 22.0;
++                        top < value_y + 24.0 && top + 22.0 > value_y && label_x + canvas.measure_plain(SMALL, text) > left
++                    });
++                    let value_y = if covered { line_y } else { value_y };
 +                    bold(canvas, BIG, &shown, right, value_y, rgba(color, 255), true);
 +                }
 +            }
@@ -43619,7 +43627,7 @@ index 0b76b00..2aa9c08 100644
  /// the screen a start shows while it builds the shaders the game's list
  /// and the kit's precache list hold, how many of how many and about how
  /// long is left, before the game itself.
-@@ -1907,7 +2124,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+@@ -1907,7 +2132,7 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
      canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
      centred(canvas, BIG, "Preparing shaders", height / 2.0 - 40.0, TEXT);
      let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
@@ -43628,7 +43636,7 @@ index 0b76b00..2aa9c08 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -1934,6 +2151,9 @@ pub struct Status {
+@@ -1934,6 +2159,9 @@ pub struct Status {
      /// the game writing its saves, at the top right, for the power to stay
      /// on until they reached the card.
      pub saving: bool,
@@ -43638,7 +43646,7 @@ index 0b76b00..2aa9c08 100644
  }
  
  impl Status {
-@@ -1957,6 +2177,7 @@ impl Status {
+@@ -1957,6 +2185,7 @@ impl Status {
              note: note.map(str::to_owned),
              building: building.filter(|_| settings.show_building),
              saving: saving && settings.show_saving,
@@ -43646,7 +43654,7 @@ index 0b76b00..2aa9c08 100644
          };
          (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
      }
-@@ -1966,9 +2187,12 @@ impl Status {
+@@ -1966,9 +2195,12 @@ impl Status {
          let (top, bottom) = (height - 32.0, height - 8.0);
          let backing = rgba([0, 0, 0], 160);
          if let Some(note) = &self.note {
@@ -43662,7 +43670,7 @@ index 0b76b00..2aa9c08 100644
          }
          if let Some((building, (stand_ins, of))) = self.building {
              // the generic shaders a first run, or the first after an update,
-@@ -1981,13 +2205,22 @@ impl Status {
+@@ -1981,13 +2213,22 @@ impl Status {
              canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
              canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
          }
@@ -43691,7 +43699,7 @@ index 0b76b00..2aa9c08 100644
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2034,6 +2267,14 @@ fn saved_at(time: std::time::SystemTime) -> String {
+@@ -2034,6 +2275,14 @@ fn saved_at(time: std::time::SystemTime) -> String {
          tm
      };
      const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -43706,7 +43714,7 @@ index 0b76b00..2aa9c08 100644
      format!("{} {} {}:{:02} {}", MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday, (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2045,6 +2286,12 @@ fn clock() -> String {
+@@ -2045,6 +2294,12 @@ fn clock() -> String {
          libc::localtime_r(&now, &mut tm);
          tm
      };
@@ -43719,7 +43727,7 @@ index 0b76b00..2aa9c08 100644
      format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2095,6 +2342,31 @@ mod tests {
+@@ -2095,6 +2350,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  

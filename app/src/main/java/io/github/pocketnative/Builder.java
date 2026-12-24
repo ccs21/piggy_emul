@@ -418,8 +418,31 @@ public final class Builder extends Service {
         } catch (IOException ignored) {
         }
         if (line.startsWith("== ")) {
-            show(line.substring(3), 0, 0);
+            String step = line.substring(3);
+            String korean = STEPS.get(step);
+            show(korean != null ? L.t(korean) : step, 0, 0);
         }
+    }
+
+    /** 리컴파일 엔진이 영어로 알리는 단계 → 한국어 문구(화면 언어로 바꿔 보여 줌). */
+    private static final java.util.HashMap<String, String> STEPS = new java.util.HashMap<>();
+    static {
+        STEPS.put("copying its update", "업데이트 복사 중");
+        STEPS.put("copying the game", "게임 복사 중");
+        STEPS.put("decrypting the .cia", ".cia 복호화 중");
+        STEPS.put("decrypting the game", "게임 복호화 중");
+        STEPS.put("finding the game's shaders", "게임 셰이더 찾는 중");
+        STEPS.put("its update taken out of roms, it wasn't picked", "고르지 않은 업데이트는 뺐어요");
+        STEPS.put("making the system font", "시스템 글꼴 만드는 중");
+        STEPS.put("no Mii placeholder, Mii heads stay blank", "Mii 대체 데이터가 없어 Mii 얼굴은 비어 보여요");
+        STEPS.put("no icon or banner taken from the game", "게임에서 아이콘·배너를 가져오지 않았어요");
+        STEPS.put("none found, they get built as the game needs them", "찾은 셰이더가 없어요. 게임 중에 필요할 때 만들어요");
+        STEPS.put("putting Pocket Native together", "실행 파일 만드는 중");
+        STEPS.put("recompiling the game for the handheld", "게임을 이 기기에 맞게 리컴파일하는 중");
+        STEPS.put("the aes_keys.txt has no common key, no Mii parts from Nintendo's servers", "aes_keys.txt에 공통 키가 없어 Mii 부품은 받지 않아요");
+        STEPS.put("the console's Mii parts from Nintendo's servers, for Mii heads (experimental)", "Mii 얼굴용 부품을 받는 중(실험)");
+        STEPS.put("the game is in roms already", "게임이 이미 들어 있어요");
+        STEPS.put("with the places the handheld interpreted", "이 기기에서 해석했던 부분까지 포함");
     }
 
     synchronized void compiled(int done, int total) {

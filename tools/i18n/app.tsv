@@ -8,6 +8,7 @@
 % 는 쓸 수 없어요.	% is not allowed.	% は使えません。
 (이름 없음)	(No name)	(名前なし)
 + 롬 폴더 추가	+ Add ROM folder	+ ROMフォルダを追加
+.cia 복호화 중	Decrypting the .cia	.ciaを復号中
 100% = 원래 속도(60fps). 무제한은 배속처럼 돌아요.	100% = normal speed (60fps). Unlimited runs like fast-forward.	100% = 本来の速度(60fps)。無制限は早送りのように動きます。
 1배	1x	1倍
 2배	2x	2倍
@@ -49,6 +50,8 @@ Mesa Turnip {0} (내장)	Mesa Turnip {0} (built-in)	Mesa Turnip {0}(内蔵)
 Mesa Turnip 드라이버 (MIT)	Mesa Turnip driver (MIT)	Mesa Turnip ドライバ(MIT)
 Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요.	Mesa Turnip (built-in): an open-source driver for Adreno GPUs. Try it if the screen is broken or slow with the device default.	Mesa Turnip(内蔵): Adreno GPU用のオープンソースドライバです。端末標準で画面が崩れたり重いときに試してください。
 Mii 고르기	Choose a Mii	Miiを選ぶ
+Mii 대체 데이터가 없어 Mii 얼굴은 비어 보여요	No Mii placeholder, Mii heads stay blank	Miiの代替データがないため、Miiの顔は空白になります
+Mii 얼굴용 부품을 받는 중(실험)	Downloading Mii parts for Mii heads (experimental)	Miiの顔用パーツを取得中(実験的)
 New 3DS 모드	New 3DS mode	New 3DSモード
 New 3DS 모드, 지역, 언어, 사용자 이름	New 3DS mode, region, language, user name	New 3DSモード、地域、言語、ユーザー名
 New 3DS 전용 게임이에요. 게임별 설정 › 시스템 › New 3DS 모드를 켜 주세요. (코드 13)	This game is New 3DS only. Turn on Game settings › System › New 3DS mode. (Code 13)	New 3DS専用のゲームです。ゲーム別設定 › システム › New 3DSモードをオンにしてください。(コード13)
@@ -64,6 +67,7 @@ Xbox 배치는 A↔B, X↔Y를 바꿔요.	Xbox layout swaps A↔B and X↔Y.	Xbo
 Y / 길게 누르기	Y / long press	Y / 長押し
 \\ 는 쓸 수 없어요.	\\ is not allowed.	\\ は使えません。
 \n\n받을 크기: {0} MB	\n\nDownload size: {0} MB	\n\nダウンロードサイズ: {0} MB
+aes_keys.txt에 공통 키가 없어 Mii 부품은 받지 않아요	aes_keys.txt has no common key, so no Mii parts are downloaded	aes_keys.txtに共通キーがないため、Miiのパーツは取得しません
 amiibo 내리기	Remove amiibo	amiiboを外す
 amiibo 덤프 파일(.bin)을 골라 목록에 넣어요	Pick an amiibo dump file (.bin) to add to the list	amiiboダンプファイル(.bin)を選んでリストに追加します
 amiibo 덤프 파일이 아니에요	Not an amiibo dump file	amiiboダンプファイルではありません
@@ -128,6 +132,9 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 게임 ID는 16자리예요(예: 00040000001B5000). PC에 연결하면 내부 저장소 › Android › data › {0} › files 에서 보여요.\n	The game ID is 16 characters (e.g. 00040000001B5000). Connect to a PC and look in Internal storage › Android › data › {0} › files.\n	ゲームIDは16桁です(例: 00040000001B5000)。PCにつなぐと 内部ストレージ › Android › data › {0} › files に表示されます。\n
 게임 끝내기	Quit game	ゲーム終了
 게임 메뉴	Game menu	ゲームメニュー
+게임 복사 중	Copying the game	ゲームをコピー中
+게임 복호화 중	Decrypting the game	ゲームを復号中
+게임 셰이더 찾는 중	Finding the game's shaders	ゲームのシェーダーを探しています
 게임 속도 제한	Game speed limit	ゲーム速度制限
 게임 속도, CPU 클럭	Game speed, CPU clock	ゲーム速度、CPUクロック
 게임 속도가 떨어져도 소리를 원래 속도로 내요.	Plays sound at normal speed even when the game slows down.	ゲームが遅くなっても音を本来の速度で鳴らします。
@@ -144,10 +151,12 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 게임별 설정이 없는 게임에 적용돼요.	Applies to games without their own settings.	ゲーム別設定がないゲームに適用されます。
 게임에 그 언어가 없으면 게임이 다른 언어를 골라요.	If the game doesn't have that language, it picks another.	ゲームにその言語がなければ、ゲームが別の言語を選びます。
 게임에 보이는 본체 이름이에요(최대 10자).	The console name shown in games (up to 10 characters).	ゲームに表示される本体の名前です(最大10文字)。
+게임에서 아이콘·배너를 가져오지 않았어요	No icon or banner taken from the game	ゲームからアイコン・バナーを取り出しませんでした
 게임은 기본으로 "일반 실행"으로 켜져요. 고르면 바로 시작되고, 대부분의 게임은 이걸로 충분해요.	Games start in "Standard mode" by default. Pick a game and it starts right away; that's enough for most games.	ゲームは標準で「通常実行」で起動します。選ぶとすぐ始まり、ほとんどのゲームはこれで十分です。
 게임을 끝내고 리컴파일 모드로 바꿔요	Quits the game and switches to recompiled mode	ゲームを終了してリコンパイルモードに切り替えます
 게임을 끝낼까요?\n저장하지 않은 진행은 사라져요.	Quit the game?\nUnsaved progress will be lost.	ゲームを終了しますか?\n保存していない進行状況は失われます。
 게임을 다 했으면 리컴파일한 코드를 지워 용량을 비워요. 게임 세이브와 설정은 남고, 이 게임은 일반 실행으로 바뀝니다.	When you're done with the game, delete the recompiled code to free up space. Saves and settings stay, and this game switches to standard mode.	遊び終わったら、リコンパイルしたコードを削除して容量を空けます。セーブと設定は残り、このゲームは通常実行に戻ります。
+게임을 이 기기에 맞게 리컴파일하는 중	Recompiling the game for this device	ゲームをこの端末向けにリコンパイル中
 게임을 처음부터 다시 켜요. 저장 안 한 진행은 사라져요	Restarts the game from the beginning. Unsaved progress is lost	ゲームを最初から起動し直します。保存していない進行状況は失われます
 게임을 처음부터 다시 켤까요?\n저장하지 않은 진행은 사라져요.	Restart the game from the beginning?\nUnsaved progress will be lost.	ゲームを最初から起動し直しますか?\n保存していない進行状況は失われます。
 게임을 켜지 못했어요	Couldn't start the game	ゲームを起動できませんでした
@@ -157,6 +166,7 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 게임이 느려질 때 소리가 끊기는 대신 늘어나요.	When the game slows down, sound stretches instead of cutting out.	ゲームが遅くなったとき、音が途切れる代わりに伸びます。
 게임이 다 켜진 뒤에 불러올 수 있어요	Can be loaded once the game has fully started	ゲームが起動しきってから読み込めます
 게임이 쓰는 텍스처를 PNG로 저장해요. 텍스처 팩을 만들 때만 켜세요. 느려져요.	Saves the textures the game uses as PNG. Turn on only when making a texture pack. It's slower.	ゲームが使うテクスチャをPNGで保存します。テクスチャパックを作るときだけオンにしてください。遅くなります。
+게임이 이미 들어 있어요	The game is already there	ゲームはすでに入っています
 게임패드	Gamepad	ゲームパッド
 게임하다가 중간에 권한 창이 뜨지 않게 지금 한 번에 받아 둘게요. "모두 허용하기"를 누르고 나오는 창에서 허용하세요.	So permission prompts don't pop up mid-game, let's get them all now. Tap "Allow all" and allow in the prompts that appear.	ゲーム中に権限の確認が出ないよう、今まとめて許可しておきます。「すべて許可」を押して、表示される画面で許可してください。
 게임할 때 기기를 어떻게 들지 골라요.	Choose how you'll hold the device while playing.	遊ぶときの端末の持ち方を選びます。
@@ -164,6 +174,7 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 계속 편집	Keep editing	編集を続ける
 계속하기	Continue	続ける
 고르고 나면 이어서 리컴파일 실행 안내가 나와요.	After you choose, a guide to recompiled mode follows.	選ぶと、続けてリコンパイル実行の案内が表示されます。
+고르지 않은 업데이트는 뺐어요	Left out the update that wasn't picked	選ばれなかったアップデートを外しました
 고른 드라이버를 이 기기에서 쓸 수 없어서 기기 기본 드라이버로 켰어요. 설정 › 그래픽 › GPU 드라이버를 확인해 주세요.	The chosen driver can't be used on this device, so the game started with the device's default driver. Please check Settings › Graphics › GPU driver.	選んだドライバはこの端末で使えないため、端末標準のドライバで起動しました。設定 › グラフィック › GPUドライバを確認してください。
 고운돋움 글꼴 (OFL)	Gowun Dodum font (OFL)	Gowun Dodum フォント(OFL)
 공유기 UPnP를 찾지 못했어요. 인터넷으로 받으려면 공유기 설정에서 포트포워드(UDP {0} → {1})나 DMZ로 이 기기를 열어 주세요.	Couldn't find router UPnP. To accept friends over the internet, open this device in your router settings with port forwarding (UDP {0} → {1}) or DMZ.	ルーターのUPnPが見つかりませんでした。インターネットで受け付けるには、ルーター設定でポート転送(UDP {0} → {1})かDMZでこの端末を開放してください。
@@ -394,11 +405,13 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 슬롯 {0} 은 비어 있어요	Slot {0} is empty	スロット{0}は空です
 슬롯 {0}은 비어 있어요	Slot {0} is empty	スロット{0}は空です
 시스템	System	システム
+시스템 글꼴 만드는 중	Making the system font	システムフォントを作成中
 시작하기	Get started	はじめる
 실시간 오디오	Real-time audio	リアルタイムオーディオ
 실패 ({0})	Failed ({0})	失敗({0})
 실행	Run	実行
 실행 모드	Run mode	実行モード
+실행 파일 만드는 중	Putting it all together	実行ファイルを作成中
 십자 ←	D-Pad ←	十字 ←
 십자 ↑	D-Pad ↑	十字 ↑
 십자 →	D-Pad →	十字 →
@@ -430,6 +443,7 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 앱에 들어간 오픈 소스와 글꼴의 라이선스	Licenses for the open source software and fonts in the app	アプリに含まれるオープンソースとフォントのライセンス
 언어	Language	言語
 업데이트	Update	アップデート
+업데이트 복사 중	Copying its update	アップデートをコピー中
 업데이트 설치 실패: 	Update install failed: 	アップデートのインストール失敗: 
 업데이트 실패: {0}	Update failed: {0}	アップデート失敗: {0}
 업데이트 확인, 버전	Check for updates, version	アップデート確認、バージョン
@@ -484,6 +498,7 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요.	This device has two screens. The 3DS top screen goes on the upper screen (main), the bottom screen on the lower screen (sub), and the lower screen is used for touch.	この端末は画面が2つあります。3DSの上画面は上側の画面(メイン)に、下画面は下側の画面(サブ)に表示され、下側の画面はタッチで使います。
 이 기기는 화면이 둘이에요. 3DS 위 화면은 상단 화면(메인)에, 아래 화면은 하단 화면(서브)에 나오고, 하단 화면은 터치로 써요. 따로 정할 건 없어요.	This device has two screens. The 3DS top screen goes on the upper screen (main), the bottom screen on the lower screen (sub), and the lower screen is used for touch. Nothing to set here.	この端末は画面が2つあります。3DSの上画面は上側の画面(メイン)に、下画面は下側の画面(サブ)に表示され、下側の画面はタッチで使います。特に決めることはありません。
 이 기기에 방을 열어요. 방장은 와이파이에 연결돼 있어야 해요.	Opens a room on this device. The host must be on Wi-Fi.	この端末で部屋を開きます。ホストはWi-Fiに接続している必要があります。
+이 기기에서 해석했던 부분까지 포함	Including the parts this device interpreted	この端末で解釈した部分も含めます
 이 롬은 타이틀 ID를 읽지 못해서 치트를 쓸 수 없어요.	Cheats can't be used because this ROM's title ID couldn't be read.	このROMはタイトルIDを読み取れないため、チートを使えません。
 이 방에서 차단됐어요.	You're banned from this room.	この部屋から締め出されています。
 이 안내는 설정 › 업데이트·정보 › "처음 설정 다시 하기"에서 다시 볼 수 있어요.	You can see this guide again in Settings › Updates · About › "Run setup again".	この案内は 設定 › アップデート・情報 › 「初期設定をやり直す」でもう一度見られます。
@@ -550,6 +565,7 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 참가 중인 방	Joined room	参加中の部屋
 찾는 중…	Searching…	検索中…
 찾은 방이 없어요.	No rooms found.	部屋が見つかりません。
+찾은 셰이더가 없어요. 게임 중에 필요할 때 만들어요	None found; they get built as the game needs them	見つかりませんでした。ゲーム中に必要なときに作ります
 처음 보는 장면에서 멈추는 대신 잠깐 덜 그려져요.	Draws less for a moment instead of freezing on new scenes.	初めての場面で止まる代わりに、少しの間描画を省きます。
 처음 설정 {0}/{1}	Setup {0}/{1}	初期設定 {0}/{1}
 처음 설정 다시 하기	Run setup again	初期設定をやり直す
