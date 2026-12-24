@@ -75,6 +75,19 @@ class GameSettingsActivity : RowsActivity() {
                 if (keptUpdate != 0) L.f("업데이트 {0}", Extras.versionText(keptUpdate)) else null,
                 if (keptDlc > 0) L.f("DLC {0}개", keptDlc) else null)
             note(L.f("리컴파일 실행에도 반영돼요: {0}", parts.joinToString(", ")))
+            row(L.t("리컴파일용 업데이트·DLC 지우기"), L.t("리컴파일 실행용으로 보관한 사본만 지워요. 일반 실행에 설치된 것은 그대로예요. 다음 실행 때 다시 리컴파일할지 물어봐요."),
+                { "%.0f MB".format(Extras.dir(this, rom.titleId!!).walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1048576.0) }) {
+                android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
+                    .setTitle(L.t("리컴파일용 업데이트·DLC 지우기"))
+                    .setMessage(L.t("리컴파일 실행용으로 보관한 업데이트·DLC를 지울까요?\n다시 쓰려면 CIA를 한 번 더 설치하면 돼요."))
+                    .setPositiveButton(L.t("지우기")) { _, _ ->
+                        Extras.dir(this, rom.titleId!!).deleteRecursively()
+                        java.io.File(Library.gameDir(this, rom), "dlc").deleteRecursively()
+                        recreate()
+                    }
+                    .setNegativeButton(L.t("취소"), null)
+                    .show()
+            }
         }
         if ((update && keptUpdate == 0) || (dlc && keptDlc == 0)) {
             note(L.t("리컴파일 실행에도 쓰려면 그 CIA를 한 번 더 설치해 주세요. 이 버전 전에 설치한 것은 리컴파일 실행용으로 보관돼 있지 않아요."))

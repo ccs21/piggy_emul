@@ -664,3 +664,6 @@ DLC 준비 중	Preparing DLC	DLCを準備中
 업데이트 반영	Apply update	更新データの反映
 업데이트({0})가 설치돼 있어요.\n리컴파일 실행에 반영하려면 다시 리컴파일해야 해요. 세이브는 그대로예요.\n지금 다시 리컴파일할까요?	An update ({0}) is installed.\nTo use it in recompile mode, the game needs to be recompiled again. Your saves stay as they are.\nRecompile now?	更新データ({0})がインストールされています。\nリコンパイル実行に反映するには、もう一度リコンパイルが必要です。セーブデータはそのままです。\n今すぐリコンパイルしますか?
 이번엔 그냥 실행	Just play this time	今回はそのまま起動
+리컴파일용 업데이트·DLC 지우기	Delete update/DLC kept for recompile	リコンパイル用の更新データ・DLCを削除
+리컴파일 실행용으로 보관한 사본만 지워요. 일반 실행에 설치된 것은 그대로예요. 다음 실행 때 다시 리컴파일할지 물어봐요.	Deletes only the copies kept for recompile mode. What's installed for normal mode stays. You'll be asked about recompiling next time you play.	リコンパイル実行用に保存したコピーだけを削除します。通常実行にインストールしたものはそのままです。次回起動時にもう一度リコンパイルするか確認します。
+리컴파일 실행용으로 보관한 업데이트·DLC를 지울까요?\n다시 쓰려면 CIA를 한 번 더 설치하면 돼요.	Delete the update/DLC kept for recompile mode?\nTo use them again, install the CIA once more.	リコンパイル実行用に保存した更新データ・DLCを削除しますか?\nもう一度使うにはCIAを再インストールしてください。
