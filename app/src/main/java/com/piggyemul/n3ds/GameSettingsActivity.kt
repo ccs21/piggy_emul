@@ -82,6 +82,7 @@ class GameSettingsActivity : RowsActivity() {
                 Toast.makeText(this, L.t("지울 세이브가 없어요"), Toast.LENGTH_SHORT).show()
                 return@row
             }
+            SaveShare.logTargets(this, rom)
             ask(L.t("세이브 지우기"), L.t("이 게임의 세이브를 지울까요?\n일반 실행과 리컴파일 실행 모두에서 지워지고, 되돌릴 수 없어요.")) {
                 SaveShare.delete(this, rom)
                 Toast.makeText(this, L.t("세이브를 지웠어요"), Toast.LENGTH_SHORT).show()

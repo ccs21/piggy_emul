@@ -148,43 +148,52 @@ object SaveShare {
         return String.format("%08x", (id shr 32).toLong()) to String.format("%08x", (id and 0xFFFFFFFFu).toLong())
     }
 
-    /** 이 게임의 확장 세이브 폴더들(Azahar 쪽): 롬 확장 헤더의 ID + 리컴파일 실행이 만든 것. */
-    private fun extdataDirs(context: Context, rom: Rom): List<File> {
-        val az = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/extdata")
-        val ids = mutableSetOf<String>()
-        Rom.extdataId(context, rom)?.let { ids += String.format("%016x", it) }
-        File(Library.dataDir(context, rom), "user/extdata").list()?.forEach { name ->
-            if (name.length == 16 && name.all { it.isLetterOrDigit() }) ids += name.lowercase()
+    /**
+     * 이 게임의 세이브만: 일반 실행 세이브, 롬 확장 헤더에 적힌 확장 세이브, 리컴파일 실행 쪽의 같은 ID 링크·백업.
+     * 용량 표시와 지우기가 이 목록 하나만 쓴다.
+     *
+     * 리컴파일 실행 쪽 user/extdata 의 이름을 이 게임 것으로 여기면 안 된다: shareExtdata가 기기에 있는 모든 게임의
+     * 확장 세이브를 거기에 링크해 둔다(1.2.1·1.2.2에서 다른 게임의 세이브가 지워졌다).
+     * 헤더에서 ID를 못 읽으면 확장 세이브는 건드리지 않는다.
+     */
+    private fun saveTargets(context: Context, rom: Rom): List<File> {
+        val tid = rom.titleId ?: return emptyList()
+        val (hi, lo) = titleParts(tid)
+        val sdmc = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}")
+        val user = File(Library.dataDir(context, rom), "user")
+        fun own(folder: String, id: String) =
+            File(user, folder).listFiles { f -> f.name == id || f.name.startsWith("${id}.") }?.toList() ?: emptyList()
+        val targets = mutableListOf(File(sdmc, "title/${hi}/${lo}/data"))
+        targets += own("savedata", tid.uppercase())
+        Rom.extdataId(context, rom)?.let {
+            val id = String.format("%016x", it)
+            targets += File(sdmc, "extdata/${id.substring(0, 8)}/${id.substring(8)}")
+            targets += own("extdata", id.uppercase())
         }
-        return ids.map { File(az, it.substring(0, 8) + "/" + it.substring(8)) }.filter { it.exists() }
+        return targets.filter { java.nio.file.Files.exists(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }
     }
 
-    /** 게임 세이브가 차지하는 용량(바이트). 없으면 0. */
-    fun saveSize(context: Context, rom: Rom): Long {
-        val tid = rom.titleId ?: return 0
-        val (hi, lo) = titleParts(tid)
-        val dirs = listOf(File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/title/${hi}/${lo}/data")) +
-            extdataDirs(context, rom) + File(Library.dataDir(context, rom), "user/savedata")
-        return dirs.sumOf { d -> d.walkTopDown().filter { java.nio.file.Files.isRegularFile(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }.sumOf { it.length() } }
+    /** 게임 세이브가 차지하는 용량(바이트). 없으면 0. 링크는 세지 않는다. */
+    fun saveSize(context: Context, rom: Rom): Long = saveTargets(context, rom)
+        .filter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+        .sumOf { t -> t.walkTopDown().filter { java.nio.file.Files.isRegularFile(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }.sumOf { it.length() } }
+
+    /** 지우기 전에 무엇을 지울지 기록만 한다(save-share.log). */
+    fun logTargets(context: Context, rom: Rom) {
+        logFile = context.getExternalFilesDir(null)?.let { File(it, "save-share.log") }
+        note("save targets of ${rom.titleId}: ${saveTargets(context, rom).joinToString { it.path }}")
     }
 
     /**
-     * 게임 세이브를 지운다: 일반 실행 세이브(data)와 확장 세이브, 리컴파일 실행 쪽 링크·백업까지.
-     * 백업(.backup-, .zk-backup-)도 지워야 다음 실행 때 되살아나지 않는다. 상태 저장은 남긴다.
+     * 게임 세이브를 지운다. 백업(.backup-, .zk-backup-)도 지워야 다음 실행 때 되살아나지 않는다. 상태 저장은 남긴다.
      */
     fun delete(context: Context, rom: Rom) {
-        val tid = rom.titleId ?: return
-        val (hi, lo) = titleParts(tid)
-        val extdata = extdataDirs(context, rom)
-        File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/title/${hi}/${lo}/data").deleteRecursively()
-        extdata.forEach { it.deleteRecursively() }
-        val user = File(Library.dataDir(context, rom), "user")
-        for (sub in listOf("savedata", "extdata")) {
-            File(user, sub).listFiles()?.forEach { f ->
-                if (java.nio.file.Files.isSymbolicLink(f.toPath())) f.delete() else f.deleteRecursively()
-            }
+        logTargets(context, rom)
+        for (target in saveTargets(context, rom)) {
+            // 링크는 링크만 지운다(가리키는 곳은 목록에 따로 있을 때만 지워진다)
+            if (java.nio.file.Files.isSymbolicLink(target.toPath())) target.delete() else target.deleteRecursively()
         }
-        note("deleted saves of ${tid} (extdata ${extdata.joinToString { it.path }})")
+        note("deleted saves of ${rom.titleId}")
     }
 
     private fun newest(file: File): Long {
