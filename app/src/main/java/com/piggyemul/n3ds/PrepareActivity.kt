@@ -60,6 +60,7 @@ class PrepareActivity : Activity() {
         }
         scroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
+            isFocusable = false // 포커스를 가져가면 패드로 버튼을 고를 수 없다
             // 넘칠 때는 아래에 글이 더 있다는 게 보이게: 스크롤 막대를 계속 두고 가장자리를 흐린다
             isScrollbarFadingEnabled = false
             isVerticalFadingEdgeEnabled = true
@@ -125,6 +126,7 @@ class PrepareActivity : Activity() {
         add(L.t("취소")) { finish() }
         arrangeButtons()
         bottom.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 6) })
+        buttons.getChildAt(0).isFocusedByDefault = true
         buttons.getChildAt(0).requestFocus()
     }
 
@@ -158,9 +160,17 @@ class PrepareActivity : Activity() {
             if (event.action == KeyEvent.ACTION_DOWN && scroll.canScrollVertically(way)) scroll.smoothScrollBy(0, way * scroll.height / 2)
             return true
         }
+        // 화면을 터치한 뒤처럼 버튼에 포커스가 없으면 첫 방향키·A는 첫 버튼을 고르는 데 쓴다
+        val first = askButtons?.getChildAt(0)
+        if (asking && first != null && askButtons?.hasFocus() != true && event.keyCode in FOCUS_KEYS) {
+            if (event.action == KeyEvent.ACTION_DOWN) first.requestFocus()
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
+    private val FOCUS_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER)
     private var askButtons: LinearLayout? = null
     private lateinit var scroll: android.widget.ScrollView
     private lateinit var mascot: android.view.View
