@@ -36,7 +36,8 @@ class PrepareActivity : Activity() {
             setPadding(Ui.dp(this@PrepareActivity, 32), 0, Ui.dp(this@PrepareActivity, 32), 0)
             setBackgroundColor(Ui.BG)
         }
-        root.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) },
+        mascot = android.widget.ImageView(this).apply { setImageResource(R.drawable.piggy_mascot) }
+        root.addView(mascot,
             LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         title = Ui.text(this, L.f("{0}\n처음 실행 준비 중", rom.displayName), 23f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
         root.addView(title)
@@ -57,10 +58,15 @@ class PrepareActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
         }
-        outer.addView(android.widget.ScrollView(this).apply {
+        scroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
+            // 넘칠 때는 아래에 글이 더 있다는 게 보이게: 스크롤 막대를 계속 두고 가장자리를 흐린다
+            isScrollbarFadingEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(Ui.dp(this@PrepareActivity, 28))
             addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(this@PrepareActivity, 32), 0, Ui.dp(this@PrepareActivity, 32), Ui.dp(this@PrepareActivity, 16))
@@ -90,6 +96,8 @@ class PrepareActivity : Activity() {
         asking = true
         title.text = L.f("{0}\n리컴파일 실행 모드", rom.displayName)
         bar.visibility = android.view.View.GONE
+        // 안내 글이 다 보이게 그림은 빼고, 넓은 화면에서는 버튼을 한 줄로
+        mascot.visibility = android.view.View.GONE
         // 진짜 암호화된 롬(표시만 남은 풀린 롬은 Rom.encrypted가 false): 복호화 사본을 내장 저장소에 둔다는 안내
         val encrypted = if (rom.encrypted) L.t("이 롬은 암호화가 되어있어서 바로 리컴파일 할 수 없습니다.\n복호화 후 복호화 된 롬을 기기 내부 저장소에 저장하고, 리컴파일을 진행 합니다.\n\n") else ""
         status.text = encrypted + L.t("처음 실행할 때 게임 코드를 이 기기에 맞게 리컴파일해요. 기기에 따라 시간이 오래 걸려요(수십 분 이상).\n") +
@@ -98,14 +106,14 @@ class PrepareActivity : Activity() {
             L.t("※ 세이브스테이트는 실행 모드마다 따로예요. 일반 실행에서 만든 세이브스테이트는 리컴파일 모드에서 불러올 수 없어요(반대도 마찬가지). ") +
             L.t("모드를 바꾸기 전에 게임 안에서 저장해 두세요. 게임 안 저장은 두 모드가 같이 써요.")
         hint.visibility = android.view.View.GONE
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun add(label: String, action: () -> Unit) {
-            buttons.addView(Ui.button(this, label, action), LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 10) })
-        }
-        add(L.t("리컴파일하기 (끝나면 바로 게임 시작)")) {
+        val buttons = LinearLayout(this).apply { isBaselineAligned = false }
+        askButtons = buttons
+        fun add(label: String, action: () -> Unit) = buttons.addView(Ui.button(this, label, action))
+        add(L.t("리컴파일하기")) {
             asking = false
             title.text = L.f("{0}\n처음 실행 준비 중", rom.displayName)
             bar.visibility = android.view.View.VISIBLE
+            mascot.visibility = android.view.View.VISIBLE
             hint.visibility = android.view.View.VISIBLE
             buttons.visibility = android.view.View.GONE
             startBuild()
@@ -115,10 +123,47 @@ class PrepareActivity : Activity() {
             finish()
         }
         add(L.t("취소")) { finish() }
+        arrangeButtons()
         bottom.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@PrepareActivity, 6) })
         buttons.getChildAt(0).requestFocus()
     }
 
+    /** 넓은 화면(가로)은 버튼을 한 줄로, 좁은 화면(세로)은 위아래로. */
+    private fun arrangeButtons() {
+        val buttons = askButtons ?: return
+        val row = resources.configuration.screenWidthDp >= 600
+        buttons.orientation = if (row) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val gap = Ui.dp(this, 10)
+        val weights = floatArrayOf(1f, 1.5f, 0.7f)
+        for (i in 0 until buttons.childCount) {
+            buttons.getChildAt(i).layoutParams =
+                if (row) LinearLayout.LayoutParams(0, -1, weights[i]).apply { topMargin = gap; if (i > 0) marginStart = gap }
+                else LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap }
+        }
+    }
+
+    override fun onConfigurationChanged(config: android.content.res.Configuration) {
+        super.onConfigurationChanged(config)
+        arrangeButtons()
+    }
+
+    /** 버튼이 한 줄일 때 위·아래 키는 안내 글을 스크롤한다(글이 넘칠 때만). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val way = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> -1
+            KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            else -> 0
+        }
+        if (asking && way != 0 && askButtons?.orientation == LinearLayout.HORIZONTAL) {
+            if (event.action == KeyEvent.ACTION_DOWN && scroll.canScrollVertically(way)) scroll.smoothScrollBy(0, way * scroll.height / 2)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private var askButtons: LinearLayout? = null
+    private lateinit var scroll: android.widget.ScrollView
+    private lateinit var mascot: android.view.View
     private var asking = false
     private lateinit var bottom: LinearLayout
     private lateinit var hint: TextView
