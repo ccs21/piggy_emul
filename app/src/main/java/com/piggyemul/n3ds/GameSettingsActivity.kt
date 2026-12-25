@@ -56,41 +56,98 @@ class GameSettingsActivity : RowsActivity() {
         category(L.t("치트"), L.t("치트 켜고 끄기, 코드 추가, 치트 파일 가져오기")) { com.piggyemul.n3ds.cheats.CheatsActivity.open(this, rom.titleId, rom.displayName) }
         note(L.t("바꾼 항목만 이 게임에 저장돼요. 나머지는 공통 설정을 따라요. 리컴파일 실행의 세부 설정은 게임 중 메뉴(FN 또는 L3+R2)에서 바꿔요."))
 
-        section(L.t("설치된 업데이트·DLC"))
+        section(L.t("세이브·업데이트·DLC"))
         val low = rom.titleId?.takeLast(8)?.lowercase()
         val titles = java.io.File(com.piggyemul.n3ds.az.AzConfig.userDir(this), "sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title")
-        val update = low != null && java.io.File(titles, "0004000e/${low}").isDirectory
-        val dlc = low != null && java.io.File(titles, "0004008c/${low}").isDirectory
-        note(when {
-            update && dlc -> L.t("업데이트와 DLC가 설치돼 있어요.")
-            update -> L.t("업데이트가 설치돼 있어요.")
-            dlc -> L.t("DLC가 설치돼 있어요.")
-            else -> L.t("설치된 게 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요.")
-        })
-        // 리컴파일 실행은 CIA 설치 때 보관한 것(Extras)을 쓴다. 1.2.0 전에 설치한 것은 보관돼 있지 않다.
+        val updateDir = low?.let { java.io.File(titles, "0004000e/${it}") }
+        val dlcDir = low?.let { java.io.File(titles, "0004008c/${it}") }
         val keptUpdate = Extras.updateVersion(this, rom.titleId)
         val keptDlc = rom.titleId?.let { Extras.dlcFiles(this, it).size } ?: 0
+        val update = updateDir?.isDirectory == true
+        val dlc = dlcDir?.isDirectory == true
+        fun mb(bytes: Long) = "%.1f MB".format(bytes / 1048576.0)
+        fun size(f: java.io.File?) = f?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        fun ask(title: String, message: String, go: () -> Unit) {
+            android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(L.t("지우기")) { _, _ -> go(); recreate() }
+                .setNegativeButton(L.t("취소"), null)
+                .show()
+        }
+
+        row(L.t("세이브 지우기"), L.t("이 게임의 세이브를 지워요. 일반 실행과 리컴파일 실행이 같은 세이브를 써서 둘 다 지워져요. 상태 저장은 남아요."),
+            { SaveShare.saveSize(this, rom).let { if (it > 0) mb(it) else L.t("없음") } }) {
+            if (rom.titleId == null || SaveShare.saveSize(this, rom) == 0L) {
+                Toast.makeText(this, L.t("지울 세이브가 없어요"), Toast.LENGTH_SHORT).show()
+                return@row
+            }
+            ask(L.t("세이브 지우기"), L.t("이 게임의 세이브를 지울까요?\n일반 실행과 리컴파일 실행 모두에서 지워지고, 되돌릴 수 없어요.")) {
+                SaveShare.delete(this, rom)
+                Toast.makeText(this, L.t("세이브를 지웠어요"), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        row(L.t("업데이트 지우기"), L.t("설치한 업데이트를 지워요. 일반 실행과 리컴파일 실행 모두에서 빠져요."),
+            { when {
+                keptUpdate != 0 -> Extras.versionText(keptUpdate)
+                update -> mb(size(updateDir))
+                else -> L.t("없음")
+            } }) {
+            if (!update && keptUpdate == 0) {
+                Toast.makeText(this, L.t("지울 업데이트가 없어요"), Toast.LENGTH_SHORT).show()
+                return@row
+            }
+            val folder = Library.gameDir(this, rom)
+            val merged = Library.isBuilt(this, rom) &&
+                (java.io.File(folder, "update.txt").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0) != 0
+            val message = if (merged)
+                L.t("이 게임은 업데이트를 합쳐서 리컴파일돼 있어요.\n업데이트를 지우면 다시 리컴파일해야 해요. 다음 실행 때 처음부터 다시 리컴파일합니다.\n지울까요?")
+            else L.t("설치한 업데이트를 지울까요?\n다시 쓰려면 업데이트 CIA를 한 번 더 설치하면 돼요.")
+            ask(L.t("업데이트 지우기"), message) {
+                updateDir?.deleteRecursively()
+                rom.titleId?.let { Extras.updateFile(this, it).delete() }
+                if (merged) {
+                    Library.deleteBuild(this, rom)
+                    java.io.File(folder, "game.update.3ds").delete()
+                    java.io.File(folder, "update.txt").delete()
+                }
+                Toast.makeText(this, L.t("업데이트를 지웠어요"), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        row(L.t("DLC 지우기"), L.t("설치한 DLC를 모두 지워요. 일반 실행과 리컴파일 실행 모두에서 빠져요."),
+            { when {
+                keptDlc > 0 -> L.f("{0}개", keptDlc)
+                dlc -> mb(size(dlcDir))
+                else -> L.t("없음")
+            } }) {
+            if (!dlc && keptDlc == 0) {
+                Toast.makeText(this, L.t("지울 DLC가 없어요"), Toast.LENGTH_SHORT).show()
+                return@row
+            }
+            val message = if (Library.isBuilt(this, rom))
+                L.t("설치한 DLC를 모두 지울까요?\nDLC는 리컴파일한 코드와 따로 읽어서, 지워도 다시 리컴파일하지 않아도 돼요.")
+            else L.t("설치한 DLC를 모두 지울까요?\n다시 쓰려면 DLC CIA를 한 번 더 설치하면 돼요.")
+            ask(L.t("DLC 지우기"), message) {
+                dlcDir?.deleteRecursively()
+                rom.titleId?.let { java.io.File(Extras.dir(this, it), "dlc").deleteRecursively() }
+                java.io.File(Library.gameDir(this, rom), "dlc").deleteRecursively()
+                Toast.makeText(this, L.t("DLC를 지웠어요"), Toast.LENGTH_SHORT).show()
+            }
+        }
+
         if (keptUpdate != 0 || keptDlc > 0) {
             val parts = listOfNotNull(
                 if (keptUpdate != 0) L.f("업데이트 {0}", Extras.versionText(keptUpdate)) else null,
                 if (keptDlc > 0) L.f("DLC {0}개", keptDlc) else null)
             note(L.f("리컴파일 실행에도 반영돼요: {0}", parts.joinToString(", ")))
-            row(L.t("리컴파일용 업데이트·DLC 지우기"), L.t("리컴파일 실행용으로 보관한 사본만 지워요. 일반 실행에 설치된 것은 그대로예요. 다음 실행 때 다시 리컴파일할지 물어봐요."),
-                { "%.0f MB".format(Extras.dir(this, rom.titleId!!).walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1048576.0) }) {
-                android.app.AlertDialog.Builder(this, com.piggyemul.n3ds.Ui.DIALOG)
-                    .setTitle(L.t("리컴파일용 업데이트·DLC 지우기"))
-                    .setMessage(L.t("리컴파일 실행용으로 보관한 업데이트·DLC를 지울까요?\n다시 쓰려면 CIA를 한 번 더 설치하면 돼요."))
-                    .setPositiveButton(L.t("지우기")) { _, _ ->
-                        Extras.dir(this, rom.titleId!!).deleteRecursively()
-                        java.io.File(Library.gameDir(this, rom), "dlc").deleteRecursively()
-                        recreate()
-                    }
-                    .setNegativeButton(L.t("취소"), null)
-                    .show()
-            }
         }
         if ((update && keptUpdate == 0) || (dlc && keptDlc == 0)) {
             note(L.t("리컴파일 실행에도 쓰려면 그 CIA를 한 번 더 설치해 주세요. 이 버전 전에 설치한 것은 리컴파일 실행용으로 보관돼 있지 않아요."))
+        }
+        if (!update && !dlc && keptUpdate == 0 && keptDlc == 0) {
+            note(L.t("설치된 업데이트·DLC가 없어요. 설정 › 파일 › CIA 설치에서 넣을 수 있어요."))
         }
 
         section(L.t("게임"))

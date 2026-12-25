@@ -63,6 +63,32 @@ data class Rom(val uri: Uri, val fileName: String, val titleId: String?, val enc
             null
         }
 
+        /** 확장 헤더의 확장 세이브(extdata) ID. 없거나 진짜 암호화된 롬이면 null. */
+        fun extdataId(context: Context, rom: Rom): Long? = try {
+            if (rom.encrypted) null else context.contentResolver.openInputStream(rom.uri)?.use { input ->
+                fun read(size: Int): ByteArray? {
+                    val b = ByteArray(size); var got = 0
+                    while (got < size) { val r = input.read(b, got, size - got); if (r <= 0) return null; got += r }
+                    return b
+                }
+                fun skip(n: Long): Boolean { var left = n; while (left > 0) { val s = input.skip(left); if (s <= 0) return false; left -= s }; return true }
+                fun le32(b: ByteArray, o: Int) = (b[o].toLong() and 0xFF) or ((b[o + 1].toLong() and 0xFF) shl 8) or
+                    ((b[o + 2].toLong() and 0xFF) shl 16) or ((b[o + 3].toLong() and 0xFF) shl 24)
+                val first = read(0x200) ?: return@use null
+                val ncch = when (String(first, 0x100, 4, Charsets.US_ASCII)) {
+                    "NCSD" -> { if (!skip(le32(first, 0x120) * 0x200 - 0x200)) return@use null; read(0x200) ?: return@use null }
+                    "NCCH" -> first
+                    else -> return@use null
+                }
+                if (String(ncch, 0x100, 4, Charsets.US_ASCII) != "NCCH" || le32(ncch, 0x180) < 0x400) return@use null
+                val ex = read(0x400) ?: return@use null
+                // ARM11 로컬 능력의 저장소 정보: +0x230 확장 세이브 ID, +0x24F 비트1 = 다른 뜻으로 씀
+                if (ex[0x24F].toInt() and 0x02 != 0) return@use null
+                val id = le32(ex, 0x230) or (le32(ex, 0x234) shl 32)
+                if (id == 0L) null else id
+            }
+        } catch (_: Exception) { null }
+
         fun nameOf(context: Context, uri: Uri): String {
             if (uri.scheme == "file") return uri.lastPathSegment ?: "game.3ds"
             try {

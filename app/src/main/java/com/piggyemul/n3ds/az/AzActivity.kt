@@ -656,6 +656,14 @@ class AzActivity : Activity(), AzNative.Listener {
         ask("0\n") { done ->
             val input = android.widget.EditText(this).apply {
                 setTextColor(com.piggyemul.n3ds.Ui.TEXT); setHintTextColor(com.piggyemul.n3ds.Ui.MUTED)
+                // 이 화면의 옛 테마는 입력 칸이 흰 바탕이라 밝은 글자가 안 보였다: 칸 바탕을 직접 칠한다
+                val d = resources.displayMetrics.density
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(com.piggyemul.n3ds.Ui.CARD)
+                    cornerRadius = 8 * d
+                    setStroke((1 * d).toInt().coerceAtLeast(1), com.piggyemul.n3ds.Ui.ACCENT)
+                }
+                setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
                 setText(text ?: "")
                 setSelection(this.text.length)
                 if (!hint.isNullOrEmpty()) this.hint = hint

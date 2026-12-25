@@ -320,3 +320,31 @@ index 7d59d90..80acf85 100644
      }
  
      has_header = true;
+diff --git a/src/core/hle/applets/swkbd.cpp b/src/core/hle/applets/swkbd.cpp
+index 948652f..922037c 100644
+--- a/src/core/hle/applets/swkbd.cpp
++++ b/src/core/hle/applets/swkbd.cpp
+@@ -114,6 +114,23 @@ void SoftwareKeyboard::Update() {
+     using namespace Frontend;
+     const KeyboardData& data = frontend_applet->ReceiveData();
+     std::u16string text = Common::UTF8ToUTF16(data.text);
++    // Piggy: a button the title marked as not submitting text (Cancel) gives back the text the
++    // title started with, not what was typed; some titles take the text whatever the button.
++    if (config.num_buttons_m1 != SoftwareKeyboardButtonConfig::NoButton &&
++        data.button < config.button_submits_text.size() && !config.button_submits_text[data.button]) {
++        text.clear();
++        const u32 offset = config.initial_text_offset;
++        const u32 size = std::min<u32>(config.shared_memory_size, static_cast<u32>(text_memory->GetSize()));
++        if (offset < size) {
++            const auto* initial = reinterpret_cast<const char16_t*>(text_memory->GetPointer() + offset);
++            const std::size_t room = (size - offset) / sizeof(char16_t);
++            const std::size_t limit = std::min<std::size_t>(room, config.max_text_length);
++            std::size_t length = 0;
++            while (length < limit && initial[length] != 0)
++                ++length;
++            text.assign(initial, length);
++        }
++    }
+     // Include a null terminator
+     std::memcpy(text_memory->GetPointer(), text.c_str(), (text.length() + 1) * sizeof(char16_t));
+     switch (config.num_buttons_m1) {

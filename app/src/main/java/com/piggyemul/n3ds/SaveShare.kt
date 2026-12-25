@@ -143,6 +143,50 @@ object SaveShare {
         if (backup.renameTo(real)) note("restored ${backup.path} -> ${real.path}")
     }
 
+    private fun titleParts(tid: String): Pair<String, String> {
+        val id = tid.toULong(16)
+        return String.format("%08x", (id shr 32).toLong()) to String.format("%08x", (id and 0xFFFFFFFFu).toLong())
+    }
+
+    /** 이 게임의 확장 세이브 폴더들(Azahar 쪽): 롬 확장 헤더의 ID + 리컴파일 실행이 만든 것. */
+    private fun extdataDirs(context: Context, rom: Rom): List<File> {
+        val az = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/extdata")
+        val ids = mutableSetOf<String>()
+        Rom.extdataId(context, rom)?.let { ids += String.format("%016x", it) }
+        File(Library.dataDir(context, rom), "user/extdata").list()?.forEach { name ->
+            if (name.length == 16 && name.all { it.isLetterOrDigit() }) ids += name.lowercase()
+        }
+        return ids.map { File(az, it.substring(0, 8) + "/" + it.substring(8)) }.filter { it.exists() }
+    }
+
+    /** 게임 세이브가 차지하는 용량(바이트). 없으면 0. */
+    fun saveSize(context: Context, rom: Rom): Long {
+        val tid = rom.titleId ?: return 0
+        val (hi, lo) = titleParts(tid)
+        val dirs = listOf(File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/title/${hi}/${lo}/data")) +
+            extdataDirs(context, rom) + File(Library.dataDir(context, rom), "user/savedata")
+        return dirs.sumOf { d -> d.walkTopDown().filter { java.nio.file.Files.isRegularFile(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }.sumOf { it.length() } }
+    }
+
+    /**
+     * 게임 세이브를 지운다: 일반 실행 세이브(data)와 확장 세이브, 리컴파일 실행 쪽 링크·백업까지.
+     * 백업(.backup-, .zk-backup-)도 지워야 다음 실행 때 되살아나지 않는다. 상태 저장은 남긴다.
+     */
+    fun delete(context: Context, rom: Rom) {
+        val tid = rom.titleId ?: return
+        val (hi, lo) = titleParts(tid)
+        val extdata = extdataDirs(context, rom)
+        File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}/title/${hi}/${lo}/data").deleteRecursively()
+        extdata.forEach { it.deleteRecursively() }
+        val user = File(Library.dataDir(context, rom), "user")
+        for (sub in listOf("savedata", "extdata")) {
+            File(user, sub).listFiles()?.forEach { f ->
+                if (java.nio.file.Files.isSymbolicLink(f.toPath())) f.delete() else f.deleteRecursively()
+            }
+        }
+        note("deleted saves of ${tid} (extdata ${extdata.joinToString { it.path }})")
+    }
+
     private fun newest(file: File): Long {
         if (!file.isDirectory) return file.lastModified()
         return file.walkTopDown().maxOfOrNull { it.lastModified() } ?: 0L
