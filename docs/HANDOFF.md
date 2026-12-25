@@ -7,6 +7,14 @@
 ⚠ 12/23 저장소 기록을 다시 썼음(게임 화면 캡처 test-screens 삭제, 사용자 승인). 그 전 커밋 번호는 바뀜.
 다른 PC의 예전 복제본은 `git fetch && git reset --hard origin/claude/project-thread-favsyj`로 맞출 것(로컬 변경 없을 때).
 
+## 현황 (2026-12-26 KST): 1.3.0 준비(시험판 1.2.5, a6fe8e0, 기기 확인 완료), 릴리스는 사용자 승인 대기
+- 게임 설정 "세이브·업데이트·DLC": 게임별 지우기(GameSettingsActivity, SaveShare.saveTargets). 세이브는 롬 확장 헤더의 extdata ID만 지움. user/extdata 링크 이름은 모든 게임 것이라 쓰면 안 됨(1.2.1·1.2.2에서 미라이 확장 세이브가 지워짐).
+- 업데이트를 합쳐 리컴파일한 게임은 업데이트를 지울 때 다시 리컴파일 안내. DLC는 다시 리컴파일 불필요.
+- 글자 입력 창(일반 실행): 칸 색 지정, 취소는 원래 글자 유지(patches/azahar-piggy.patch의 swkbd.cpp, 두 코어 모두).
+- 리컴파일 안내 화면: 버튼 한 줄, 스크롤 막대, 패드로 버튼 선택.
+- 못 본 것: 버튼 하나짜리 글자 입력 창, 한글 입력이 게임에 들어가는지.
+- Azahar 다시 빌드: 정식 AZAHAR_DIR=/root/azahar AZ_BUILD=~/android/azbuild, RF AZAHAR_DIR=/tmp/azrf AZ_VARIANT=rf AZ_BUILD=~/android/azrfbuild.
+
 ## 현황 (2026-12-24 19:10 KST): v1.2.0 릴리스 완료(38fba31). 피쉬아이즈 리컴파일은 원본 엔진도 같은 증상 → 알려진 문제. 목록: docs/known-issues.md
 
 ## (지난) 현황 (2026-12-24 16:10 KST, 퇴근 후 이어서) — 기기 시험 세부: docs/test-1.2.0.md
