@@ -321,16 +321,19 @@ index 7d59d90..80acf85 100644
  
      has_header = true;
 diff --git a/src/core/hle/applets/swkbd.cpp b/src/core/hle/applets/swkbd.cpp
-index 948652f..922037c 100644
+index 948652f..88ce8c7 100644
 --- a/src/core/hle/applets/swkbd.cpp
 +++ b/src/core/hle/applets/swkbd.cpp
-@@ -114,6 +114,23 @@ void SoftwareKeyboard::Update() {
+@@ -114,6 +114,26 @@ void SoftwareKeyboard::Update() {
      using namespace Frontend;
      const KeyboardData& data = frontend_applet->ReceiveData();
      std::u16string text = Common::UTF8ToUTF16(data.text);
 +    // Piggy: a button the title marked as not submitting text (Cancel) gives back the text the
 +    // title started with, not what was typed; some titles take the text whatever the button.
-+    if (config.num_buttons_m1 != SoftwareKeyboardButtonConfig::NoButton &&
++    // button_submits_text is by position (left 0, middle 1, right 2); the last button (OK) is
++    // always the right one, and it always gives the typed text.
++    const u32 last = static_cast<u32>(config.num_buttons_m1);
++    if (config.num_buttons_m1 != SoftwareKeyboardButtonConfig::NoButton && data.button != last &&
 +        data.button < config.button_submits_text.size() && !config.button_submits_text[data.button]) {
 +        text.clear();
 +        const u32 offset = config.initial_text_offset;
