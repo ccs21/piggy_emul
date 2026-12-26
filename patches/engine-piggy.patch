@@ -40366,7 +40366,7 @@ index 0f42e87..d17d529 100644
 +    }
 +}
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 0c9432e..9ad0316 100644
+index 0c9432e..6faca0b 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -115,7 +115,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
@@ -40396,6 +40396,44 @@ index 0c9432e..9ad0316 100644
  /// the buffer the GPU drew or the screen's pixels upright as RGBA.
  pub enum PanelImage {
      Gpu(ScreenRef),
+@@ -862,7 +873,16 @@ impl Gpu {
+             1 => 3,
+             _ => 2,
+         };
+-        let output_end = output_paddr as u64 + (output_dimensions & 0xFFFF) as u64 * (output_dimensions >> 16) as u64 * output_bytes;
++        // the output's size counts input pixels, a downscale writes half or a
++        // quarter of them: counted whole, a picture drawn at twice the size
++        // reached into the buffers after its own, Senran Kagura Burst's left
++        // eye taken for the right one and left out, the top screen black
++        let shrink = match (flags >> 24) & 3 {
++            1 => 2,
++            2 => 4,
++            _ => 1,
++        };
++        let output_end = output_paddr as u64 + (output_dimensions & 0xFFFF) as u64 * (output_dimensions >> 16) as u64 * output_bytes / shrink;
+         let reached = self.on_screen(memory, output_paddr, (output_end - output_paddr as u64) as u32);
+         // a picture copied to the right eye's own buffer, which the panels
+         // never show, as Planet Robobot sends each one to both eyes
+@@ -2624,6 +2644,19 @@ mod tests {
+         assert!(gpu.right_buffers.is_empty());
+     }
+ 
++    #[test]
++    fn a_picture_shrunk_on_its_way_reaches_its_own_buffer_alone() {
++        // Senran Kagura Burst, drawn at 480x800 and halved both ways into
++        // one of four buffers next to each other
++        let mut gpu = Gpu::new();
++        let mut memory = FlatMemory(vec![0; 0x9000]);
++        gpu.set_framebuffer(0, 0, 0x1000, 0x2000, 6, 1);
++        gpu.set_framebuffer(0, 1, 0x3000, 0x4000, 6, 1);
++        let size = 4 | (800 << 16);
++        gpu.display_transfer(&mut memory, 0x5000, 0x1000, size, size, (2 << 24) | (1 << 12));
++        assert_eq!(gpu.fresh[0], Some(0x1000), "the left eye's, not the right one's after it");
++    }
++
+     #[test]
+     fn a_right_eye_miss_pauses_the_skipping_until_it_keeps_coming() {
+         let mut gpu = Gpu::new();
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
 index 5e02e76..ed62435 100644
 --- a/engine/gpu/src/raster/gles.rs
