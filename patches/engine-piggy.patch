@@ -40366,7 +40366,7 @@ index 0f42e87..d17d529 100644
 +    }
 +}
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 0c9432e..6faca0b 100644
+index 0c9432e..703be48 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -115,7 +115,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
@@ -40414,7 +40414,18 @@ index 0c9432e..6faca0b 100644
          let reached = self.on_screen(memory, output_paddr, (output_end - output_paddr as u64) as u32);
          // a picture copied to the right eye's own buffer, which the panels
          // never show, as Planet Robobot sends each one to both eyes
-@@ -2624,6 +2644,19 @@ mod tests {
+@@ -1913,7 +1933,9 @@ impl Gpu {
+     /// whether the frame being drawn is skipped, decided at its first draw.
+     fn skips<M: GpuMemory>(&mut self, memory: &M) -> bool {
+         let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
+-        let screen = if height == 320.0 { 1 } else if height == 400.0 { 2 } else { 0 };
++        // the top one twice as tall too, halved on its way to the screen, as
++        // Senran Kagura Burst draws both of its eyes
++        let screen = if height == 320.0 { 1 } else if height == 400.0 || height == 800.0 { 2 } else { 0 };
+         if screen == 2 && self.bottom_held {
+             log::info!("switch: bottom screen skipping back on");
+             self.bottom_held = false;
+@@ -2624,6 +2646,19 @@ mod tests {
          assert!(gpu.right_buffers.is_empty());
      }
  
