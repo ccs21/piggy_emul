@@ -40434,8 +40434,24 @@ index 0c9432e..6faca0b 100644
      #[test]
      fn a_right_eye_miss_pauses_the_skipping_until_it_keeps_coming() {
          let mut gpu = Gpu::new();
+diff --git a/engine/gpu/src/overlay.rs b/engine/gpu/src/overlay.rs
+index bd5ccf0..c563cb5 100644
+--- a/engine/gpu/src/overlay.rs
++++ b/engine/gpu/src/overlay.rs
+@@ -31,8 +31,9 @@ pub struct OverlayTexture {
+     /// this size.
+     pub offset: Option<[u32; 2]>,
+     pub size: [u32; 2],
+-    /// RGBA, premultiplied by alpha, in sRGB.
+-    pub pixels: Vec<u8>,
++    /// RGBA, premultiplied by alpha, in sRGB. shared, not copied, with what
++    /// made it: the menu font's are 21 MB with Korean and Japanese in them.
++    pub pixels: std::sync::Arc<Vec<u8>>,
+     /// filtered when scaled, rather than nearest.
+     pub linear: bool,
+ }
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 5e02e76..ed62435 100644
+index 5e02e76..bc058d1 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -93,7 +93,7 @@ use prepare::Precache;
@@ -40481,7 +40497,33 @@ index 5e02e76..ed62435 100644
  }
  
  static WAITS: std::sync::Mutex<Vec<(&'static str, u32)>> = std::sync::Mutex::new(Vec::new());
-@@ -6094,15 +6114,30 @@ impl Gles {
+@@ -669,6 +689,16 @@ impl Ring {
+         }
+     }
+ 
++    /// whether what went in at `at` on lap `laps` can be read by one more
++    /// draw. in a ring mapped for good only what is in the quarter being
++    /// filled: the fence of one before went in as it was left, and a draw
++    /// reading it after that may still be at it when the ring comes round and
++    /// writes over it, Senran Kagura Burst's lit bodies gone for a picture
++    fn holds(&self, laps: u64, at: usize) -> bool {
++        let quarter = self.size / 4;
++        laps == self.laps && (self.mapped.is_none() || at / quarter == self.offset.saturating_sub(1) / quarter)
++    }
++
+     fn push(&mut self, gl: &glow::Context, target: u32, bytes: &[u8]) -> Result<usize, String> {
+         self.push_aligned(gl, target, bytes, self.align)
+     }
+@@ -1058,7 +1088,7 @@ impl DrawJob {
+             // the GL thread puts them past what the draws before still read,
+             // this draw and those after bind them there
+             if let Some((id, bytes)) = &self.tables {
+-                match local.table_sets.get(id).filter(|(laps, _)| *laps == local.tables.laps) {
++                match local.table_sets.get(id).filter(|&&(laps, at)| local.tables.holds(laps, at)) {
+                     Some(&(_, at)) => local.tables_at = Some(at),
+                     None => match local.tables.push(&gl, glow::SHADER_STORAGE_BUFFER, bytes) {
+                         Ok(at) => {
+@@ -6094,15 +6124,30 @@ impl Gles {
          // with two waiting for the panel already, this one waits its turn:
          // dropped, its frame would have been drawn for nothing, where held
          // up, the title falls behind and skips drawing frames instead
@@ -40514,6 +40556,28 @@ index 5e02e76..ed62435 100644
              let mut parts = parts;
              // the shown screens' clears, those of pictures still being drawn
              // wait for their draws
+@@ -7426,6 +7471,21 @@ mod tests {
+         assert_eq!(most_quarters(512, Some(64)), 4);
+     }
+ 
++    #[test]
++    fn a_mapped_ring_reuses_only_the_quarter_being_filled() {
++        let buffer = glow::NativeBuffer(std::num::NonZeroU32::new(1).unwrap());
++        let mut ring = Ring { buffer, size: 4096, offset: 1500, align: 16, laps: 2, mapped: Some((std::ptr::null_mut(), Default::default())) };
++        assert!(ring.holds(2, 1024), "in the quarter being filled");
++        assert!(!ring.holds(2, 512), "its quarter's fence is in already");
++        assert!(!ring.holds(1, 1024), "written over since");
++        ring.offset = 2048;
++        assert!(ring.holds(2, 1024), "a quarter just full is still open");
++        // orphaned as it comes round, nothing in it is written over
++        ring.mapped = None;
++        assert!(ring.holds(2, 512));
++        assert!(!ring.holds(1, 512));
++    }
++
+     #[test]
+     fn resident_constants_compare_float_bits() {
+         assert!(Attribute::Constant([0.0; 4]) != Attribute::Constant([-0.0, 0.0, 0.0, 0.0]));
 diff --git a/engine/gpu/src/raster/gles/programs.rs b/engine/gpu/src/raster/gles/programs.rs
 index 48c3094..c8a045a 100644
 --- a/engine/gpu/src/raster/gles/programs.rs
@@ -40567,7 +40631,7 @@ index e6a7f5d..2a2f909 100644
              let (sum, count, mhz) = (gpu.0.swap(0, Ordering::Relaxed), gpu.1.swap(0, Ordering::Relaxed), gpu.2.swap(0, Ordering::Relaxed));
              if let (Some(load), Some(mhz)) = (sum.checked_div(count), mhz.checked_div(count)) {
 diff --git a/frontend/src/font.rs b/frontend/src/font.rs
-index faf476d..510d72f 100644
+index faf476d..c13f130 100644
 --- a/frontend/src/font.rs
 +++ b/frontend/src/font.rs
 @@ -30,6 +30,9 @@ struct Glyph {
@@ -40706,19 +40770,26 @@ index faf476d..510d72f 100644
          }
      }
  
-@@ -174,10 +228,11 @@ impl<'a> Canvas<'a> {
+@@ -173,14 +227,15 @@ impl<'a> Canvas<'a> {
+ 
      pub fn finish(self) -> Overlay {
          let mut textures = vec![
-             OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: vec![255; 4], linear: false },
+-            OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: vec![255; 4], linear: false },
 -            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.to_vec(), linear: false },
-+            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.to_vec(), linear: true },
-             OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.to_vec(), linear: true },
+-            OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.to_vec(), linear: true },
++            OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: Arc::new(vec![255; 4]), linear: false },
++            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.clone(), linear: true },
++            OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.clone(), linear: true },
          ];
          let mut meshes = vec![self.boxes, self.discs, self.text];
 +        meshes.extend(self.extra);
          if let Some(logo) = self.logo {
              let [width, height] = Canvas::logo_size().map(|side| side as u32);
-             textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect(), linear: false });
+-            textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect(), linear: false });
++            textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: Arc::new(LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect()), linear: false });
+             meshes.push(logo);
+         }
+         Overlay { textures, meshes, free: Vec::new(), whole: false, bottom: false }
 diff --git a/frontend/src/input.rs b/frontend/src/input.rs
 index 600c446..1e49672 100644
 --- a/frontend/src/input.rs
@@ -43075,7 +43146,7 @@ index cc9046d..698b7a9 100644
  }
  
 diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
-index 0b76b00..98d4f22 100644
+index 0b76b00..a3b59fc 100644
 --- a/frontend/src/menu.rs
 +++ b/frontend/src/menu.rs
 @@ -12,18 +12,21 @@ use zakuro_core::services::dlp::{Download, Session};
@@ -43517,13 +43588,8 @@ index 0b76b00..98d4f22 100644
 -                (y, index) = (y + ROW, index + 1);
 +                rows.push((y, height, Some((index, field)), "", lines, warn));
 +                (y, index) = (y + height + 6.0, index + 1);
-             }
-         }
--        // two lines of help above the footer
--        let help_top = y1 - 66.0;
--        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
--        let scroll = (selected + ROW - height).max(0.0);
--        let more = match (scroll > 0.0, y - scroll > height) {
++            }
++        }
 +        let (top, bottom) = (72.0, h - 30.0);
 +        let view = bottom - top;
 +        // the selected row moves first, the list only once it would leave
@@ -43534,8 +43600,13 @@ index 0b76b00..98d4f22 100644
 +            }
 +            if selected.0 + selected.1 + 8.0 > scroll + view {
 +                scroll = selected.0 + selected.1 + 8.0 - view;
-+            }
-+        }
+             }
+         }
+-        // two lines of help above the footer
+-        let help_top = y1 - 66.0;
+-        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
+-        let scroll = (selected + ROW - height).max(0.0);
+-        let more = match (scroll > 0.0, y - scroll > height) {
 +        let scroll = scroll.min((y - view).max(0.0)).max(0.0);
 +        self.scroll.set(scroll);
 +        self.title_hit.set([0.0, 0.0, w, top - 4.0]);
@@ -43698,9 +43769,9 @@ index 0b76b00..98d4f22 100644
 -        canvas.text(SMALL, change, x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
 +        canvas.text(SMALL, keys, x0 + 4.0, h - 24.0, rgba(DIM, 255), false);
 +        canvas.text(SMALL, change, x1 - 4.0, h - 24.0, rgba(DIM, 255), true);
-+    }
-+}
-+
+     }
+ }
+ 
 +/// text a little heavier, drawn twice a fraction apart, as the app's bold.
 +fn bold(canvas: &mut Canvas, face: usize, text: &str, x: f32, y: f32, color: [u8; 4], right: bool) {
 +    canvas.text_plain(face, text, x, y, color, right);
@@ -43717,9 +43788,9 @@ index 0b76b00..98d4f22 100644
 +    // only the quarter toward each corner: the squares the boxes leave
 +    for (x, y, corner) in [(left + radius, top + radius, (-1.0, -1.0)), (right - radius, top + radius, (1.0, -1.0)), (left + radius, bottom - radius, (-1.0, 1.0)), (right - radius, bottom - radius, (1.0, 1.0))] {
 +        canvas.quarter([x, y], inner, corner, color);
-     }
- }
- 
++    }
++}
++
 +/// a filled rectangle with round corners (boxes, then discs at the corners).
 +fn rounded(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
 +    rounded_inset(canvas, [left, top, right, bottom], radius, 0.0, color);
@@ -43737,7 +43808,7 @@ index 0b76b00..98d4f22 100644
      canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
      let count = match remaining.map(|time| time.as_secs()) {
          Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
-@@ -1934,6 +2159,9 @@ pub struct Status {
+@@ -1934,20 +2159,22 @@ pub struct Status {
      /// the game writing its saves, at the top right, for the power to stay
      /// on until they reached the card.
      pub saving: bool,
@@ -43747,7 +43818,22 @@ index 0b76b00..98d4f22 100644
  }
  
  impl Status {
-@@ -1957,6 +2185,7 @@ impl Status {
+     /// none when the settings show nothing.
+     /// the speed, in percent, beside the fps when given.
+     pub fn now(settings: &Settings, fps: u32, speed: Option<u32>, note: Option<&str>, building: Option<(usize, (usize, usize))>, saving: bool) -> Option<Status> {
+-        let read = |path: &str| std::fs::read_to_string(path).ok().and_then(|text| text.trim().parse::<i64>().ok());
+         let status = Status {
+             fps: settings.show_fps.then(|| {
+                 let mut line = format!("{fps} fps");
+                 if let Some(speed) = speed {
+                     line += &format!(" · {speed}%");
+                 }
+-                if let Some(milli) = read("/sys/class/thermal/thermal_zone0/temp") {
++                if let Some(milli) = temperature() {
+                     line += &format!(" · {}°C", milli / 1000);
+                 }
+                 line
+@@ -1957,6 +2184,7 @@ impl Status {
              note: note.map(str::to_owned),
              building: building.filter(|_| settings.show_building),
              saving: saving && settings.show_saving,
@@ -43755,7 +43841,7 @@ index 0b76b00..98d4f22 100644
          };
          (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
      }
-@@ -1966,9 +2195,12 @@ impl Status {
+@@ -1966,9 +2194,12 @@ impl Status {
          let (top, bottom) = (height - 32.0, height - 8.0);
          let backing = rgba([0, 0, 0], 160);
          if let Some(note) = &self.note {
@@ -43771,7 +43857,7 @@ index 0b76b00..98d4f22 100644
          }
          if let Some((building, (stand_ins, of))) = self.building {
              // the generic shaders a first run, or the first after an update,
-@@ -1981,13 +2213,22 @@ impl Status {
+@@ -1981,13 +2212,22 @@ impl Status {
              canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
              canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
          }
@@ -43800,7 +43886,35 @@ index 0b76b00..98d4f22 100644
          }
          let Some(clock) = &self.clock else { return };
          let mut x = 14.0;
-@@ -2034,6 +2275,14 @@ fn saved_at(time: std::time::SystemTime) -> String {
+@@ -2012,6 +2252,27 @@ impl Status {
+     }
+ }
+ 
++/// Piggy: the temperature last read, in thousandths of a degree. each call has
++/// it read again on a thread of its own: some sensors take tens of
++/// milliseconds to answer, which on the game's thread held a frame up every
++/// second the frame rate was shown, Project Mirai DX's sound breaking up.
++fn temperature() -> Option<i64> {
++    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
++    static LAST: AtomicI64 = AtomicI64::new(i64::MIN);
++    static READING: AtomicBool = AtomicBool::new(false);
++    if !READING.swap(true, Ordering::AcqRel) {
++        let reader = std::thread::Builder::new().name("temperature".into()).spawn(|| {
++            let read = std::fs::read_to_string("/sys/class/thermal/thermal_zone0/temp").ok().and_then(|text| text.trim().parse::<i64>().ok());
++            LAST.store(read.unwrap_or(i64::MIN), Ordering::Relaxed);
++            READING.store(false, Ordering::Release);
++        });
++        if reader.is_err() {
++            READING.store(false, Ordering::Release);
++        }
++    }
++    Some(LAST.load(Ordering::Relaxed)).filter(|&milli| milli != i64::MIN)
++}
++
+ /// the battery's percentage, from whichever power supply is the battery:
+ /// battery on the R36S, named another way on others, Knulli's among them.
+ fn battery() -> Option<i64> {
+@@ -2034,6 +2295,14 @@ fn saved_at(time: std::time::SystemTime) -> String {
          tm
      };
      const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -43815,7 +43929,7 @@ index 0b76b00..98d4f22 100644
      format!("{} {} {}:{:02} {}", MONTHS[tm.tm_mon.clamp(0, 11) as usize], tm.tm_mday, (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2045,6 +2294,12 @@ fn clock() -> String {
+@@ -2045,6 +2314,12 @@ fn clock() -> String {
          libc::localtime_r(&now, &mut tm);
          tm
      };
@@ -43828,7 +43942,7 @@ index 0b76b00..98d4f22 100644
      format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
  }
  
-@@ -2095,6 +2350,31 @@ mod tests {
+@@ -2095,6 +2370,31 @@ mod tests {
          assert!(long.is_empty(), "{long:#?}");
      }
  
