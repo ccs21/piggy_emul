@@ -46532,21 +46532,31 @@ index 0000000..a761416
 +new3ds = true
 diff --git a/titles/000400000014A800/profile.toml b/titles/000400000014A800/profile.toml
 new file mode 100644
-index 0000000..556a521
+index 0000000..2add6f6
 --- /dev/null
 +++ b/titles/000400000014A800/profile.toml
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,15 @@
 +name = "Hatsune Miku: Project Mirai DX (Japan)"
 +
 +# a rhythm game: every frame shown, and a press looked at every frame, a
 +# 30 fps cap showing the notes late and running two presses into one
 +frame_cap = 60
++
++# the settings it was tuned to on a Retroid Pocket Duo Lite (Adreno 610), the
++# ones left out going by the device: a picture the cap hides not drawn, and
++# the sound on Android's faster path, 20 ms sooner, for another device to
++# change under Sound sync
++[advanced]
++shown_only = true
++low_latency_sound = true
++sound_sync = -20
++newest_picture = true
 diff --git a/titles/0004000000153100/profile.toml b/titles/0004000000153100/profile.toml
 new file mode 100644
-index 0000000..60aa27a
+index 0000000..5fa81d5
 --- /dev/null
 +++ b/titles/0004000000153100/profile.toml
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,45 @@
 +name = "Hatsune Miku: Project Mirai DX"
 +
 +# a rhythm game: every frame shown, and a press looked at every frame, a
@@ -46556,6 +46566,16 @@ index 0000000..60aa27a
 +# the panel shows the newest picture: a refresh the device's display was
 +# late with held the game thread up a frame or more otherwise, its sound
 +# going quiet the while, the stutter mid-song
++newest_picture = true
++
++# the settings it was tuned to on a Retroid Pocket Duo Lite (Adreno 610), the
++# ones left out going by the device: a picture the cap hides not drawn, and
++# the sound on Android's faster path, 20 ms sooner, for another device to
++# change under Sound sync
++[advanced]
++shown_only = true
++low_latency_sound = true
++sound_sync = -20
 +newest_picture = true
 +
 +# each press's timing against its note, in the log: the note in r4 holds
