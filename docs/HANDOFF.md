@@ -7,6 +7,20 @@
 ⚠ 12/23 저장소 기록을 다시 썼음(게임 화면 캡처 test-screens 삭제, 사용자 승인). 그 전 커밋 번호는 바뀜.
 다른 PC의 예전 복제본은 `git fetch && git reset --hard origin/claude/project-thread-favsyj`로 맞출 것(로컬 변경 없을 때).
 
+## 다음 할 일 (2026-12-26 12:52 KST, 밤에 기기 연결되면): 1.3.1 미쿠(Project Mirai DX) 리컴파일 기본 설정
+사용자 요청: 기기의 지금 미쿠 리컴파일 설정을, 다른 사용자가 리컴파일할 때 처음 값으로. 소리 타이밍(sound_sync, 소리 출력 지연)도 지금 값 그대로. 빌드해서 릴리스하기로 함(기기 확인 뒤, 릴리스 직전 승인 카드).
+1. 기기에서 미쿠를 리컴파일 실행으로 켜고 게임 중 메뉴의 값을 읽기만(설정 › 바로 적용·화면·속도, 고급 › 속도 핵·그래픽·CPU·불러오기·시스템). 값은 바꾸지 말 것.
+2. engine/titles/0004000000153100/profile.toml(사용자 롬)과 000400000014A800(일본판)의 [advanced]에 적기. 미국판 ID는 못 찾음(있으면 추가). frame_cap = 60, newest_picture = true는 153100에 이미 있음(일본판엔 newest_picture 없음).
+   - 이 파일에 [advanced]는 [[probe]]보다 앞에 둘 것. probe(판정 기록)는 건드리지 말 것.
+   - 기본값(Advanced::default)과 다른 항목만 적기: 안 적은 항목은 기기 성능(strong/small)에 따라 정해짐. skip_bottom, quick_checks, half_precision, plain_math, trust_meshes, trust_textures, small_cache, stand_ins는 성능에 따라 기본값이 다르므로 듀오 라이트 값이 저사양 기본값과 같으면 적지 않는다.
+   - 메뉴 › engine 필드: 저지연 소리 low_latency_sound, 최신 그림 newest_picture, 소리 타이밍 sound_sync, 프레임 풀기 unlock_frame_rate, 프레임 건너뛰기 frame_skip.
+3. 게임별로 정할 수 없는 값(해상도, 화면 비율, 렌더러, 드라이버, 배속 등 Settings 구조체)은 모든 게임 공통이라 프로필에 못 넣음. 기본값과 다르면 사용자에게 알릴 것.
+4. 적용 순서: 사용자가 바꾼 값(saves/<id>/settings.toml의 advanced) → 프로필 → 기본값. 이미 고급 설정을 바꾼 사용자는 자기 값 유지. 프로필은 앱 버전이 바뀌면 다시 풀림(Titles.ensure). 리컴파일을 다시 할 필요 없음.
+5. engine 수정은 patches/engine-piggy.patch로 저장(engine은 끝나면 reset·clean). build-native.sh가 titles를 app/build/native-assets에 복사.
+6. 확인: 미쿠 고급 설정이 비어 있는 상태(메뉴의 기본값으로)에서 새 값이 나오는지. 기기의 원래 값은 먼저 적어 두고 끝나면 되돌릴 것.
+
+1.3.1 노트 초안: [한국어] Project Mirai DX를 리컴파일하면 알맞은 설정으로 시작해요. 소리가 화면과 안 맞으면 게임 중 메뉴 › 설정 › 소리 타이밍에서 조절해 주세요. 직접 바꾼 설정은 그대로예요. / [English]·[日本語] 같은 내용.
+
 ## 현황 (2026-12-26 KST): v1.3.0 릴리스 완료(1c508d6)
 - 게임 설정 "세이브·업데이트·DLC": 게임별 지우기(GameSettingsActivity, SaveShare.saveTargets). 세이브는 롬 확장 헤더의 extdata ID만 지움. user/extdata 링크 이름은 모든 게임 것이라 쓰면 안 됨(1.2.1·1.2.2에서 미라이 확장 세이브가 지워짐).
 - 업데이트를 합쳐 리컴파일한 게임은 업데이트를 지울 때 다시 리컴파일 안내. DLC는 다시 리컴파일 불필요.
