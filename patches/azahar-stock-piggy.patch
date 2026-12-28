@@ -1,0 +1,456 @@
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index 5a00858..07df840 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -67,6 +67,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
+     polyfill_thread.h
+     precompiled_headers.h
+     quaternion.h
++    resolution_scale.h
+     ring_buffer.h
+     scm_rev.cpp
+     scm_rev.h
+diff --git a/src/common/resolution_scale.h b/src/common/resolution_scale.h
+new file mode 100644
+index 0000000..5ebe0e7
+--- /dev/null
++++ b/src/common/resolution_scale.h
+@@ -0,0 +1,91 @@
++// Copyright Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <compare>
++#include <fmt/format.h>
++#include "common/common_types.h"
++#include "common/math_util.h"
++
++namespace Common {
++
++/**
++ * Piggy: host pixels per pixel of the console, in steps of a quarter (1.25x, 1.5x, 1.75x).
++ * Console images are made of 8x8 tiles, so whole tiles take up whole host pixels at any of these.
++ * A host pixel belongs to the console pixel its centre lies in, so rectangles that touch still do
++ * once scaled. After Azahar RF's ResolutionScale and SurfaceScale.
++ */
++class ResolutionScale {
++public:
++    static constexpr u32 STEPS = 4;
++
++    constexpr ResolutionScale() = default;
++    constexpr ResolutionScale(u32 whole) noexcept : steps{whole * STEPS} {}
++
++    /// The scale closest to a factor, the console's own resolution at the least
++    [[nodiscard]] static ResolutionScale Closest(float factor) noexcept {
++        ResolutionScale scale;
++        scale.steps =
++            static_cast<u32>(std::max(std::lround(factor * STEPS), static_cast<long>(STEPS)));
++        return scale;
++    }
++
++    [[nodiscard]] constexpr float Factor() const noexcept {
++        return static_cast<float>(steps) / STEPS;
++    }
++
++    [[nodiscard]] constexpr u32 RoundedUp() const noexcept {
++        return (steps + STEPS - 1) / STEPS;
++    }
++
++    explicit constexpr operator float() const noexcept {
++        return Factor();
++    }
++
++    constexpr auto operator<=>(const ResolutionScale&) const noexcept = default;
++
++    /// The first host pixel of a console pixel
++    [[nodiscard]] friend constexpr u32 operator*(u32 value, ResolutionScale scale) noexcept {
++        return (value * scale.steps + 1) >> 2;
++    }
++
++    [[nodiscard]] friend constexpr s32 operator*(s32 value, ResolutionScale scale) noexcept {
++        return (value * static_cast<s32>(scale.steps) + 1) >> 2;
++    }
++
++    /// The console pixels that so many host pixels are
++    [[nodiscard]] friend constexpr u32 operator/(u32 value, ResolutionScale scale) noexcept {
++        return (value * STEPS + scale.steps / 2) / scale.steps;
++    }
++
++    [[nodiscard]] friend constexpr Rectangle<u32> operator*(const Rectangle<u32>& rect,
++                                                            ResolutionScale scale) noexcept {
++        return {rect.left * scale, rect.top * scale, rect.right * scale, rect.bottom * scale};
++    }
++
++    /// The console pixels that the host pixels of a rectangle belong to, all of them
++    [[nodiscard]] friend constexpr Rectangle<u32> operator/(const Rectangle<u32>& rect,
++                                                            ResolutionScale scale) noexcept {
++        const auto first = [&](u32 at) { return (at * STEPS + STEPS / 2) / scale.steps; };
++        const auto end = [&](u32 at) { return at == 0 ? 0 : first(at - 1) + 1; };
++        const bool y_up = rect.top >= rect.bottom;
++        return {first(rect.left), y_up ? end(rect.top) : first(rect.top), end(rect.right),
++                y_up ? first(rect.bottom) : end(rect.bottom)};
++    }
++
++private:
++    u32 steps = STEPS;
++};
++
++} // namespace Common
++
++template <>
++struct fmt::formatter<Common::ResolutionScale> : fmt::formatter<float> {
++    auto format(const Common::ResolutionScale& scale, fmt::format_context& ctx) const {
++        return fmt::formatter<float>::format(scale.Factor(), ctx);
++    }
++};
+diff --git a/src/common/settings.h b/src/common/settings.h
+index 76f1e27..35e04a9 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -584,7 +584,7 @@ struct Values {
+     SwitchableSetting<bool> use_display_refresh_rate_detection{
+         true, Keys::use_display_refresh_rate_detection};
+     Setting<bool> use_shader_jit{true, Keys::use_shader_jit};
+-    SwitchableSetting<u32, true> resolution_factor{1, 0, 18, Keys::resolution_factor};
++    SwitchableSetting<float, true> resolution_factor{1.f, 0.f, 18.f, Keys::resolution_factor};
+     SwitchableSetting<AntiAliasingMethod> antialiasing{AntiAliasingMethod::None, "antialiasing"};
+     SwitchableSetting<bool> use_integer_scaling{false, Keys::use_integer_scaling};
+     SwitchableSetting<double, true> frame_limit{100, 0, 1000, Keys::frame_limit};
+diff --git a/src/video_core/rasterizer_cache/framebuffer_base.h b/src/video_core/rasterizer_cache/framebuffer_base.h
+index fa159d1..bee8467 100644
+--- a/src/video_core/rasterizer_cache/framebuffer_base.h
++++ b/src/video_core/rasterizer_cache/framebuffer_base.h
+@@ -78,7 +78,7 @@ public:
+         std::span<const Pica::RasterizerRegs::ViewportWrapData> viewport_wraps,
+         Common::Rectangle<u32> surfaces_rect)
+         : res_cache{res_cache_}, fb{fb_} {
+-        const u32 res_scale = fb->Scale();
++        const Common::ResolutionScale res_scale = fb->Scale();
+         const u32 height = surfaces_rect.GetHeight() / res_scale;
+ 
+         // Determine the viewport and draw rectangle (render area + scissor) of every wrap of the
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index eef35a2..a775525 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -119,7 +119,7 @@ void RasterizerCache<T>::TickFrame() {
+         UnregisterAll();
+     }
+ 
+-    const u32 scale_factor = renderer.GetResolutionScaleFactor();
++    const Common::ResolutionScale scale_factor = renderer.GetResolutionScaleFactor();
+     const u32 samples = renderer.GetSampleCount();
+     const bool resolution_scale_changed = resolution_scale_factor != scale_factor;
+     const bool sample_count_changed = sample_count != samples;
+@@ -526,14 +526,14 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
+         return;
+     }
+ 
+-    const u32 src_scale = src_surface.res_scale;
+-    const u32 dst_scale = dst_surface.res_scale;
++    const Common::ResolutionScale src_scale = src_surface.res_scale;
++    const Common::ResolutionScale dst_scale = dst_surface.res_scale;
+     const u32 src_sample_count = src_surface.sample_count;
+     const u32 dst_sample_count = dst_surface.sample_count;
+     if ((src_scale > dst_scale) || (src_sample_count > dst_sample_count)) {
+         dst_surface.ScaleUp(src_scale, src_sample_count);
+         RecordDebugOp(SurfaceOp::ScaleUp, dst_surface.addr, dst_surface.end, &dst_surface, nullptr,
+-                      {.scale = dst_surface.res_scale});
++                      {.scale = dst_surface.res_scale.RoundedUp()});
+     }
+ 
+     const auto src_rect = src_surface.GetScaledSubRect(subrect_params);
+@@ -666,7 +666,7 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
+     params.levels = max_level + 1;
+     params.is_tiled = true;
+     params.pixel_format = PixelFormatFromTextureFormat(info.format);
+-    params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : 1;
++    params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : Common::ResolutionScale{};
+     SurfaceFlagBits initial_flags{};
+     if (info.is_shadow_source) {
+         initial_flags |= SurfaceFlagBits::ShadowSource;
+@@ -737,7 +737,7 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
+         };
+         info.SetDefaultStride();
+ 
+-        u32 res_scale = 1;
++        Common::ResolutionScale res_scale;
+         for (u32 i = 0; i < addresses.size(); i++) {
+             if (!addresses[i]) {
+                 continue;
+@@ -1014,7 +1014,7 @@ SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch
+                                         std::optional<SurfaceInterval> validate_interval) {
+     SurfaceId match_id{};
+     bool match_valid = false;
+-    u32 match_scale = 0;
++    Common::ResolutionScale match_scale{0};
+     u8 match_sample_count = 0;
+     SurfaceInterval match_interval{};
+ 
+@@ -1489,12 +1489,12 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
+         if (boost::icl::is_empty(copy_interval & interval)) {
+             return false;
+         }
+-        const u32 res_scale = src_surface.res_scale;
++        const Common::ResolutionScale res_scale = src_surface.res_scale;
+         const u8 sample_count = src_surface.sample_count;
+         if ((res_scale > surface.res_scale) || (sample_count > surface.sample_count)) {
+             surface.ScaleUp(res_scale, sample_count);
+             RecordDebugOp(SurfaceOp::ScaleUp, surface.addr, surface.end, &surface, nullptr,
+-                          {.scale = surface.res_scale});
++                          {.scale = surface.res_scale.RoundedUp()});
+         }
+         const PAddr addr = boost::icl::lower(interval);
+         const SurfaceParams copy_params = surface.FromInterval(copy_interval);
+@@ -1745,7 +1745,7 @@ SurfaceId RasterizerCache<T>::CreateSurface(const SurfaceParams& params,
+         RemoveFramebuffers(surface_id);
+         surface.ScaleUp(params.res_scale, params.sample_count);
+         RecordDebugOp(SurfaceOp::ScaleUp, surface.addr, surface.end, &surface, nullptr,
+-                      {.scale = surface.res_scale});
++                      {.scale = surface.res_scale.RoundedUp()});
+     }
+     surface.MarkInvalid(surface.GetInterval());
+     return surface_id;
+@@ -1853,7 +1853,7 @@ SurfaceOpSurface RasterizerCache<T>::DescribeForDebugOp(Surface* surface) {
+                       : static_cast<u8>(surface->pixel_format),
+         .type = static_cast<u8>(surface->type),
+         .texture_type = static_cast<u8>(surface->texture_type),
+-        .res_scale = static_cast<u8>(std::min<u32>(surface->res_scale, 0xFF)),
++        .res_scale = static_cast<u8>(std::min<u32>(surface->res_scale.RoundedUp(), 0xFF)),
+         .levels = static_cast<u8>(surface->levels),
+         .is_tiled = surface->is_tiled,
+     };
+@@ -2248,7 +2248,7 @@ SurfaceDebugImage RasterizerCache<T>::ReadScaledSurfaceForDebug(Surface& surface
+     if (surface.is_tiled && image.error.empty()) {
+         Common::FlipRGBA8Texture(image.rgba, image.width, image.height);
+     }
+-    image.scale = surface.res_scale;
++    image.scale = surface.res_scale.RoundedUp();
+     return image;
+ }
+ 
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index 9f062de..0b62da7 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -418,7 +418,7 @@ private:
+     Common::SlotVector<Framebuffer> slot_framebuffers;
+     SurfaceMap dirty_regions;
+     PageMap cached_pages;
+-    u32 resolution_scale_factor;
++    Common::ResolutionScale resolution_scale_factor;
+     u8 sample_count;
+     FramebufferParams fb_params;
+     Settings::TextureFilter filter;
+diff --git a/src/video_core/rasterizer_cache/surface_params.h b/src/video_core/rasterizer_cache/surface_params.h
+index d04e6af..5467429 100644
+--- a/src/video_core/rasterizer_cache/surface_params.h
++++ b/src/video_core/rasterizer_cache/surface_params.h
+@@ -6,6 +6,7 @@
+ 
+ #include <boost/icl/right_open_interval.hpp>
+ #include "common/math_util.h"
++#include "common/resolution_scale.h"
+ #include "video_core/custom_textures/custom_format.h"
+ #include "video_core/rasterizer_cache/pixel_format.h"
+ 
+@@ -107,7 +108,7 @@ public:
+     u32 height = 0;
+     u32 stride = 0;
+     u32 levels = 1;
+-    u32 res_scale = 1;
++    Common::ResolutionScale res_scale;
+     u8 sample_count = 1;
+ 
+     bool is_tiled = false;
+diff --git a/src/video_core/renderer_base.cpp b/src/video_core/renderer_base.cpp
+index 58b1463..e5e9c72 100644
+--- a/src/video_core/renderer_base.cpp
++++ b/src/video_core/renderer_base.cpp
+@@ -19,16 +19,16 @@ RendererBase::RendererBase(Core::System& system_, Frontend::EmuWindow& window,
+ 
+ RendererBase::~RendererBase() = default;
+ 
+-u32 RendererBase::GetResolutionScaleFactor() {
++Common::ResolutionScale RendererBase::GetResolutionScaleFactor() {
+     const auto graphics_api = Settings::GetWorkingGraphicsAPI();
+     if (graphics_api == Settings::GraphicsAPI::Software) {
+         // Software renderer always render at native resolution
+         return 1;
+     }
+ 
+-    const u32 scale_factor = Settings::values.resolution_factor.GetValue();
+-    return scale_factor != 0 ? scale_factor
+-                             : render_window.GetFramebufferLayout().GetScalingRatio();
++    const float scale_factor = Settings::values.resolution_factor.GetValue();
++    return scale_factor != 0.f ? Common::ResolutionScale::Closest(scale_factor)
++                             : Common::ResolutionScale{render_window.GetFramebufferLayout().GetScalingRatio()};
+ }
+ 
+ u8 RendererBase::GetSampleCount() const {
+diff --git a/src/video_core/renderer_base.h b/src/video_core/renderer_base.h
+index 48d25f4..a53f2ea 100644
+--- a/src/video_core/renderer_base.h
++++ b/src/video_core/renderer_base.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include "common/common_types.h"
++#include "common/resolution_scale.h"
+ #include "core/frontend/framebuffer_layout.h"
+ #include "video_core/rasterizer_interface.h"
+ 
+@@ -65,7 +66,7 @@ public:
+     virtual void NotifySurfaceChanged(bool second) {}
+ 
+     /// Returns the resolution scale factor relative to the native 3DS screen resolution
+-    u32 GetResolutionScaleFactor();
++    Common::ResolutionScale GetResolutionScaleFactor();
+ 
+     /// Returns the MSAA sample count
+     u8 GetSampleCount() const;
+diff --git a/src/video_core/renderer_opengl/gl_texture_runtime.cpp b/src/video_core/renderer_opengl/gl_texture_runtime.cpp
+index 990c8c1..eb93f77 100644
+--- a/src/video_core/renderer_opengl/gl_texture_runtime.cpp
++++ b/src/video_core/renderer_opengl/gl_texture_runtime.cpp
+@@ -658,7 +658,7 @@ void Surface::Attach(GLenum target, u32 level, u32 layer, u32 handle) {
+     }
+ }
+ 
+-void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
++void Surface::ScaleUp(Common::ResolutionScale new_scale, u8 new_sample_count) {
+     const DebugScope scope(*runtime, Common::Vec4f{},
+                            "Surface::ScaleUp (NewScale:{} NewSamples:{})", new_scale,
+                            new_sample_count);
+diff --git a/src/video_core/renderer_opengl/gl_texture_runtime.h b/src/video_core/renderer_opengl/gl_texture_runtime.h
+index ea883d3..2d2ca10 100644
+--- a/src/video_core/renderer_opengl/gl_texture_runtime.h
++++ b/src/video_core/renderer_opengl/gl_texture_runtime.h
+@@ -162,7 +162,7 @@ public:
+     void Attach(GLenum target, u32 level, u32 layer, u32 handle = 1);
+ 
+     /// Scales up the surface to match the new resolution scale and sample-count.
+-    void ScaleUp(u32 new_scale, u8 new_sample_count);
++    void ScaleUp(Common::ResolutionScale new_scale, u8 new_sample_count);
+ 
+     /// Returns the bpp of the internal surface format
+     u32 GetInternalBytesPerPixel() const;
+@@ -195,7 +195,7 @@ public:
+     Framebuffer(Framebuffer&& o) noexcept = default;
+     Framebuffer& operator=(Framebuffer&& o) noexcept = default;
+ 
+-    [[nodiscard]] u32 Scale() const noexcept {
++    [[nodiscard]] Common::ResolutionScale Scale() const noexcept {
+         return res_scale;
+     }
+ 
+@@ -216,7 +216,7 @@ public:
+     }
+ 
+ private:
+-    u32 res_scale{1};
++    Common::ResolutionScale res_scale;
+     u32 sample_count{1};
+     std::array<GLuint, 4> attachments{};
+     OGLFramebuffer framebuffer;
+diff --git a/src/video_core/renderer_opengl/renderer_opengl.cpp b/src/video_core/renderer_opengl/renderer_opengl.cpp
+index 92121df..f8abe38 100644
+--- a/src/video_core/renderer_opengl/renderer_opengl.cpp
++++ b/src/video_core/renderer_opengl/renderer_opengl.cpp
+@@ -596,7 +596,7 @@ void RendererOpenGL::DrawSingleScreen(const ScreenInfo& screen_info, float x, fl
+         break;
+     }
+ 
+-    const u32 scale_factor = GetResolutionScaleFactor();
++    const Common::ResolutionScale scale_factor = GetResolutionScaleFactor();
+     const GLuint sampler = samplers[Settings::values.filter_mode.GetValue()].handle;
+     glUniform4f(uniform_i_resolution, static_cast<float>(screen_info.texture.width * scale_factor),
+                 static_cast<float>(screen_info.texture.height * scale_factor),
+@@ -666,7 +666,7 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
+         break;
+     }
+ 
+-    const u32 scale_factor = GetResolutionScaleFactor();
++    const Common::ResolutionScale scale_factor = GetResolutionScaleFactor();
+     const GLuint sampler = samplers[Settings::values.filter_mode.GetValue()].handle;
+     glUniform4f(uniform_i_resolution,
+                 static_cast<float>(screen_info_l.texture.width * scale_factor),
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+index 8a60b5a..3196920 100644
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -784,7 +784,7 @@ void RendererVulkan::DrawSingleScreen(u32 screen_id, float x, float y, float w,
+     std::memcpy(data, vertices.data(), size);
+     vertex_buffer.Commit(size);
+ 
+-    const u32 scale_factor = GetResolutionScaleFactor();
++    const Common::ResolutionScale scale_factor = GetResolutionScaleFactor();
+     draw_info.i_resolution =
+         Common::MakeVec(static_cast<f32>(screen_info.texture.width * scale_factor),
+                         static_cast<f32>(screen_info.texture.height * scale_factor),
+@@ -856,7 +856,7 @@ void RendererVulkan::DrawSingleScreenStereo(u32 screen_id_l, u32 screen_id_r, fl
+     std::memcpy(data, vertices.data(), size);
+     vertex_buffer.Commit(size);
+ 
+-    const u32 scale_factor = GetResolutionScaleFactor();
++    const Common::ResolutionScale scale_factor = GetResolutionScaleFactor();
+     draw_info.i_resolution =
+         Common::MakeVec(static_cast<f32>(screen_info_l.texture.width * scale_factor),
+                         static_cast<f32>(screen_info_l.texture.height * scale_factor),
+diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+index 8c5bbbb..6c37563 100644
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+@@ -1189,7 +1189,7 @@ void Surface::RecordDownload(Type image_type, const VideoCore::BufferTextureCopy
+         });
+ }
+ 
+-void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
++void Surface::ScaleUp(Common::ResolutionScale new_scale, u8 new_sample_count) {
+     const bool is_mutable = pixel_format == VideoCore::PixelFormat::RGBA8;
+ 
+     vk::ImageCreateFlags flags{};
+diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.h b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+index 954d1ec..71b6e0b 100644
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.h
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+@@ -229,7 +229,7 @@ public:
+     }
+ 
+     /// Returns resolution scale of the surface
+-    u32 GetResScale() const noexcept {
++    Common::ResolutionScale GetResScale() const noexcept {
+         return res_scale;
+     }
+ 
+@@ -276,7 +276,7 @@ public:
+ #endif
+ 
+     /// Scales up the surface to match the new resolution scale and sample-count.
+-    void ScaleUp(u32 new_scale, u8 new_sample_count);
++    void ScaleUp(Common::ResolutionScale new_scale, u8 new_sample_count);
+ 
+     /// Returns the bpp of the internal surface format
+     u32 GetInternalBytesPerPixel() const;
+@@ -377,7 +377,7 @@ public:
+         return render_pass;
+     }
+ 
+-    u32 Scale() const noexcept {
++    Common::ResolutionScale Scale() const noexcept {
+         return res_scale;
+     }
+ 
+@@ -399,7 +399,7 @@ private:
+         VideoCore::PixelFormat::Invalid, VideoCore::PixelFormat::Invalid};
+     u32 width{};
+     u32 height{};
+-    u32 res_scale{1};
++    Common::ResolutionScale res_scale;
+     u8 sample_count{1};
+ };
+ 

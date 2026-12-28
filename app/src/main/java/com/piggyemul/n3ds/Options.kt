@@ -23,7 +23,9 @@ object Options {
     private val ON_OFF = c("1" to L.t("켬"), "0" to L.t("끔"))
 
     // ── 디스플레이 ──
-    val RESOLUTION = Opt("resolution", L.t("내부 해상도"), L.t("높을수록 선명하지만 무거워요."), c("1" to L.t("1배"), "2" to L.t("2배"), "3" to L.t("3배"), "4" to L.t("4배")), "2")
+    val RESOLUTION = Opt("resolution", L.t("내부 해상도"), L.t("높을수록 선명하지만 무거워요."), 
+        // 2배까지는 0.25씩, 그 뒤로는 1씩(사용자 결정 2026-12-29). 리컴파일 엔진 메뉴(menu.rs RESOLUTIONS)와 같게
+        c("1.25" to L.t("1.25배"), "1.5" to L.t("1.5배"), "1.75" to L.t("1.75배"), "2" to L.t("2배"), "3" to L.t("3배"), "4" to L.t("4배"), "5" to L.t("5배")), "2")
     val LAYOUT = Opt("layout", L.t("가로일 때 화면 배치"), L.t("기기를 가로로 들었을 때 3DS 두 화면을 한 화면에 놓는 방식이에요."),
         c("0" to L.t("위아래"), "2" to L.t("큰 화면 + 작은 화면"), "3" to L.t("좌우"), "1" to L.t("한 화면씩")), "0")
     val PORTRAIT_LAYOUT = Opt("portrait_layout", L.t("세로일 때 화면 배치"), L.t("기기를 세로로 들었을 때 3DS 두 화면을 위아래로 놓는 방식이에요."),
@@ -103,10 +105,23 @@ object Options {
     fun name(context: Context): String = Library.prefs(context).getString(globalKey(NAME_KEY), null) ?: NAME_DEFAULT
     fun setName(context: Context, name: String) = Library.prefs(context).edit().putString(globalKey(NAME_KEY), name.take(10)).apply()
 
+    /** 없어진 해상도 1배를 고른 곳(전역·게임별)은 가장 가까운 1.25배로 한 번 옮긴다. */
+    private fun migrateResolution(context: Context) {
+        val p = Library.prefs(context)
+        val old = p.all.filter { (k, v) -> k.endsWith("opt.${RESOLUTION.key}") && v == "1" }.keys
+        if (old.isEmpty()) return
+        val e = p.edit()
+        for (k in old) e.putString(k, "1.25")
+        e.apply()
+    }
+
     /** 앞 버전 설정(불리언·문자열 키)을 한 번 옮긴다. */
     fun migrate(context: Context) {
         val p = Library.prefs(context)
-        if (p.getBoolean("opt.migrated", false)) return
+        if (p.getBoolean("opt.migrated", false)) {
+            migrateResolution(context)
+            return
+        }
         val e = p.edit()
         for ((old, opt) in listOf("renderer" to RENDERER, "resolution" to RESOLUTION, "cpu_clock" to CPU_CLOCK)) {
             p.all["global.${old}"]?.let { if (it is String) e.putString(globalKey(opt.key), it) }
@@ -116,6 +131,7 @@ object Options {
             p.all["global.${old}"]?.let { if (it is Boolean) e.putString(globalKey(opt.key), if (it) "1" else "0") }
         }
         e.putBoolean("opt.migrated", true).apply()
+        migrateResolution(context)
     }
 
     // ── 드라이버(값이 목록에서 오는 특별한 항목) ──

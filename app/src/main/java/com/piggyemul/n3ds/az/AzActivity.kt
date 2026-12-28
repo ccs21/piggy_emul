@@ -73,10 +73,10 @@ class AzActivity : Activity(), AzNative.Listener {
         deadZone = (Options.get(this, gameKey, Options.DEAD_ZONE).toIntOrNull() ?: 10) / 100f
         AzNative.portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         AzNative.listener = this
-        // RF 코어(아드레노 전용 튜닝)는 내장 Turnip + Vulkan일 때만. 기기 기본 드라이버와는 화면이 깨지는 게임이 있다
+        // RF 코어(아드레노 전용 튜닝)는 앱에 든 Turnip이나 Azahar용 Turnip + Vulkan일 때만. 기기 기본 드라이버와는 화면이 깨지는 게임이 있다
         // (사용자 결정 2026-12-23: 기본은 기기 기본 드라이버 + 정식 코어).
         AzNative.load(user.absolutePath,
-            Options.get(this, gameKey, Options.RENDERER) != "opengl" && Options.driver(this, gameKey) == Drivers.BUNDLED)
+            Options.get(this, gameKey, Options.RENDERER) != "opengl" && Drivers.wantsRfCore(this, Options.driver(this, gameKey)))
         AzNative.init()
         // "!"는 엔진에 사용자 폴더 기준이 아닌 실제 경로라는 표시
         AzNative.setTextureDirs("!" + AzConfig.dumpDir(this).absolutePath + "/", "!" + AzConfig.loadDir(this).absolutePath + "/")

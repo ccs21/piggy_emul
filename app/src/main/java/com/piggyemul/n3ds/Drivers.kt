@@ -23,18 +23,29 @@ object Drivers {
      */
     const val BUNDLED = "turnip"
 
+    /**
+     * RF 코어 제작자가 공개한 Turnip(rfandango/azahar-rf 릴리스 turnip-v53, Mesa 기반 MIT). RF 코어는 이 드라이버에서만
+     * 켜지는 최적화(깊이 먼저 그리기 등)가 있다. 내장 Turnip과 따로 두고 고른 게임에서만 쓴다.
+     */
+    const val BUNDLED_RF = "turnip-azahar"
+    private val BUNDLES = listOf(BUNDLED, BUNDLED_RF)
+
     /** 예전 버전이 풀어 둔 드라이버(스컬에서 가져온 것 등). 더 이상 넣지 않으므로 지운다. */
     private val OLD = listOf("turnip-skull-v53", "turnip-piggy")
 
     fun ensureBundled(context: Context) {
         for (old in OLD) File(dir(context), old).deleteRecursively()
-        val target = File(dir(context), BUNDLED)
-        val meta = context.assets.open("drivers/turnip/meta.json").use { it.readBytes() }
+        for (id in BUNDLES) unpack(context, id)
+    }
+
+    private fun unpack(context: Context, id: String) {
+        val target = File(dir(context), id)
+        val meta = context.assets.open("drivers/${id}/meta.json").use { it.readBytes() }
         val have = File(target, "meta.json")
         if (have.isFile && have.readBytes().contentEquals(meta) && File(target, "libvulkan_freedreno.so").isFile) return
         target.deleteRecursively()
         target.mkdirs()
-        context.assets.open("drivers/turnip/libvulkan_freedreno.so").use { input ->
+        context.assets.open("drivers/${id}/libvulkan_freedreno.so").use { input ->
             File(target, "libvulkan_freedreno.so").outputStream().use { input.copyTo(it) }
         }
         have.writeBytes(meta)
@@ -43,7 +54,7 @@ object Drivers {
     /** 내장 Turnip은 Adreno 전용: 다른 GPU(Mali 등)에서는 목록에 보이지 않게 한다. */
     fun list(context: Context): List<Driver> {
         val adreno = systemLabel().contains("Adreno")
-        return dir(context).listFiles { f -> f.isDirectory && f.name !in OLD && (adreno || f.name != BUNDLED) }
+        return dir(context).listFiles { f -> f.isDirectory && f.name !in OLD && (adreno || f.name !in BUNDLES) }
             .orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
     }
 
@@ -54,6 +65,7 @@ object Drivers {
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
             else if (folder.name == BUNDLED) Driver(folder.name, L.f("Mesa Turnip {0} (내장)", shortVersion(j.optString("driverVersion", ""))).replace("  ", " "), lib)
+            else if (folder.name == BUNDLED_RF) Driver(folder.name, L.f("Turnip Azahar v{0} (내장)", j.optString("packageVersion", "")), lib)
             else Driver(folder.name, label(j, folder.name), lib)
         } catch (_: Exception) {
             null
@@ -108,6 +120,17 @@ object Drivers {
             }
         } finally {
             // eglTerminate는 하지 않는다: 같은 프로세스(:az)에서 게임이 EGL을 쓰고 있을 수 있다
+        }
+    }
+
+    /** RF 코어(아드레노 전용)로 켤 드라이버인지: 앱에 든 Turnip 둘, 또는 직접 넣은 Azahar용 Turnip. */
+    fun wantsRfCore(context: Context, id: String): Boolean {
+        if (id in BUNDLES) return true
+        if (id.isEmpty() || id == "system") return false
+        return try {
+            JSONObject(File(File(dir(context), id), "meta.json").readText()).optString("name").contains("Azahar", ignoreCase = true)
+        } catch (_: Exception) {
+            false
         }
     }
 

@@ -31,6 +31,13 @@ if [ "$variant" = rf ]; then
         git -C "$az" apply "$rfpatch"
     fi
 fi
+# 정식 코어 전용 수정(RF 코어에는 이미 있는 1.25~1.75배 해상도)
+if [ "$variant" != rf ]; then
+    stockpatch="$repo/patches/azahar-stock-piggy.patch"
+    if ! git -C "$az" apply --reverse --check "$stockpatch" 2>/dev/null; then
+        git -C "$az" apply "$stockpatch"
+    fi
+fi
 hook="# piggy-az"
 if ! grep -q "$hook" "$jni"; then
     printf '\n%s\nif (DEFINED PIGGY_AZ_DIR)\n    add_subdirectory(${PIGGY_AZ_DIR} piggy_az)\nendif()\n' "$hook" >> "$jni"
