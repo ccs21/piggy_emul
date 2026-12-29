@@ -31699,7 +31699,7 @@ index a7b3a58..96ac881 100644
          // memory is coherent for us, but a store or flush says the title's
          // CPU wrote there, which the GPU may have read before
 diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
-index b46168c..b817c73 100644
+index b46168c..9443836 100644
 --- a/engine/core/src/lib.rs
 +++ b/engine/core/src/lib.rs
 @@ -10,6 +10,7 @@ pub mod live;
@@ -31743,16 +31743,22 @@ index b46168c..b817c73 100644
              play_coins: services::fs::FIRST_PLAY_COINS,
              romfs_mods: Vec::new(),
              exheader: None,
-@@ -207,6 +216,8 @@ pub struct System {
+@@ -207,6 +216,14 @@ pub struct System {
      frame_began: u64,
      /// cycle count at which the DSP next finishes an audio frame.
      next_audio_frame: u64,
 +    /// cycle count at which HID next takes a pad sample between frames.
 +    next_pad_sample: u64,
++    /// with ZAKURO_GPU_LEAST, the ticks before which the command lists given
++    /// to the GPU are not done, and those done whose interrupt waits for it.
++    lists_due: std::collections::VecDeque<u64>,
++    lists_done: std::collections::VecDeque<u64>,
++    /// the tick the last of them is done at.
++    lists_until: u64,
      /// cycle count at which the scheduler is next forced to run.
      next_preempt: u64,
      /// how far the second core has run: it catches up to the first a
-@@ -238,6 +249,10 @@ pub const CYCLES_PER_FRAME: u64 = kernel::thread::CPU_CLOCK_HZ / 60;
+@@ -238,6 +255,10 @@ pub const CYCLES_PER_FRAME: u64 = kernel::thread::CPU_CLOCK_HZ / 60;
  /// cycles in one audio frame, 160 samples, each exactly 8192 cycles long
  /// (the DSP's 32728 Hz is the CPU clock divided by 8192).
  pub const CYCLES_PER_AUDIO_FRAME: u64 = 160 * 8192;
@@ -31763,15 +31769,18 @@ index b46168c..b817c73 100644
  /// samples the DSP plays each second, one every 8192 cycles.
  pub const AUDIO_SAMPLE_RATE: f64 = kernel::thread::CPU_CLOCK_HZ as f64 / 8192.0;
  
-@@ -314,6 +329,7 @@ impl System {
+@@ -314,6 +335,10 @@ impl System {
              frame_began: 0,
              frame_due: None,
              next_audio_frame: CYCLES_PER_AUDIO_FRAME,
 +            next_pad_sample: CYCLES_PER_PAD_SAMPLE,
++            lists_due: Default::default(),
++            lists_done: Default::default(),
++            lists_until: 0,
              next_preempt: PREEMPT_INTERVAL,
              core1_cycles: 0,
              core2_cycles: 0,
-@@ -368,6 +384,7 @@ impl System {
+@@ -368,6 +393,7 @@ impl System {
          // anything
          let input = self.services.hid.input;
          services::hid::update(self, input);
@@ -31779,7 +31788,7 @@ index b46168c..b817c73 100644
          services::mic::update(self);
          // run up to the boundary step() would end the frame at, and end it
          // here, once, instead of again when the next frame's first step
-@@ -418,6 +435,15 @@ impl System {
+@@ -418,6 +444,17 @@ impl System {
              self.next_audio_frame = self.cpu.cycles + CYCLES_PER_AUDIO_FRAME;
              self.audio_frame();
          }
@@ -31792,10 +31801,12 @@ index b46168c..b817c73 100644
 +                services::hid::pad_sample(self, input);
 +            }
 +        }
++
++        self.lists_finish(self.cpu.cycles);
  
          if self.kernel.reschedule_pending || self.kernel.current_thread.is_none() {
              self.reschedule();
-@@ -462,7 +488,7 @@ impl System {
+@@ -462,7 +499,7 @@ impl System {
          if self.kernel.core == 0 && self.kernel.current_thread.is_none() && self.gpu_busy() {
              if !self.realtime_gpu {
                  let start = std::time::Instant::now();
@@ -31804,34 +31815,42 @@ index b46168c..b817c73 100644
                  let dual = dual::any_active();
                  if dual {
                      dual::release(self);
-@@ -497,6 +523,8 @@ impl System {
+@@ -497,6 +534,8 @@ impl System {
              if self.services.dsp.running {
                  limit = limit.min(self.next_audio_frame);
              }
 +            // nor past a pad sample, which a thread may wait on
-+            limit = limit.min(self.next_pad_sample);
++            limit = limit.min(self.next_pad_sample).min(self.next_list_done());
              let target = match self.kernel.next_event() {
                  Some(tick) if tick > self.cpu.cycles => tick.min(limit),
                  _ => limit,
-@@ -707,7 +735,7 @@ impl System {
+@@ -707,7 +746,7 @@ impl System {
      /// for. none when that is due already, which has the scheduler look
      /// first.
      fn recompiled_budget(&mut self, deadline: Option<u64>) -> Option<(u64, Option<u64>)> {
 -        let mut limit = self.next_frame_boundary.min(self.next_audio_frame);
-+        let mut limit = self.next_frame_boundary.min(self.next_audio_frame).min(self.next_pad_sample);
++        let mut limit = self.next_frame_boundary.min(self.next_audio_frame).min(self.next_pad_sample).min(self.next_list_done());
          let (event, others, core1, core2) = self.kernel.outlook();
          debug_assert_eq!(
              (event, others, core1, core2 && dual::active(2)),
-@@ -762,7 +790,7 @@ impl System {
+@@ -762,7 +801,7 @@ impl System {
          if self.exited || self.broke || deadline.is_some_and(|deadline| cycles >= deadline) {
              return None;
          }
 -        if cycles >= self.next_frame_boundary || cycles >= self.next_audio_frame {
-+        if cycles >= self.next_frame_boundary || cycles >= self.next_audio_frame || cycles >= self.next_pad_sample {
++        if cycles >= self.next_frame_boundary || cycles >= self.next_audio_frame || cycles >= self.next_pad_sample || cycles >= self.next_list_done() {
              return None;
          }
          if self.kernel.reschedule_pending || self.kernel.current_thread.is_none() {
-@@ -1077,9 +1105,37 @@ impl System {
+@@ -977,6 +1016,7 @@ impl System {
+     fn end_frame(&mut self) {
+         dual::touched();
+         self.frames += 1;
++        times(self.frames, self.cpu.cycles, || "-- vertical blank".to_owned());
+         if dual::any_active() && self.frames.is_multiple_of(600) {
+             dual::report();
+         }
+@@ -1077,9 +1117,37 @@ impl System {
          }
          let (jobs, receiver) = std::sync::mpsc::channel::<GpuJob>();
          let spawned = std::thread::Builder::new().name("gpu".into()).spawn(move || {
@@ -31869,7 +31888,7 @@ index b46168c..b817c73 100644
              }
          });
          if let Err(error) = spawned {
-@@ -1185,6 +1241,7 @@ impl System {
+@@ -1185,6 +1253,7 @@ impl System {
              let start = std::time::Instant::now();
              queue.waiter.wait_until(done, until);
              GPU_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -31877,7 +31896,69 @@ index b46168c..b817c73 100644
          }
          done()
      }
-@@ -1783,6 +1840,8 @@ type GpuJob = Box<dyn FnOnce() + Send>;
+@@ -1210,11 +1279,41 @@ impl System {
+         dual::touched();
+         let finished = std::mem::take(&mut *queue.done.lock().unwrap());
+         for interrupt in finished {
++            // a list done sooner than the console's GPU would be, one left
++            // out above all, tells the title when that would have been
++            if interrupt == services::gsp::InterruptId::P3d {
++                if let Some(due) = self.lists_due.pop_front().filter(|&due| due > self.cpu.cycles) {
++                    self.lists_done.push_back(due);
++                    continue;
++                }
++                times(self.frames, self.cpu.cycles, || "list done".to_owned());
++            }
+             services::gsp::signal_interrupt(self, interrupt);
+         }
+         true
+     }
+ 
++    /// when the next interrupt held back by ZAKURO_GPU_LEAST is due.
++    fn next_list_done(&self) -> u64 {
++        self.lists_done.front().copied().unwrap_or(u64::MAX)
++    }
++
++    /// raises the interrupts held back until then.
++    fn lists_finish(&mut self, until: u64) {
++        while self.next_list_done() <= until {
++            self.lists_done.pop_front();
++            times(self.frames, self.cpu.cycles, || "list done, held back".to_owned());
++            services::gsp::signal_interrupt(self, services::gsp::InterruptId::P3d);
++            self.kernel.reschedule_pending = true;
++        }
++    }
++
++    /// raises all of them, for a state to be saved, which has no place for them.
++    pub(crate) fn lists_finish_all(&mut self) {
++        self.lists_finish(u64::MAX - 1);
++        self.lists_due.clear();
++    }
++
+     fn gpu_busy(&self) -> bool {
+         self.gpu_queue
+             .as_ref()
+@@ -1308,6 +1407,11 @@ impl System {
+ 
+     pub fn submit_command_list(&mut self, paddr: u32, size: u32) {
+         let flushed = std::mem::take(&mut self.flushed);
++        times(self.frames, self.cpu.cycles, || format!("list {paddr:08X}, {size:X} bytes"));
++        if gpu_least() > 0 {
++            self.lists_until = self.lists_until.max(self.cpu.cycles) + gpu_least();
++            self.lists_due.push_back(self.lists_until);
++        }
+         self.gpu_work(&[services::gsp::InterruptId::P3d], move |gpu, renderer, guest| {
+             gpu.process_command_list(guest, renderer, paddr, size);
+             gpu.write_back_flushed(guest, &flushed);
+@@ -1381,6 +1485,7 @@ impl System {
+             let output = services::gsp::physical_to_virtual(self, output);
+             self.screen_buffers.iter().any(|&buffer| output.abs_diff(buffer) < 0x1000)
+         };
++        times(self.frames, self.cpu.cycles, || format!("transfer {input:08X}->{output:08X}{}", if to_screen { ", to a screen" } else { "" }));
+         let interrupts: &[_] = if to_screen { &[] } else { &[services::gsp::InterruptId::Ppf] };
+         self.gpu_work(interrupts, move |gpu, _, guest| {
+             gpu.display_transfer(guest, input, output, input_dimensions, output_dimensions, flags);
+@@ -1783,6 +1888,8 @@ type GpuJob = Box<dyn FnOnce() + Send>;
  
  /// microseconds the CPU's thread spent waiting on the GPU thread.
  pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
@@ -31886,7 +31967,7 @@ index b46168c..b817c73 100644
  /// the part of it with no thread of the title's able to run.
  pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
  
-@@ -1790,6 +1849,18 @@ pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
+@@ -1790,6 +1897,41 @@ pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
  /// goes on, with fewer pictures.
  const GPU_LATE: std::time::Duration = std::time::Duration::from_millis(50);
  
@@ -31900,6 +31981,29 @@ index b46168c..b817c73 100644
 +        Ok(value) => Some(value.parse().map_or(GPU_LATE, std::time::Duration::from_millis)),
 +        Err(_) => Some(GPU_LATE),
 +    })
++}
++
++/// ZAKURO_GPU_LEAST, the microseconds of the console's time a command list
++/// takes at the least, in cycles: a picture left out is done at once, and a
++/// title that measures its frames by it gets one of no length. 0 if not set.
++fn gpu_least() -> u64 {
++    static LEAST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
++    *LEAST.get_or_init(|| std::env::var("ZAKURO_GPU_LEAST").ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0).min(100_000) * kernel::thread::CPU_CLOCK_HZ as u64 / 1_000_000)
++}
++
++/// ZAKURO_TIMES=3600,60 logs when the title gave the GPU work and was told it
++/// was done, in the console's milliseconds, for 60 frames from frame 3600 on.
++fn times(frame: u64, cycles: u64, text: impl FnOnce() -> String) {
++    static RANGE: std::sync::OnceLock<Option<(u64, u64)>> = std::sync::OnceLock::new();
++    let range = RANGE.get_or_init(|| {
++        let text = std::env::var("ZAKURO_TIMES").ok()?;
++        let (from, frames) = text.split_once(',')?;
++        let from: u64 = from.trim().parse().ok()?;
++        Some((from, from + frames.trim().parse::<u64>().ok()?))
++    });
++    if range.is_some_and(|(from, to)| (from..to).contains(&frame)) {
++        log::info!("times: {:.2} {}", cycles as f64 * 1000.0 / kernel::thread::CPU_CLOCK_HZ as f64, text());
++    }
 +}
 +
  /// how long at one piece of the GPU's work is a stall, which the game waits
@@ -32721,7 +32825,7 @@ index f4aafee..5f75b92 100644
          system.cpu_writes_gpu(output.address, len, "y2r, nothing drawn there");
      } else if output.gap == 0 {
 diff --git a/engine/core/src/state.rs b/engine/core/src/state.rs
-index 9ff9ddc..374068b 100644
+index 9ff9ddc..8336b4d 100644
 --- a/engine/core/src/state.rs
 +++ b/engine/core/src/state.rs
 @@ -146,7 +146,9 @@ impl System {
@@ -32735,6 +32839,24 @@ index 9ff9ddc..374068b 100644
              return Some("Not while a keyboard or applet is open");
          }
          None
+@@ -161,6 +163,7 @@ impl System {
+         }
+         services::fs::finish(self);
+         self.wait_gpu();
++        self.lists_finish_all();
+         services::dsp::collect(self);
+         self.gpu_work(&[], |gpu, _, guest| gpu.write_back_all(guest));
+         self.wait_gpu_idle(None);
+@@ -311,6 +314,9 @@ impl System {
+         services.take_host(&mut self.services);
+         gpu.take_host(&mut self.gpu);
+         (self.cpu, self.kernel, self.services, self.cro, self.gpu) = (cpu, kernel, services, cro, gpu);
++        self.lists_due.clear();
++        self.lists_done.clear();
++        self.lists_until = 0;
+         self.gpu_work(&[], |gpu, _, guest| gpu.forget_memory(guest));
+         self.wait_gpu_idle(None);
+         let ours = |name: &str| self.recompiled.as_ref().and_then(|library| library.module_hash(name));
 diff --git a/engine/fs/src/lib.rs b/engine/fs/src/lib.rs
 index a2039c3..c9bad0c 100644
 --- a/engine/fs/src/lib.rs
