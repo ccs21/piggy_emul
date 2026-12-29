@@ -32721,18 +32721,17 @@ index f4aafee..5f75b92 100644
          system.cpu_writes_gpu(output.address, len, "y2r, nothing drawn there");
      } else if output.gap == 0 {
 diff --git a/engine/core/src/state.rs b/engine/core/src/state.rs
-index 9ff9ddc..0370b23 100644
+index 9ff9ddc..374068b 100644
 --- a/engine/core/src/state.rs
 +++ b/engine/core/src/state.rs
-@@ -146,7 +146,10 @@ impl System {
+@@ -146,7 +146,9 @@ impl System {
          if !matches!(services::uds::activity(self), Activity::Off | Activity::Idle) || services::dlp::busy(self) {
              return Some("Not during wireless play");
          }
 -        if self.services.apt.library_applet.is_some() || self.services.apt.keyboard.is_some() {
-+        // ZAKURO_STATE_PRELOADED=1: an applet a title only got ready, as
-+        // Castlevania Mirror of Fate has one from its start on, is not open
-+        let preloaded = self.services.apt.library_applet.is_some() && std::env::var_os("ZAKURO_STATE_PRELOADED").is_none();
-+        if preloaded || self.services.apt.keyboard.is_some() {
++        // one a title only got ready is not open: Castlevania Mirror of Fate
++        // has one from its start on, which refused every state
++        if self.services.apt.keyboard.is_some() {
              return Some("Not while a keyboard or applet is open");
          }
          None
@@ -32860,7 +32859,7 @@ index a2039c3..c9bad0c 100644
  mod tests {
      use super::*;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 28001f9..aa63257 100644
+index 28001f9..0043889 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -11,6 +11,7 @@ pub mod pack;
@@ -32880,7 +32879,33 @@ index 28001f9..aa63257 100644
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
-@@ -279,6 +280,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
+@@ -197,6 +198,25 @@ struct Twins {
+     scratch: (Vec<(usize, u32)>, Vec<u32>, Vec<u16>),
+ }
+ 
++/// a title drawing its two eyes a few draws at a time in turn, each into a
++/// buffer of its own, as Castlevania Mirror of Fate: once what goes to one
++/// has only gone to the right eye's screen for a while, its draws are left
++/// out, and the copies of it.
++#[derive(Default, Clone)]
++struct RightTarget {
++    span: Span,
++    /// how many pictures in a row it went to the right eye's screen.
++    seen: u32,
++    /// where copies of it would have gone.
++    copies: Vec<Span>,
++    /// stays off, something else came to need it.
++    off: bool,
++    said: bool,
++}
++
++/// the pictures before a right eye's buffer is taken for one.
++const RIGHT_TARGET_SEEN: u32 = 8;
++
+ fn overlap(a: Span, b: Span) -> bool {
+     a.0 < b.0.saturating_add(b.1) && b.0 < a.0.saturating_add(a.1)
+ }
+@@ -279,6 +299,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
  /// microseconds the GPU thread waited for the panel to take a picture.
  pub static PANEL_HELD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
  
@@ -32898,7 +32923,7 @@ index 28001f9..aa63257 100644
  /// the buffer the GPU drew or the screen's pixels upright as RGBA.
  pub enum PanelImage {
      Gpu(ScreenRef),
-@@ -388,6 +400,13 @@ pub(crate) mod speedup {
+@@ -388,6 +419,13 @@ pub(crate) mod speedup {
      ];
  }
  
@@ -32912,7 +32937,7 @@ index 28001f9..aa63257 100644
  /// whether fast mode is on with this speed-up.
  pub(crate) fn fast_with(speedup: u32) -> bool {
      fast() && !turned_off(speedup)
-@@ -496,6 +515,13 @@ pub struct Gpu {
+@@ -496,6 +534,13 @@ pub struct Gpu {
      /// whether this frame's are, as its first one was: one a title draws in
      /// several parts is skipped or drawn whole.
      frame_skipped: [Option<bool>; 3],
@@ -32926,7 +32951,7 @@ index 28001f9..aa63257 100644
      /// the frame skips only because the panel will not show it, which
      /// leaves the bottom screen drawn: some titles draw it only in the
      /// frames between their top pictures.
-@@ -528,6 +554,9 @@ pub struct Gpu {
+@@ -528,6 +573,9 @@ pub struct Gpu {
      /// the fills over a screen's buffer of a frame being skipped, start, end,
      /// value and width, made once a picture after them is drawn.
      held_fills: Vec<(u32, u32, u32, u32)>,
@@ -32936,7 +32961,16 @@ index 28001f9..aa63257 100644
      /// a title drawing both screens between two transfers, whose bottom
      /// screen is never skipped, as that would take the top one with it.
      both_screens: bool,
-@@ -640,6 +669,7 @@ impl Gpu {
+@@ -552,6 +600,8 @@ pub struct Gpu {
+     right_buffers: Vec<u32>,
+     shown_buffers: Vec<u32>,
+     twins: Twins,
++    #[serde(skip)]
++    right_target: RightTarget,
+     stereo: bool,
+     left_eye: Option<u32>,
+     right_eye_candidate: bool,
+@@ -640,6 +690,7 @@ impl Gpu {
              most_skipped: 3,
              pictures_skipped: [0; 3],
              frame_skipped: [None; 3],
@@ -32944,7 +32978,7 @@ index 28001f9..aa63257 100644
              keep_bottom: false,
              top_sent: false,
              top_sent_before: [false; 2],
-@@ -655,6 +685,7 @@ impl Gpu {
+@@ -655,6 +706,7 @@ impl Gpu {
              skipping_frame: false,
              skipped_targets: Vec::new(),
              held_fills: Vec::new(),
@@ -32952,7 +32986,15 @@ index 28001f9..aa63257 100644
              both_screens: false,
              bottom_held: false,
              misfired_at: 0,
-@@ -809,20 +840,21 @@ impl Gpu {
+@@ -668,6 +720,7 @@ impl Gpu {
+             right_buffers: Vec::new(),
+             shown_buffers: Vec::new(),
+             twins: Twins::default(),
++            right_target: RightTarget::default(),
+             stereo: false,
+             left_eye: None,
+             right_eye_candidate: false,
+@@ -809,20 +862,21 @@ impl Gpu {
          value: u32,
          width: u32,
      ) {
@@ -32976,9 +33018,23 @@ index 28001f9..aa63257 100644
              if !self.drawing {
                  self.held_fills.push((start, end, value, width));
              }
-@@ -976,6 +1008,9 @@ impl Gpu {
+@@ -839,6 +893,7 @@ impl Gpu {
+         let length = (end - start) as usize;
+         let address = memory.translate(start);
+         self.twins_touch((address, length as u32), Some(value));
++        self.right_target.copies.retain(|&copy| !overlap(copy, (address, length as u32)));
+         #[cfg(feature = "gles")]
+         if let Some(hardware) = self.resources.hardware.as_mut() {
+             if let Err(error) = hardware.before_fill(memory, address, length as u32, if matches!(width, 2 | 3) { width } else { 4 }) {
+@@ -974,8 +1029,14 @@ impl Gpu {
+         let reached = self.on_screen(memory, destination, output_bytes);
+         // a picture copied to the right eye's own buffer, which the panels
          // never show, as Planet Robobot sends each one to both eyes
-         let right_only = fast() && self.skip_right_eye && self.right_eye_known() && matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
+-        let right_only = fast() && self.skip_right_eye && self.right_eye_known() && matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
++        let to_right = matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
++        let input_span = (memory.translate(input_paddr), input_width.saturating_mul(input_height).saturating_mul(input_bpp as u32));
++        let from_right = self.right_target_sent(input_span, reached.map(|_| to_right), (memory.translate(destination), output_bytes));
++        let right_only = from_right && to_right || fast() && self.skip_right_eye && self.right_eye_known() && to_right;
          if let Some((screen, buffer)) = reached {
 +            if screen == 0 {
 +                self.top_picture = None;
@@ -32986,7 +33042,7 @@ index 28001f9..aa63257 100644
              self.stale[screen].retain(|&stale| stale != buffer);
              if self.skipping || right_only {
                  self.stale[screen].push(buffer);
-@@ -986,6 +1021,7 @@ impl Gpu {
+@@ -986,6 +1047,7 @@ impl Gpu {
              }
          }
          let shown_on = reached.map(|(screen, _)| screen);
@@ -32994,7 +33050,91 @@ index 28001f9..aa63257 100644
          let mid_top = shown_on == Some(0) && !right_only && self.mid.as_ref().is_some_and(|mid| !mid.replaying);
          if shown_on != Some(0) || right_only {
              self.mid_record(mid::Op::Transfer(input_paddr, output_paddr, input_dimensions, output_dimensions, flags));
-@@ -1259,6 +1295,7 @@ impl Gpu {
+@@ -1058,7 +1120,7 @@ impl Gpu {
+             }
+         }
+         (self.picture_hash, self.unhashed) = (0, false);
+-        if right_only || self.skipping && (screen || from_skipped) {
++        if right_only || from_right || self.skipping && (screen || from_skipped) {
+             if mid_top {
+                 if let Some(mid) = self.mid.as_mut() {
+                     mid.next();
+@@ -1223,6 +1285,74 @@ impl Gpu {
+         }
+     }
+ 
++    /// whether draws into the right eye's own buffer are left out now. only
++    /// where the eyes' pictures can't be told apart a whole one at a time.
++    fn right_target_known(&self) -> bool {
++        let right = &self.right_target;
++        !right.off && right.seen >= RIGHT_TARGET_SEEN && self.skip_right_eye && fast() && !self.right_eye_known()
++    }
++
++    /// notes a transfer or copy out of a buffer, to a screen, the right eye's
++    /// own or another, or to a texture; true when it is of the right eye's
++    /// buffer, whose draws were left out, and is too.
++    fn right_target_sent(&mut self, from: Span, screen: Option<bool>, to: Span) -> bool {
++        let known = self.right_target_known();
++        let ours = overlap(from, self.right_target.span);
++        match screen {
++            Some(true) if ours => self.right_target.seen = self.right_target.seen.saturating_add(1),
++            Some(true) if !known && !self.right_target.off => {
++                self.right_target.span = from;
++                self.right_target.seen = 1;
++            }
++            Some(false) if ours => {
++                if known {
++                    self.right_target_off("it went to a screen that shows");
++                }
++                self.right_target.seen = 0;
++                return false;
++            }
++            _ => {}
++        }
++        self.right_target.copies.retain(|&copy| !overlap(copy, to));
++        if !known || !ours {
++            return false;
++        }
++        if screen.is_none() {
++            self.right_target.copies.push(to);
++        }
++        true
++    }
++
++    fn right_target_off(&mut self, why: &str) {
++        log::info!("switch: the right eye's buffer drawn again, {why}");
++        self.right_target.off = true;
++        self.right_target.copies.clear();
++    }
++
++    /// whether a draw is into the right eye's own buffer, and left out. one
++    /// elsewhere that reads what was left out ends that for the title.
++    fn draws_right<M: GpuMemory>(&mut self, memory: &M) -> bool {
++        if !self.right_target_known() {
++            return false;
++        }
++        let r = &self.internal;
++        let target = memory.translate(r[REG_COLOR_BUFFER_ADDRESS] << 3);
++        if target == self.right_target.span.0 {
++            if !std::mem::replace(&mut self.right_target.said, true) {
++                log::info!("switch: the right eye's buffer at {target:08X} not drawn");
++            }
++            return true;
++        }
++        let read = [(0, 0x085), (1, 0x095), (2, 0x09D)].into_iter().any(|(unit, register)| {
++            let at = memory.translate(r[register] << 3);
++            r[0x080] & 1 << unit != 0 && std::iter::once(&self.right_target.span).chain(&self.right_target.copies).any(|&span| overlap(span, (at, 1)))
++        });
++        if read {
++            self.right_target_off("another picture reads it");
++        }
++        false
++    }
++
+     /// what a skipped picture left out there is something else now, over
+     /// what a fill held back would have put there.
+     fn written(&mut self, (start, end): (u32, u32), screen: Option<usize>) {
+@@ -1259,6 +1389,7 @@ impl Gpu {
          input_gap: u32,
          output_gap: u32,
      ) {
@@ -33002,17 +33142,35 @@ index 28001f9..aa63257 100644
          self.mid_record(mid::Op::Copy(input_paddr, output_paddr, size, input_gap, output_gap));
          self.twins_settle();
          let input_width = (input_gap & 0xFFFF) * 16;
-@@ -1272,6 +1309,9 @@ impl Gpu {
+@@ -1272,6 +1403,18 @@ impl Gpu {
          let output_end = output_paddr.wrapping_add(span(output_width, output_skip));
          let from_skipped = self.skipping && self.from_skipped(memory, input, input as u64 + span(input_width, input_skip) as u64);
          let reached = self.on_screen(memory, output_paddr, output_end.wrapping_sub(output_paddr));
++        let to_right = matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
++        if self.right_target_sent((input, span(input_width, input_skip)), reached.map(|_| to_right), (output, span(output_width, output_skip))) {
++            if let Some((_, buffer)) = reached {
++                self.stale[0].retain(|&stale| stale != buffer);
++                self.stale[0].push(buffer);
++            }
++            self.transfers += 1;
++            return;
++        }
 +        if matches!(reached, Some((0, _))) {
 +            self.top_picture = None;
 +        }
          if let Some((screen, buffer)) = reached.filter(|_| from_skipped || !self.skipping) {
              self.stale[screen].retain(|&stale| stale != buffer);
              if from_skipped {
-@@ -2018,6 +2058,24 @@ impl Gpu {
+@@ -1760,7 +1903,7 @@ impl Gpu {
+         let hardware = self.resources.hardware.is_some();
+         #[cfg(not(feature = "gles"))]
+         let hardware = false;
+-        if !hardware || self.twins.off || !self.immediate.vertices.is_empty() {
++        if !hardware || self.twins.off || !self.immediate.vertices.is_empty() || self.right_target_known() {
+             return false;
+         }
+         if self.twins.pair.is_none() && self.twins.fresh.is_empty() {
+@@ -2018,6 +2161,24 @@ impl Gpu {
          bytes.map_or(0, |bytes| bytes.as_chunks::<8>().0.iter().fold(0u64, |hash, &word| (hash.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(0x517C_C1B7_2722_0A95)))
      }
  
@@ -33037,7 +33195,7 @@ index 28001f9..aa63257 100644
      /// a frame of the title's begins, skipped when the frontend is behind, or
      /// when the panel will not show it and the title made a top picture in each
      /// of the two frames before. one making 30 a second may send them in parts.
-@@ -2025,11 +2083,20 @@ impl Gpu {
+@@ -2025,11 +2186,20 @@ impl Gpu {
          let shown = self.framebuffers[0].address_left();
          self.top_sent_before = [self.top_sent_before[1], self.top_sent && shown != self.top_shown];
          self.top_shown = shown;
@@ -33058,7 +33216,7 @@ index 28001f9..aa63257 100644
      }
  
      /// whether the buffers taken for the right eye's own have held up. Naruto
-@@ -2069,7 +2136,15 @@ impl Gpu {
+@@ -2069,7 +2239,15 @@ impl Gpu {
      /// whether the frame being drawn is skipped, decided at its first draw.
      fn skips<M: GpuMemory>(&mut self, memory: &mut M) -> bool {
          let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
@@ -33075,7 +33233,7 @@ index 28001f9..aa63257 100644
          if screen == 2 && self.bottom_held {
              log::info!("switch: bottom screen skipping back on");
              self.bottom_held = false;
-@@ -2093,6 +2168,9 @@ impl Gpu {
+@@ -2093,6 +2271,9 @@ impl Gpu {
              if skip_draws {
                  self.skipped_at = self.transfers;
              }
@@ -33085,7 +33243,7 @@ index 28001f9..aa63257 100644
              (self.screens_drawn, self.skipping_frame) = (screen, skip_draws);
              let target = self.internal[REG_COLOR_BUFFER_ADDRESS] << 3;
              self.right_eye_candidate = screen == 2 && self.stereo && !self.right_eye_wrong && self.left_eye == Some(target);
-@@ -2191,6 +2269,7 @@ impl Gpu {
+@@ -2191,6 +2372,7 @@ impl Gpu {
      #[inline(never)]
      fn draw<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, indexed: bool) {
          self.draw_calls += 1;
@@ -33093,15 +33251,27 @@ index 28001f9..aa63257 100644
          renderer.draw(DrawCall {
              indexed,
              registers: &self.internal,
-@@ -2311,6 +2390,7 @@ impl Gpu {
+@@ -2224,7 +2406,7 @@ impl Gpu {
+         }
+         let vertices = std::mem::take(&mut self.immediate.vertices);
+         self.draw_calls += 1;
+-        if self.skips(memory) {
++        if self.skips(memory) | self.draws_right(memory) {
+             return;
+         }
+         self.vertices_drawn += vertices.len() as u64;
+@@ -2309,8 +2491,9 @@ impl Gpu {
+     #[inline(never)]
+     fn act<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, register: usize, new: u32) {
          match register {
-             REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS if self.skips(memory) => {
+-            REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS if self.skips(memory) => {
++            REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS if self.skips(memory) | self.draws_right(memory) => {
                  self.draw_calls += 1;
 +                passes::draw(&self.internal, true, self.right_eye_candidate);
              }
              REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS => self.draw(memory, renderer, register == REG_DRAW_ELEMENTS),
  
-@@ -2972,6 +3052,42 @@ mod tests {
+@@ -2972,6 +3155,78 @@ mod tests {
          assert!(gpu.right_buffers.is_empty());
      }
  
@@ -33139,6 +33309,42 @@ index 28001f9..aa63257 100644
 +        assert!(gpu.skips(&mut memory));
 +        gpu.memory_fill(&mut memory, 0x2F00, 0x4000, 0, 4);
 +        assert!(memory.0[0x2F00..0x4000].iter().all(|&byte| byte == 0), "the depth is cleared for the next picture");
++    }
++
++    /// the eyes drawn in turn a few draws at a time: the right one's are left
++    /// out once its buffer only ever went to its own screen, its copies too,
++    /// until something else reads one.
++    #[test]
++    fn a_right_eye_with_a_buffer_of_its_own_is_left_out() {
++        let memory = FlatMemory(vec![0; 64]);
++        let (left, right, texture) = ((0x10000, 0x1000), (0x20000, 0x1000), (0x30000, 0x1000));
++        let mut gpu = Gpu::new();
++        let mut draws = |gpu: &mut Gpu, to: Span, from: Option<Span>| {
++            gpu.internal[REG_COLOR_BUFFER_ADDRESS] = to.0 >> 3;
++            (gpu.internal[0x080], gpu.internal[0x085]) = (from.is_some() as u32, from.map_or(0, |from| from.0 >> 3));
++            gpu.draws_right(&memory)
++        };
++        // told apart a whole picture at a time, it is left to that
++        for _ in 0..20 {
++            gpu.right_target_sent(left, Some(false), (0, 1));
++            assert!(!gpu.right_target_sent(right, Some(true), (0, 1)));
++        }
++        assert!(!draws(&mut gpu, right, None));
++        gpu.right_eye_missed = 3;
++        assert_eq!(draws(&mut gpu, right, None), fast());
++        if !fast() {
++            return;
++        }
++        assert!(!draws(&mut gpu, left, Some(left)));
++        assert!(gpu.right_target_sent(right, None, texture));
++        assert!(gpu.right_target_sent(right, Some(true), (0, 1)));
++        // the left eye's own copy goes over it, and may be read
++        assert!(!gpu.right_target_sent(left, None, texture));
++        assert!(!draws(&mut gpu, left, Some(texture)));
++        assert!(draws(&mut gpu, right, Some(texture)));
++        assert!(gpu.right_target_sent(right, None, texture));
++        assert!(!draws(&mut gpu, left, Some(texture)));
++        assert!(!draws(&mut gpu, right, None), "read, it is drawn again");
 +    }
 +
      #[test]
@@ -33266,7 +33472,7 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..c2a2c2f 100644
+index 4ff9bbe..5e04761 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -97,7 +97,7 @@ use prepare::Precache;
@@ -33371,6 +33577,24 @@ index 4ff9bbe..c2a2c2f 100644
              let mut parts = parts;
              // the shown screens' clears, those of pictures still being drawn
              // wait for their draws
+@@ -7725,7 +7764,7 @@ impl Gles {
+                     Some((Packing::Luminance, bytes)) => (glow::R8, Some([RED, RED, RED, ONE]), 1, &bytes[..]),
+                     Some((Packing::Alpha, bytes)) => (glow::R8, Some([ZERO, ZERO, ZERO, RED]), 1, &bytes[..]),
+                     Some((Packing::LuminanceAlpha, bytes)) => (glow::RG8, Some([RED, RED, RED, GREEN]), 2, &bytes[..]),
+-                    Some((Packing::Hilo, bytes)) => (glow::RG8, Some([ZERO, RED, GREEN, ONE]), 2, &bytes[..]),
++                    Some((Packing::Hilo, bytes)) => (glow::RG8, Some([RED, GREEN, ZERO, ONE]), 2, &bytes[..]),
+                     Some((Packing::Etc1 | Packing::Etc1A4, _)) => unreachable!(),
+                     None => (glow::RGBA8, None, 4, texels.as_flattened()),
+                 };
+@@ -7783,7 +7822,7 @@ impl Gles {
+                             Packing::Luminance => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([RED, RED, RED, ONE]), 1),
+                             Packing::Alpha => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([ZERO, ZERO, ZERO, RED]), 1),
+                             Packing::LuminanceAlpha => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([RED, RED, RED, GREEN]), 2),
+-                            Packing::Hilo => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([ZERO, RED, GREEN, ONE]), 2),
++                            Packing::Hilo => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([RED, GREEN, ZERO, ONE]), 2),
+                             Packing::Etc1 | Packing::Etc1A4 => unreachable!(),
+                         };
+                         if let Some(swizzle) = swizzle {
 @@ -9201,6 +9240,21 @@ mod tests {
          assert_eq!(most_quarters(512, Some(64)), 4);
      }
@@ -33418,6 +33642,46 @@ index 28c3a4b..8ddfef7 100644
  /// the programs the start handed out: the game's list, the vertex list's
  /// and the stand-ins.
  pub(super) static PREPARING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+diff --git a/engine/gpu/src/texture.rs b/engine/gpu/src/texture.rs
+index be2ff26..e854a79 100644
+--- a/engine/gpu/src/texture.rs
++++ b/engine/gpu/src/texture.rs
+@@ -13,7 +13,7 @@ pub enum TextureFormat {
+     Rgba4,
+     /// luminance-alpha, 8 bits each.
+     La8,
+-    /// two-component 8-bit, used for normal maps. Decoded as (0, g, r, 1).
++    /// two-component 8-bit, used for normal maps. Decoded as (r, g, 0, 1), r the high byte.
+     Hilo8,
+     /// luminance only, 8 bit.
+     L8,
+@@ -130,7 +130,7 @@ pub enum Packing {
+     Alpha,
+     /// two channels, read as (l, l, l, a).
+     LuminanceAlpha,
+-    /// two channels, read as (0, hi, lo, 1).
++    /// two channels, read as (hi, lo, 0, 1).
+     Hilo,
+ }
+ 
+@@ -357,7 +357,7 @@ fn decode_bytes(format: TextureFormat, b: &[u8]) -> [u8; 4] {
+             ]
+         }
+         TextureFormat::La8 => [b[1], b[1], b[1], b[0]],
+-        TextureFormat::Hilo8 => [0, b[1], b[0], 0xFF],
++        TextureFormat::Hilo8 => [b[1], b[0], 0, 0xFF],
+         TextureFormat::L8 => [b[0], b[0], b[0], 0xFF],
+         TextureFormat::A8 => [0, 0, 0, b[0]],
+         TextureFormat::La4 => {
+@@ -577,7 +577,7 @@ mod tests {
+                     Packing::Luminance => [packed[i], packed[i], packed[i], 0xFF],
+                     Packing::Alpha => [0, 0, 0, packed[i]],
+                     Packing::LuminanceAlpha => [packed[i * 2], packed[i * 2], packed[i * 2], packed[i * 2 + 1]],
+-                    Packing::Hilo => [0, packed[i * 2], packed[i * 2 + 1], 0xFF],
++                    Packing::Hilo => [packed[i * 2], packed[i * 2 + 1], 0, 0xFF],
+                     Packing::Etc1 | Packing::Etc1A4 => unreachable!(),
+                 };
+                 assert_eq!(got, want, "{format:?} texel {i}");
 diff --git a/frontend/Cargo.toml b/frontend/Cargo.toml
 index 8b7f953..3192806 100644
 --- a/frontend/Cargo.toml
