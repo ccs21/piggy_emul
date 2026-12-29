@@ -41192,10 +41192,10 @@ index f131116..40a88cf 100644
  mod tests {
      use super::*;
 diff --git a/titles/0004000000096600/profile.toml b/titles/0004000000096600/profile.toml
-index 35dee5e..a5a4cf6 100644
+index 35dee5e..37c6f1e 100644
 --- a/titles/0004000000096600/profile.toml
 +++ b/titles/0004000000096600/profile.toml
-@@ -1 +1,21 @@
+@@ -1 +1,23 @@
  name = "Castlevania: Lords of Shadow - Mirror of Fate"
 +
 +# found on a Retroid Pocket Duo Lite (Adreno 610) at 2x: this Turnip shows more
@@ -41209,6 +41209,8 @@ index 35dee5e..a5a4cf6 100644
 +# most of its draws are lit by up to 8 lights: a sixth more pictures, none seen
 +# to look any different
 +lit_half = true
++# the same picture for a little less
++lit_skip = true
 +
 +[advanced]
 +frame_skip = 3
