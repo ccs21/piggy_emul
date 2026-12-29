@@ -14,6 +14,31 @@ import java.io.File
 object AzConfig {
     fun userDir(context: Context): File = File(context.filesDir, "az").apply { mkdirs() }
 
+    private const val LOADING = "-loading.flag"
+
+    private fun loadingFlags(context: Context): List<File> =
+        File(userDir(context), "shaders/vulkan/pipeline").listFiles { f -> f.name.endsWith(LOADING) }.orEmpty().toList()
+
+    /**
+     * 엔진은 셰이더를 준비하는 동안 "<제목 ID>-loading.flag"를 두고, 다음에 켤 때 그게 남아 있으면 코드 17로 멈춘다.
+     * 스스로는 지우지 않아 계속 막히므로, 엔진을 켜기 전에 그 게임의 셰이더 캐시와 함께 지워 새로 만들게 한다.
+     */
+    fun recoverShaderCache(context: Context) {
+        for (flag in loadingFlags(context)) {
+            val id = flag.name.removeSuffix(LOADING)
+            if (!id.matches(Regex("[0-9A-Fa-f]{16}"))) continue
+            val vulkan = File(userDir(context), "shaders/vulkan")
+            // 표시는 마지막에: 지우다 꺼져도 다음에 다시 지운다
+            File(vulkan, "pipeline").listFiles { f -> f.name.startsWith("${id}-") && f.name.endsWith(".bin") }?.forEach { it.delete() }
+            File(vulkan, "transferable").listFiles { f -> f.name.startsWith("${id}_") && f.name.endsWith(".vkch") }?.forEach { it.delete() }
+            flag.delete()
+            android.util.Log.w("PiggyAz", "셰이더 준비 중 꺼진 게임의 캐시를 지움: ${id}")
+        }
+    }
+
+    /** 셰이더를 준비하는 중에 정상으로 끝냈으면 꺼진 게 아니므로 표시만 지운다(캐시는 그대로). */
+    fun clearLoadingFlags(context: Context) = loadingFlags(context).forEach { it.delete() }
+
     /**
      * 텍스처 팩·덤프 폴더: PC나 파일 관리자로 넣고 뺄 수 있게 외부 앱 폴더에 둔다.
      * Android/data/<앱>/files/load/textures/<게임 ID>/ (교체), .../dump/textures/<게임 ID>/ (덤프)

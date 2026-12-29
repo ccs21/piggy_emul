@@ -66,6 +66,7 @@ class AzActivity : Activity(), AzNative.Listener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val user = AzConfig.userDir(this)
+        AzConfig.recoverShaderCache(this)
         val gameKey = intent.getStringExtra("key")
         val notice = AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
             intent.getIntExtra("regions", -1), intent.getIntExtra("n3ds", 0))
@@ -597,6 +598,7 @@ class AzActivity : Activity(), AzNative.Listener {
         if (com.piggyemul.n3ds.netplay.Netplay.state() != 0) Thread { com.piggyemul.n3ds.netplay.Netplay.leave() }.apply { start(); join(2000) }
         AzNative.stop()
         emuThread?.join(3000)
+        if (emuThread?.isAlive == false) AzConfig.clearLoadingFlags(this)
         second?.dismiss()
         rom?.close()
         super.onDestroy()
