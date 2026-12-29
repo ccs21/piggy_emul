@@ -69,7 +69,9 @@ object Updater {
                 }
                 AlertDialog.Builder(activity, Ui.DIALOG)
                     .setTitle(L.f("새 버전 {0}", release.version))
-                    .setMessage(L.section(release.notes).take(1200) + L.f("\n\n받을 크기: {0} MB", release.size / 1048576))
+                    .setMessage(L.section(release.notes).take(1200) + L.f("\n\n받을 크기: {0} MB", release.size / 1048576) +
+                        // 게임을 켜다가 뜬 창이면: 업데이트하면 게임은 다시 켜야 한다
+                        (if (then != null) "\n\n" + L.t("업데이트 후엔 게임을 다시 실행해야 합니다.") else ""))
                     .setPositiveButton(if (then != null) L.t("업데이트 후 실행") else L.t("업데이트")) { _, _ -> download(activity, release, then) }
                     .setNegativeButton(if (then != null) L.t("이번엔 그냥 실행") else L.t("나중에")) { _, _ -> then?.invoke() }
                     .setOnCancelListener { then?.invoke() }

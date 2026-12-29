@@ -480,6 +480,7 @@
 "업데이트 지우기": "Delete update",
 "업데이트 확인, 버전": "Check for updates, version",
 "업데이트 후 실행": "Update, then play",
+"업데이트 후엔 게임을 다시 실행해야 합니다.": "You will need to start the game again after updating.",
 "업데이트({0})가 설치돼 있어요.\n리컴파일 실행에 반영하려면 다시 리컴파일해야 해요. 세이브는 그대로예요.\n지금 다시 리컴파일할까요?": "An update ({0}) is installed.\nTo use it in recompile mode, the game needs to be recompiled again. Your saves stay as they are.\nRecompile now?",
 "업데이트·정보": "Updates · About",
 "업데이트가 설치돼 있어요.": "An update is installed.",
