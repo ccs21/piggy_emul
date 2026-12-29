@@ -33679,7 +33679,7 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..5be7821 100644
+index 4ff9bbe..e2c006f 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -97,7 +97,7 @@ use prepare::Precache;
@@ -33751,7 +33751,28 @@ index 4ff9bbe..5be7821 100644
      /// the fence of the quarter left last, after every draw that read it.
      fn settle(&mut self, gl: &glow::Context) -> Result<(), String> {
          let (Some(quarter), Some((_, fences))) = (self.due.take(), &mut self.mapped) else { return Ok(()) };
-@@ -7394,15 +7418,30 @@ impl Gles {
+@@ -3254,7 +3278,10 @@ impl Worker {
+                     SHARE_GROUP.set(egl as *const Egl as usize);
+                     let _ = ready.send(Ok((GlRef(gl), Compiler::start(egl))));
+                     while let Some((keeps_clears, job)) = next_job(&receiver, GlRef(gl)) {
+-                        if !keeps_clears {
++                        // Vulkan's own each see to the images they touch: a
++                        // clear left for its draws opens their pass, which
++                        // the driver then turns away hidden pixels in
++                        if !keeps_clears && !vulkan() {
+                             flush_clears(None);
+                         }
+                         job();
+@@ -3360,7 +3387,7 @@ impl Worker {
+ 
+     fn run_with<R>(&self, keeps_clears: bool, job: impl FnOnce() -> R) -> R {
+         if self.here() {
+-            if !keeps_clears {
++            if !keeps_clears && !vulkan() {
+                 flush_clears(None);
+             }
+             return job();
+@@ -7394,15 +7421,30 @@ impl Gles {
          // with two waiting for the panel already, this one waits its turn:
          // dropped, its frame would have been drawn for nothing, where held
          // up, the title falls behind and skips drawing frames instead
@@ -33784,7 +33805,7 @@ index 4ff9bbe..5be7821 100644
              let mut parts = parts;
              // the shown screens' clears, those of pictures still being drawn
              // wait for their draws
-@@ -7725,7 +7764,7 @@ impl Gles {
+@@ -7725,7 +7767,7 @@ impl Gles {
                      Some((Packing::Luminance, bytes)) => (glow::R8, Some([RED, RED, RED, ONE]), 1, &bytes[..]),
                      Some((Packing::Alpha, bytes)) => (glow::R8, Some([ZERO, ZERO, ZERO, RED]), 1, &bytes[..]),
                      Some((Packing::LuminanceAlpha, bytes)) => (glow::RG8, Some([RED, RED, RED, GREEN]), 2, &bytes[..]),
@@ -33793,7 +33814,7 @@ index 4ff9bbe..5be7821 100644
                      Some((Packing::Etc1 | Packing::Etc1A4, _)) => unreachable!(),
                      None => (glow::RGBA8, None, 4, texels.as_flattened()),
                  };
-@@ -7783,7 +7822,7 @@ impl Gles {
+@@ -7783,7 +7825,7 @@ impl Gles {
                              Packing::Luminance => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([RED, RED, RED, ONE]), 1),
                              Packing::Alpha => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([ZERO, ZERO, ZERO, RED]), 1),
                              Packing::LuminanceAlpha => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([RED, RED, RED, GREEN]), 2),
@@ -33802,7 +33823,7 @@ index 4ff9bbe..5be7821 100644
                              Packing::Etc1 | Packing::Etc1A4 => unreachable!(),
                          };
                          if let Some(swizzle) = swizzle {
-@@ -9201,6 +9240,21 @@ mod tests {
+@@ -9201,6 +9243,21 @@ mod tests {
          assert_eq!(most_quarters(512, Some(64)), 4);
      }
  
