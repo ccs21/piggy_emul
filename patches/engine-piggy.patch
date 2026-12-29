@@ -33679,7 +33679,7 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..5e04761 100644
+index 4ff9bbe..5be7821 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -97,7 +97,7 @@ use prepare::Precache;
@@ -33809,7 +33809,7 @@ index 4ff9bbe..5e04761 100644
 +    #[test]
 +    fn a_mapped_ring_reuses_only_the_quarter_being_filled() {
 +        let buffer = glow::NativeBuffer(std::num::NonZeroU32::new(1).unwrap());
-+        let mut ring = Ring { buffer, size: 4096, offset: 1500, align: 16, laps: 2, mapped: Some((std::ptr::null_mut(), Default::default())) };
++        let mut ring = Ring { buffer, size: 4096, offset: 1500, align: 16, laps: 2, mapped: Some((std::ptr::null_mut(), Default::default())), due: None };
 +        assert!(ring.holds(2, 1024), "in the quarter being filled");
 +        assert!(!ring.holds(2, 512), "its quarter's fence is in already");
 +        assert!(!ring.holds(1, 1024), "written over since");
@@ -33849,6 +33849,141 @@ index 28c3a4b..8ddfef7 100644
  /// the programs the start handed out: the game's list, the vertex list's
  /// and the stand-ins.
  pub(super) static PREPARING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+diff --git a/engine/gpu/src/raster/gles/sources.rs b/engine/gpu/src/raster/gles/sources.rs
+index 41a0cba..ea21571 100644
+--- a/engine/gpu/src/raster/gles/sources.rs
++++ b/engine/gpu/src/raster/gles/sources.rs
+@@ -620,7 +620,9 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
+             out += &format!("        {{\n            vec3 offset = -view - {l}.position.xyz;\n");
+             out += &format!("            float place = clamp({l}.distance.y * length(offset) + {l}.distance.x, 0.0, 1.0);\n");
+             out += "            float entry = clamp(floor(place * 256.0), 0.0, 255.0);\n";
+-            out += &format!("            distance = lookup(DISTANCE + {number}u, uint(entry), place * 256.0 - entry);\n        }}\n");
++            // the last one's fraction short of 1, which it is a fraction for
++            let fraction = if vulkan() && lit_half() { "fract(min(place * 256.0, 255.9999))" } else { "place * 256.0 - entry" };
++            out += &format!("            distance = lookup(DISTANCE + {number}u, uint(entry), {fraction});\n        }}\n");
+         }
+         for i in 0..7 {
+             let (enabled, input, absolute) = lookup(i);
+@@ -1246,15 +1248,27 @@ const WHOLE: &str = "vec4 whole(vec4 raw, uint kind) {
+ ";
+ 
+ #[cfg(feature = "vulkan")]
++/// whether the lights are worked out at half precision through Vulkan as
++/// through OpenGL ES, ZAKURO_LIT_HALF: an Adreno may gain from what a Mali
++/// loses by.
++pub(super) fn lit_half() -> bool {
++    static HALF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *HALF.get_or_init(|| std::env::var("ZAKURO_LIT_HALF").is_ok_and(|value| value == "1"))
++}
++
+ pub(super) fn vulkan_glsl(gl: &str) -> String {
+     let pushes = vulkan::PUSHES.load(std::sync::atomic::Ordering::Relaxed);
+     let mut out = String::with_capacity(gl.len() + 1024);
+     out += "#version 450\n";
+     // lit ones stay at full: on Mali what they convert between the two costs
+     // them a sixth more than full
+-    if gl.contains("precision mediump float;") && gl.contains("const uint LIGHTING = 0u;") && gl.contains("const uint DYNAMIC = 0u;") {
++    let lit = !gl.contains("const uint LIGHTING = 0u;");
++    if gl.contains("precision mediump float;") && (!lit || lit_half()) && gl.contains("const uint DYNAMIC = 0u;") {
+         let full = |line: &str| line.split_once("layout(location = ")?.1.split_once(") in highp ").map(|(location, _)| location.to_owned());
+         out += &format!("// half but for {}\n", gl.lines().filter_map(full).collect::<Vec<_>>().join(" "));
++        if lit {
++            out += "// lit\n";
++        }
+     }
+     // naga drops calls after a return in the same block and then fails them
+     let gl = gl.replace("shadow_write(uint(color.g));\n    return;", "shadow_write(uint(color.g));\n    if (gl_FragCoord.x >= 0.0) {\n        return;\n    }");
+diff --git a/engine/gpu/src/raster/gles/vk.rs b/engine/gpu/src/raster/gles/vk.rs
+index a731620..4c81a2e 100644
+--- a/engine/gpu/src/raster/gles/vk.rs
++++ b/engine/gpu/src/raster/gles/vk.rs
+@@ -961,6 +961,8 @@ fn saved_spirv(path: &std::path::Path) -> Option<Vec<u32>> {
+ 
+ /// a stage's SPIR-V, saved by its key for the next time
+ fn spirv(key: u64, stage: naga::ShaderStage, source: &str) -> Result<Vec<u32>, String> {
++    // its words another than those saved without
++    let key = if lit_half() && stage == naga::ShaderStage::Fragment { source_hash(&["lit half", &format!("{key:016x}")]) } else { key };
+     kept_spirv(key, || vulkan::spirv(stage, &vulkan_glsl(source)))
+ }
+ 
+@@ -3511,6 +3513,26 @@ mod tests {
+         (0..64).flat_map(|i| if (i % 8 + i / 8) % 2 == 0 { [250, 40, 30, 255] } else { [20, 60, 240, 128] }).collect()
+     }
+ 
++    /// lights worked out at half precision, all of a light but where it is.
++    #[test]
++    fn lights_are_half_but_for_their_places() {
++        let mut constants = [0u32; FRAGMENT_CONSTANTS];
++        constants[0] = 0x0001_0001;
++        constants[1..6].fill(0x000F_000F);
++        constants[26] = 1;
++        let mut shape = vec![0u32; 31];
++        (shape[1], shape[7], shape[29]) = (1, 3, 16);
++        (shape[8], shape[9]) = (1, 0);
++        let gl = sources::fragment_source(&constants, false, &shape);
++        let glsl = vulkan_glsl(&gl);
++        let plain = glsl.replace("// lit\n", "").lines().filter(|line| !line.starts_with("// half")).map(|line| format!("{line}\n")).collect::<String>();
++        let marks = |source: &str| vulkan::spirv(naga::ShaderStage::Fragment, source).unwrap().windows(3).filter(|w| w[0] == 3 << 16 | 71 && w[2] == 0).count();
++        let half = |lit: &str| marks(&plain.replacen("#version 450\n", &format!("#version 450\n// half but for 1 2 3 5 6\n{lit}"), 1));
++        let (places, all) = (half(""), half("// lit\n"));
++        assert_eq!(marks(&plain), 0);
++        assert!(all > places + 20, "{places} marked, {all} with the lights");
++    }
++
+     #[test]
+     fn scaled_blits_take_the_nearest_texel() {
+         let mut exec = match VkExec::new() {
+diff --git a/engine/gpu/src/raster/vulkan.rs b/engine/gpu/src/raster/vulkan.rs
+index d1ab721..be3122c 100644
+--- a/engine/gpu/src/raster/vulkan.rs
++++ b/engine/gpu/src/raster/vulkan.rs
+@@ -1144,7 +1144,7 @@ pub(crate) fn spirv(stage: naga::ShaderStage, source: &str) -> Result<Vec<u32>,
+     let words = if swaps { swapped(words)? } else { words };
+     let words = if source.contains("in vec4 raw_") { kinds(words) } else { words };
+     let Some(full) = source.lines().find_map(|line| line.strip_prefix("// half but for")) else { return Ok(words) };
+-    Ok(relaxed(words, &full.split_whitespace().filter_map(|location| location.parse().ok()).collect::<Vec<_>>()))
++    Ok(relaxed(words, &full.split_whitespace().filter_map(|location| location.parse().ok()).collect::<Vec<_>>(), source.contains("\n// lit\n")))
+ }
+ 
+ /// SPIR-V's instructions: where each starts, its opcode and its words.
+@@ -1182,8 +1182,10 @@ fn named(words: &[u32], name: &str) -> Option<u32> {
+ /// a fragment shader's colors marked to be worked out at half precision, as
+ /// GL's `mediump` has them, which naga leaves out: all but what comes from
+ /// the inputs at `full`'s locations and the pixel's place, until a texture
+-/// is read with it.
+-pub(crate) fn relaxed(words: Vec<u32>, full: &[u32]) -> Vec<u32> {
++/// is read with it. `lit`, what a full one was made a direction, a fraction
++/// or a whole number of is no longer one, so the lights but their places are
++/// worked out at half too.
++pub(crate) fn relaxed(words: Vec<u32>, full: &[u32], lit: bool) -> Vec<u32> {
+     use std::collections::{HashMap, HashSet};
+     let list = instructions(&words);
+     let mut floats = HashSet::new();
+@@ -1212,6 +1214,8 @@ pub(crate) fn relaxed(words: Vec<u32>, full: &[u32]) -> Vec<u32> {
+     }
+     // what a pointer into a variable points into
+     let bases: HashMap<u32, u32> = list.iter().filter(|(_, op, _)| matches!(op, 65 | 66)).map(|(_, _, w)| (w[2], w[3])).collect();
++    // GLSL.std.450's Normalize and Fract, a float to an integer
++    let ends = |op: u32, w: &[u32]| lit && (op == 12 && matches!(w[4], 69 | 10) || matches!(op, 109 | 110));
+     let mut before = usize::MAX;
+     while before != tainted.len() {
+         before = tainted.len();
+@@ -1238,13 +1242,13 @@ pub(crate) fn relaxed(words: Vec<u32>, full: &[u32]) -> Vec<u32> {
+                     }
+                 }
+                 254 if tainted.contains(&w[1]) => drop(tainted.insert(function)),
+-                12 | 61 | 65 | 66 | 77..=84 | 109..=191 | 194..=215 | 245 if w[3..].iter().any(|id| tainted.contains(id)) => drop(tainted.insert(w[2])),
++                12 | 61 | 65 | 66 | 77..=84 | 109..=191 | 194..=215 | 245 if !ends(op, w) && w[3..].iter().any(|id| tainted.contains(id)) => drop(tainted.insert(w[2])),
+                 _ => {}
+             }
+         }
+     }
+     let half = list.iter().filter(|&&(_, op, w)| {
+-        let packs = op == 12 && (54..=64).contains(&w[4]);
++        let packs = op == 12 && (54..=64).contains(&w[4]) || ends(op, w) && w[3..].iter().any(|id| tainted.contains(id));
+         matches!(op, 12 | 57 | 61 | 77..=84 | 87..=98 | 111 | 112 | 127 | 129 | 131 | 133 | 136 | 140..=148 | 169 | 245) && !packs && floats.contains(&w[1]) && !tainted.contains(&w[2])
+     });
+     let marks = half.map(|(_, _, w)| w[2]).chain(outputs.iter().copied()).flat_map(|id| [3 << 16 | 71, id, 0]);
 diff --git a/engine/gpu/src/texture.rs b/engine/gpu/src/texture.rs
 index be2ff26..e854a79 100644
 --- a/engine/gpu/src/texture.rs
