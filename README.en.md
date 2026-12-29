@@ -27,6 +27,15 @@ updates (Settings › Updates · About).
 
 Only use ROMs you dumped yourself from games you own. This app contains no games, system files or firmware.
 
+### Changing the Vulkan driver in Standard mode
+
+Leave the driver ZIP for your GPU intact. Open the app’s **Settings › Graphics › Install driver** and pick
+the ZIP. This selects it for all games unless a game has its own driver setting. If something goes wrong,
+tap **GPU driver** until **Device default** appears, then restart the game.
+
+If you compare builds, [Driver Driver](https://github.com/chosen-man/driver-driver/blob/main/docs/start/en.md) can help you
+organize the ZIPs and record which version worked for each game.
+
 ## Launcher integration (ES-DE etc.)
 
 ```
