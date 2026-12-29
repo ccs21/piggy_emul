@@ -30,11 +30,7 @@ object Drivers {
     const val BUNDLED_RF = "turnip-azahar"
     private val BUNDLES = listOf(BUNDLED, BUNDLED_RF)
 
-    /** 예전 버전이 풀어 둔 드라이버(스컬에서 가져온 것 등). 더 이상 넣지 않으므로 지운다. */
-    private val OLD = listOf("turnip-skull-v53", "turnip-piggy")
-
     fun ensureBundled(context: Context) {
-        for (old in OLD) File(dir(context), old).deleteRecursively()
         for (id in BUNDLES) unpack(context, id)
     }
 
@@ -54,7 +50,7 @@ object Drivers {
     /** 내장 Turnip은 Adreno 전용: 다른 GPU(Mali 등)에서는 목록에 보이지 않게 한다. */
     fun list(context: Context): List<Driver> {
         val adreno = systemLabel().contains("Adreno")
-        return dir(context).listFiles { f -> f.isDirectory && f.name !in OLD && (adreno || f.name !in BUNDLES) }
+        return dir(context).listFiles { f -> f.isDirectory && (adreno || f.name !in BUNDLES) }
             .orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
     }
 

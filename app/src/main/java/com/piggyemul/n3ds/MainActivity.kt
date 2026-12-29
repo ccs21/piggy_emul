@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         Ui.load(this)
         drawnLight = Ui.light
         barColors(this)
-        // 예전 버전이 풀어 둔 스컬 드라이버를 앱을 켤 때 바로 지운다(리컴파일 드라이버 목록에도 남지 않게)
+        // 앱에 든 드라이버를 앱을 켤 때 미리 풀어 둔다(리컴파일 드라이버 목록에 바로 보이게)
         thread { try { Drivers.ensureBundled(this) } catch (_: Exception) {} }
         val pad = Ui.dp(this, 20)
         val root = LinearLayout(this).apply {
