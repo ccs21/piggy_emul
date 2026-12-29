@@ -32816,10 +32816,18 @@ index a2039c3..c9bad0c 100644
  mod tests {
      use super::*;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 28001f9..1baf990 100644
+index 28001f9..aa63257 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
-@@ -127,7 +127,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
+@@ -11,6 +11,7 @@ pub mod pack;
+ pub mod preset;
+ pub mod journal;
+ pub mod lighting;
++mod passes;
+ mod mid;
+ pub mod raster;
+ pub mod registers;
+@@ -127,7 +128,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
  }
  
  #[cfg(feature = "gles")]
@@ -32828,7 +32836,7 @@ index 28001f9..1baf990 100644
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
-@@ -279,6 +279,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
+@@ -279,6 +280,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
  /// microseconds the GPU thread waited for the panel to take a picture.
  pub static PANEL_HELD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
  
@@ -32846,7 +32854,35 @@ index 28001f9..1baf990 100644
  /// the buffer the GPU drew or the screen's pixels upright as RGBA.
  pub enum PanelImage {
      Gpu(ScreenRef),
-@@ -528,6 +539,9 @@ pub struct Gpu {
+@@ -388,6 +400,13 @@ pub(crate) mod speedup {
+     ];
+ }
+ 
++/// ZAKURO_HOLD_PICTURE=1, a top picture skipped or drawn whole however many
++/// frames it takes.
++fn hold_pictures() -> bool {
++    static HOLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *HOLD.get_or_init(|| std::env::var("ZAKURO_HOLD_PICTURE").is_ok_and(|value| value == "1"))
++}
++
+ /// whether fast mode is on with this speed-up.
+ pub(crate) fn fast_with(speedup: u32) -> bool {
+     fast() && !turned_off(speedup)
+@@ -496,6 +515,13 @@ pub struct Gpu {
+     /// whether this frame's are, as its first one was: one a title draws in
+     /// several parts is skipped or drawn whole.
+     frame_skipped: [Option<bool>; 3],
++    /// whether the top picture being drawn is skipped, from its first pass
++    /// until it goes to the screen, and the frames begun since. one taking
++    /// longer than a frame had its first passes skipped and the rest drawn,
++    /// over what they had copied of an older picture: Castlevania Mirror of
++    /// Fate's walks went back a step again and again.
++    #[serde(skip)]
++    top_picture: Option<(bool, u8)>,
+     /// the frame skips only because the panel will not show it, which
+     /// leaves the bottom screen drawn: some titles draw it only in the
+     /// frames between their top pictures.
+@@ -528,6 +554,9 @@ pub struct Gpu {
      /// the fills over a screen's buffer of a frame being skipped, start, end,
      /// value and width, made once a picture after them is drawn.
      held_fills: Vec<(u32, u32, u32, u32)>,
@@ -32856,7 +32892,15 @@ index 28001f9..1baf990 100644
      /// a title drawing both screens between two transfers, whose bottom
      /// screen is never skipped, as that would take the top one with it.
      both_screens: bool,
-@@ -655,6 +669,7 @@ impl Gpu {
+@@ -640,6 +669,7 @@ impl Gpu {
+             most_skipped: 3,
+             pictures_skipped: [0; 3],
+             frame_skipped: [None; 3],
++            top_picture: None,
+             keep_bottom: false,
+             top_sent: false,
+             top_sent_before: [false; 2],
+@@ -655,6 +685,7 @@ impl Gpu {
              skipping_frame: false,
              skipped_targets: Vec::new(),
              held_fills: Vec::new(),
@@ -32864,7 +32908,14 @@ index 28001f9..1baf990 100644
              both_screens: false,
              bottom_held: false,
              misfired_at: 0,
-@@ -815,14 +830,14 @@ impl Gpu {
+@@ -809,20 +840,21 @@ impl Gpu {
+         value: u32,
+         width: u32,
+     ) {
++        passes::note(|| format!("  fill {start:08X}..{end:08X} with {value:X}, skipping {}", self.skipping));
+         self.mid_record(mid::Op::Fill(start, end, value, width));
+         if end <= start {
+             return;
          }
          // cleared before a picture that is then skipped, the bottom screen
          // would go black
@@ -32881,7 +32932,43 @@ index 28001f9..1baf990 100644
              if !self.drawing {
                  self.held_fills.push((start, end, value, width));
              }
-@@ -2018,6 +2033,24 @@ impl Gpu {
+@@ -976,6 +1008,9 @@ impl Gpu {
+         // never show, as Planet Robobot sends each one to both eyes
+         let right_only = fast() && self.skip_right_eye && self.right_eye_known() && matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
+         if let Some((screen, buffer)) = reached {
++            if screen == 0 {
++                self.top_picture = None;
++            }
+             self.stale[screen].retain(|&stale| stale != buffer);
+             if self.skipping || right_only {
+                 self.stale[screen].push(buffer);
+@@ -986,6 +1021,7 @@ impl Gpu {
+             }
+         }
+         let shown_on = reached.map(|(screen, _)| screen);
++        passes::note(|| format!("  transfer {input_paddr:08X}->{output_paddr:08X} in {input_dimensions:08X} out {output_dimensions:08X} flags {flags:08X}, screen {reached:08X?}, right only {right_only}, skipping {}, drew {drew}, right buffers {:08X?}", self.skipping, self.right_buffers));
+         let mid_top = shown_on == Some(0) && !right_only && self.mid.as_ref().is_some_and(|mid| !mid.replaying);
+         if shown_on != Some(0) || right_only {
+             self.mid_record(mid::Op::Transfer(input_paddr, output_paddr, input_dimensions, output_dimensions, flags));
+@@ -1259,6 +1295,7 @@ impl Gpu {
+         input_gap: u32,
+         output_gap: u32,
+     ) {
++        passes::note(|| format!("  copy {:08X}->{output_paddr:08X} size {size:X} gaps {input_gap:08X} {output_gap:08X}, skipping {}", input_paddr, self.skipping));
+         self.mid_record(mid::Op::Copy(input_paddr, output_paddr, size, input_gap, output_gap));
+         self.twins_settle();
+         let input_width = (input_gap & 0xFFFF) * 16;
+@@ -1272,6 +1309,9 @@ impl Gpu {
+         let output_end = output_paddr.wrapping_add(span(output_width, output_skip));
+         let from_skipped = self.skipping && self.from_skipped(memory, input, input as u64 + span(input_width, input_skip) as u64);
+         let reached = self.on_screen(memory, output_paddr, output_end.wrapping_sub(output_paddr));
++        if matches!(reached, Some((0, _))) {
++            self.top_picture = None;
++        }
+         if let Some((screen, buffer)) = reached.filter(|_| from_skipped || !self.skipping) {
+             self.stale[screen].retain(|&stale| stale != buffer);
+             if from_skipped {
+@@ -2018,6 +2058,24 @@ impl Gpu {
          bytes.map_or(0, |bytes| bytes.as_chunks::<8>().0.iter().fold(0u64, |hash, &word| (hash.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(0x517C_C1B7_2722_0A95)))
      }
  
@@ -32906,7 +32993,28 @@ index 28001f9..1baf990 100644
      /// a frame of the title's begins, skipped when the frontend is behind, or
      /// when the panel will not show it and the title made a top picture in each
      /// of the two frames before. one making 30 a second may send them in parts.
-@@ -2069,7 +2102,15 @@ impl Gpu {
+@@ -2025,11 +2083,20 @@ impl Gpu {
+         let shown = self.framebuffers[0].address_left();
+         self.top_sent_before = [self.top_sent_before[1], self.top_sent && shown != self.top_shown];
+         self.top_shown = shown;
++        passes::frame(|frame| format!("== frame {frame}: behind {behind}, unshown {unshown}, most {most}, skipped {:?}, lcd {shown:08X}/{:08X}, up {:08X}, stale {:08X?}, fresh {:08X?}", self.pictures_skipped, self.framebuffers[0].address_a_right, self.shown_address(0), self.stale[0], self.fresh[0]));
+         self.top_sent = false;
+         self.skip_draws = behind || (unshown && self.top_sent_before == [true, true]);
+         self.keep_bottom = !behind;
+         self.most_skipped = most;
+         self.frame_skipped = [None; 3];
++        // a picture that never gets to the screen doesn't hold it for long
++        self.top_picture = self.top_picture.filter(|&(_, frames)| hold_pictures() && frames < 5).map(|(skipped, frames)| (skipped, frames + 1));
++        if let Some((skipped, _)) = self.top_picture {
++            (self.frame_skipped[0], self.frame_skipped[2]) = (Some(skipped), Some(skipped));
++            if skipped {
++                self.pictures_skipped[2] += 1;
++            }
++        }
+     }
+ 
+     /// whether the buffers taken for the right eye's own have held up. Naruto
+@@ -2069,7 +2136,15 @@ impl Gpu {
      /// whether the frame being drawn is skipped, decided at its first draw.
      fn skips<M: GpuMemory>(&mut self, memory: &mut M) -> bool {
          let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
@@ -32923,7 +33031,33 @@ index 28001f9..1baf990 100644
          if screen == 2 && self.bottom_held {
              log::info!("switch: bottom screen skipping back on");
              self.bottom_held = false;
-@@ -2972,6 +3013,42 @@ mod tests {
+@@ -2093,6 +2168,9 @@ impl Gpu {
+             if skip_draws {
+                 self.skipped_at = self.transfers;
+             }
++            if screen != 1 && self.top_picture.is_none() {
++                self.top_picture = Some((skip_draws, 0));
++            }
+             (self.screens_drawn, self.skipping_frame) = (screen, skip_draws);
+             let target = self.internal[REG_COLOR_BUFFER_ADDRESS] << 3;
+             self.right_eye_candidate = screen == 2 && self.stereo && !self.right_eye_wrong && self.left_eye == Some(target);
+@@ -2191,6 +2269,7 @@ impl Gpu {
+     #[inline(never)]
+     fn draw<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, indexed: bool) {
+         self.draw_calls += 1;
++        passes::draw(&self.internal, false, self.right_eye_candidate);
+         renderer.draw(DrawCall {
+             indexed,
+             registers: &self.internal,
+@@ -2311,6 +2390,7 @@ impl Gpu {
+         match register {
+             REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS if self.skips(memory) => {
+                 self.draw_calls += 1;
++                passes::draw(&self.internal, true, self.right_eye_candidate);
+             }
+             REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS => self.draw(memory, renderer, register == REG_DRAW_ELEMENTS),
+ 
+@@ -2972,6 +3052,42 @@ mod tests {
          assert!(gpu.right_buffers.is_empty());
      }
  
@@ -32982,6 +33116,111 @@ index bd5ccf0..c563cb5 100644
      /// filtered when scaled, rather than nearest.
      pub linear: bool,
  }
+diff --git a/engine/gpu/src/passes.rs b/engine/gpu/src/passes.rs
+new file mode 100644
+index 0000000..a1b1da1
+--- /dev/null
++++ b/engine/gpu/src/passes.rs
+@@ -0,0 +1,99 @@
++//! what a title draws and where, a line a pass, for finding out why one looks
++//! wrong: ZAKURO_PASSES=3600,120 logs 120 frames from frame 3600 on. nothing
++//! is worked out while it is not set.
++
++use std::cell::RefCell;
++use std::collections::HashSet;
++use std::sync::OnceLock;
++
++#[derive(Default)]
++struct State {
++    frame: u64,
++    on: bool,
++    /// the pass draws go to now, and how many did.
++    pass: Option<[u32; 6]>,
++    draws: u32,
++    lit: u32,
++    lights: HashSet<Vec<u32>>,
++}
++
++thread_local! {
++    static STATE: RefCell<State> = RefCell::default();
++}
++
++fn range() -> Option<(u64, u64)> {
++    static RANGE: OnceLock<Option<(u64, u64)>> = OnceLock::new();
++    *RANGE.get_or_init(|| {
++        let text = std::env::var("ZAKURO_PASSES").ok()?;
++        let (from, frames) = text.split_once(',')?;
++        let from: u64 = from.trim().parse().ok()?;
++        Some((from, from + frames.trim().parse::<u64>().ok()?))
++    })
++}
++
++impl State {
++    fn end(&mut self) {
++        if let Some([target, depth, size, viewport, skipped, right]) = self.pass.take() {
++            log::info!("passes:   {} draws, {} lit, to {target:08X} depth {depth:08X} size {}x{} viewport {} format {}{}{}", self.draws, self.lit, size & 0x7FF, (size >> 12 & 0x3FF) + 1, viewport & 0xFFFF, viewport >> 16, if skipped != 0 { ", SKIPPED" } else { "" }, if right != 0 { ", taken for the right eye" } else { "" });
++        }
++        (self.draws, self.lit) = (0, 0);
++    }
++}
++
++pub(crate) fn frame(text: impl FnOnce(u64) -> String) {
++    let Some((from, to)) = range() else { return };
++    STATE.with_borrow_mut(|state| {
++        state.frame += 1;
++        state.end();
++        state.on = (from..to).contains(&state.frame);
++        if state.on {
++            log::info!("passes: {}", text(state.frame));
++        }
++    });
++}
++
++pub(crate) fn note(text: impl FnOnce() -> String) {
++    if range().is_none() {
++        return;
++    }
++    STATE.with_borrow_mut(|state| {
++        if state.on {
++            state.end();
++            log::info!("passes: {}", text());
++        }
++    });
++}
++
++pub(crate) fn draw(registers: &[u32], skipped: bool, right: bool) {
++    if range().is_none() {
++        return;
++    }
++    STATE.with_borrow_mut(|state| {
++        if !state.on {
++            return;
++        }
++        let viewport = (crate::raster::read_float24(registers, crate::registers::REG_VIEWPORT_HEIGHT) * 2.0).round() as u32;
++        let pass = [registers[0x11D] << 3, registers[0x11C] << 3, registers[0x11E], viewport & 0xFFFF | (registers[0x117] >> 16 & 7) << 16, skipped as u32, right as u32];
++        if state.pass != Some(pass) {
++            state.end();
++            state.pass = Some(pass);
++        }
++        state.draws += 1;
++        if registers[0x08F] & 1 != 0 && registers[0x1C6] & 1 == 0 {
++            state.lit += 1;
++            // the lighting, its registers but the table's, each kind once
++            let mut kind = registers[0x140..0x1C5].to_vec();
++            kind.extend_from_slice(&registers[0x1C6..0x1C7]);
++            kind.extend_from_slice(&registers[0x1D0..0x1DA]);
++            if state.lights.len() < 400 && state.lights.insert(kind) {
++                let count = (registers[0x1C2] & 7) + 1;
++                log::info!("passes:     lighting {count} lights, config {:08X} {:08X}, slots {:08X}, ambient {:08X}, abs {:08X} input {:08X} scale {:08X}, textures {:08X} {:08X?}, shadow {:08X}, tev {:08X?}", registers[0x1C3], registers[0x1C4], registers[0x1D9], registers[0x1C0], registers[0x1D0], registers[0x1D1], registers[0x1D2], registers[0x080], [registers[0x085], registers[0x095], registers[0x09D], registers[0x08E], registers[0x096], registers[0x09E]], registers[0x08B], [0x0C0, 0x0C8, 0x0D0, 0x0D8, 0x0F0, 0x0F8].map(|at| [registers[at], registers[at + 1], registers[at + 2]]));
++                for slot in 0..count {
++                    let number = registers[0x1D9] >> (slot * 4) & 7;
++                    let at = 0x140 + number as usize * 0x10;
++                    log::info!("passes:       light {number}: {:08X?}", &registers[at..at + 12]);
++                }
++            }
++        }
++    });
++}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
 index 4ff9bbe..c2a2c2f 100644
 --- a/engine/gpu/src/raster/gles.rs
