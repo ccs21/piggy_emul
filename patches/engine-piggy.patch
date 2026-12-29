@@ -33850,10 +33850,23 @@ index 28c3a4b..8ddfef7 100644
  /// and the stand-ins.
  pub(super) static PREPARING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 diff --git a/engine/gpu/src/raster/gles/sources.rs b/engine/gpu/src/raster/gles/sources.rs
-index 41a0cba..ea21571 100644
+index 41a0cba..4ccfeab 100644
 --- a/engine/gpu/src/raster/gles/sources.rs
 +++ b/engine/gpu/src/raster/gles/sources.rs
-@@ -620,7 +620,9 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
+@@ -571,6 +571,12 @@ pub(super) fn lighting_shape(w: &[u32]) -> Vec<u32> {
+ }
+ 
+ pub(super) fn lighting_source(shape: &[u32]) -> String {
++    lighting_with(shape, lit_skip())
++}
++
++/// `skip`, what a light adds nothing by is not worked out where it adds
++/// nothing: out of its reach, and its highlights on what faces away from it.
++pub(super) fn lighting_with(shape: &[u32], skip: bool) -> String {
+     let (config, count, bump, shadow) = (shape[0], shape[1] as usize, shape[2], shape[3]);
+     let (fresnel_primary, fresnel_secondary, clamp_highlights, needs) = (shape[4] != 0, shape[5] != 0, shape[6] != 0, shape[7]);
+     let lookup = |i: usize| (shape[8 + i * 3] != 0, shape[9 + i * 3], shape[10 + i * 3] != 0);
+@@ -620,9 +626,24 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
              out += &format!("        {{\n            vec3 offset = -view - {l}.position.xyz;\n");
              out += &format!("            float place = clamp({l}.distance.y * length(offset) + {l}.distance.x, 0.0, 1.0);\n");
              out += "            float entry = clamp(floor(place * 256.0), 0.0, 255.0);\n";
@@ -33862,9 +33875,63 @@ index 41a0cba..ea21571 100644
 +            let fraction = if vulkan() && lit_half() { "fract(min(place * 256.0, 255.9999))" } else { "place * 256.0 - entry" };
 +            out += &format!("            distance = lookup(DISTANCE + {number}u, uint(entry), {fraction});\n        }}\n");
          }
-         for i in 0..7 {
+-        for i in 0..7 {
++        let fresnel = slot == count - 1 && lookup(2).0 && (fresnel_primary || fresnel_secondary);
++        let (reach, shine) = (skip && !fresnel && (flags & 16 != 0 || flags & 32 != 0 && lookup(6).0), skip && clamp_highlights);
++        if shine {
++            out += "        float facing = dot(light_vector, normal);\n";
++            out += if two_sided { "        facing = abs(facing);\n" } else { "        facing = max(facing, 0.0);\n" };
++        }
++        // how far it reaches first, then what is read for its highlights
++        for i in if reach || shine { [6, 2, 0, 1, 3, 4, 5] } else { [0, 1, 2, 3, 4, 5, 6] } {
++            if i == 2 && reach {
++                out += "        if (distance * v6 != 0.0) {\n";
++            }
++            if i == 0 && shine {
++                out += "        vec3 specular0 = vec3(0.0);\n        vec3 specular1 = vec3(0.0);\n        if (facing != 0.0) {\n";
++            }
              let (enabled, input, absolute) = lookup(i);
-@@ -1246,15 +1248,27 @@ const WHOLE: &str = "vec4 whole(vec4 raw, uint kind) {
+             if !enabled || (i == 6 && flags & 32 == 0) {
+                 out += &format!("        float v{i} = 1.0;\n");
+@@ -652,8 +673,12 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
+         let green = if lookup(4).0 { "v4" } else { "v3" };
+         let blue = if lookup(5).0 { "v5" } else { "v3" };
+         out += &format!("        vec3 reflect_color = vec3(v3, {green}, {blue});\n");
+-        out += &format!("        vec3 specular0 = {l}.specular0.rgb * v0;\n");
+-        out += &format!("        vec3 specular1 = v1 * reflect_color * {l}.specular1.rgb;\n");
++        let new = if shine { "" } else { "vec3 " };
++        out += &format!("        {new}specular0 = {l}.specular0.rgb * v0;\n");
++        out += &format!("        {new}specular1 = v1 * reflect_color * {l}.specular1.rgb;\n");
++        if shine {
++            out += "        }\n";
++        }
+         if slot == count - 1 && lookup(2).0 {
+             if fresnel_primary {
+                 out += "        diffuse_sum.a = v2;\n";
+@@ -662,8 +687,10 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
+                 out += "        specular_sum.a = v2;\n";
+             }
+         }
+-        out += "        float facing = dot(light_vector, normal);\n";
+-        out += if two_sided { "        facing = abs(facing);\n" } else { "        facing = max(facing, 0.0);\n" };
++        if !shine {
++            out += "        float facing = dot(light_vector, normal);\n";
++            out += if two_sided { "        facing = abs(facing);\n" } else { "        facing = max(facing, 0.0);\n" };
++        }
+         out += if clamp_highlights { "        float highlights = facing == 0.0 ? 0.0 : 1.0;\n" } else { "        float highlights = 1.0;\n" };
+         if flags & 12 != 0 {
+             out += "        float length2 = dot(half_vector, half_vector);\n";
+@@ -681,6 +708,9 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
+         out += &format!("        vec3 diffuse = ({l}.diffuse.rgb * facing + {l}.ambient.rgb) * distance * v6;\n");
+         out += "        vec3 specular = (specular0 + specular1) * highlights * distance * v6;\n";
+         out += &format!("        diffuse_sum.rgb += diffuse * {primary};\n        specular_sum.rgb += specular * {secondary};\n    }}\n");
++        if reach {
++            out += "    }\n";
++        }
+     }
+     if shadow & 0x800 != 0 {
+         if fresnel_primary {
+@@ -1246,15 +1276,33 @@ const WHOLE: &str = "vec4 whole(vec4 raw, uint kind) {
  ";
  
  #[cfg(feature = "vulkan")]
@@ -33874,6 +33941,12 @@ index 41a0cba..ea21571 100644
 +pub(super) fn lit_half() -> bool {
 +    static HALF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 +    *HALF.get_or_init(|| std::env::var("ZAKURO_LIT_HALF").is_ok_and(|value| value == "1"))
++}
++
++/// whether a light's work is skipped where it adds nothing, ZAKURO_LIT_SKIP.
++fn lit_skip() -> bool {
++    static SKIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *SKIP.get_or_init(|| std::env::var("ZAKURO_LIT_SKIP").is_ok_and(|value| value == "1"))
 +}
 +
  pub(super) fn vulkan_glsl(gl: &str) -> String {
@@ -33894,7 +33967,7 @@ index 41a0cba..ea21571 100644
      // naga drops calls after a return in the same block and then fails them
      let gl = gl.replace("shadow_write(uint(color.g));\n    return;", "shadow_write(uint(color.g));\n    if (gl_FragCoord.x >= 0.0) {\n        return;\n    }");
 diff --git a/engine/gpu/src/raster/gles/vk.rs b/engine/gpu/src/raster/gles/vk.rs
-index a731620..4c81a2e 100644
+index a731620..89e67c6 100644
 --- a/engine/gpu/src/raster/gles/vk.rs
 +++ b/engine/gpu/src/raster/gles/vk.rs
 @@ -961,6 +961,8 @@ fn saved_spirv(path: &std::path::Path) -> Option<Vec<u32>> {
@@ -33906,10 +33979,34 @@ index a731620..4c81a2e 100644
      kept_spirv(key, || vulkan::spirv(stage, &vulkan_glsl(source)))
  }
  
-@@ -3511,6 +3513,26 @@ mod tests {
+@@ -3511,6 +3513,50 @@ mod tests {
          (0..64).flat_map(|i| if (i % 8 + i / 8) % 2 == 0 { [250, 40, 30, 255] } else { [20, 60, 240, 128] }).collect()
      }
  
++    /// what a light adds nothing by skipped, whatever it is set to.
++    #[test]
++    fn skipped_lights_are_programs() {
++        let mut constants = [0u32; FRAGMENT_CONSTANTS];
++        constants[0] = 0x0021_0021;
++        constants[1..6].fill(0x000F_000F);
++        constants[12] = 0x0002_0002;
++        constants[26] = 1;
++        for flags in 0..128u32 {
++            for clamp in 0..2 {
++                for tables in [0, 0x7F, 0x44, 0x03, 0x3B] {
++                    let mut shape = vec![0u32; 33];
++                    (shape[1], shape[4], shape[6], shape[7]) = (2, flags & 1, clamp, 3);
++                    (shape[29], shape[30], shape[31], shape[32]) = (flags, 0, flags, 1);
++                    (0..7).for_each(|i| (shape[8 + i * 3], shape[9 + i * 3], shape[10 + i * 3]) = (tables >> i & 1, i as u32 % 5, flags & 1));
++                    let (plain, skipping) = (sources::lighting_with(&shape, false), sources::lighting_with(&shape, true));
++                    let source = sources::fragment_source(&constants, false, &shape);
++                    assert!(source.contains(&plain));
++                    vulkan::spirv(naga::ShaderStage::Fragment, &vulkan_glsl(&source.replace(&plain, &skipping))).unwrap_or_else(|error| panic!("{flags:x} {clamp} {tables:x}: {error}\n{skipping}"));
++                }
++            }
++        }
++    }
++
 +    /// lights worked out at half precision, all of a light but where it is.
 +    #[test]
 +    fn lights_are_half_but_for_their_places() {
@@ -36127,7 +36224,7 @@ index 0000000..e013e75
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 7703a05..e6d45ad 100644
+index 7703a05..985b558 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -35,18 +35,20 @@ mod hint;
@@ -36181,7 +36278,7 @@ index 7703a05..e6d45ad 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -292,16 +306,108 @@ pub fn run(mut args: Vec<String>) {
+@@ -292,16 +306,114 @@ pub fn run(mut args: Vec<String>) {
      let _ = std::fs::remove_file(data.join("wireless-reboot"));
      DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
      let game_path = data.join("settings.toml");
@@ -36256,6 +36353,12 @@ index 7703a05..e6d45ad 100644
      zakuro_gpu::title_lists(profile::titles_dir(), format!("{:016X}", title_id_of(&path)));
      let advanced = Advanced::of(&game, &profile);
      advanced.export();
++    for (on, name) in [(profile.lit_half, "ZAKURO_LIT_HALF"), (profile.lit_skip, "ZAKURO_LIT_SKIP")] {
++        if on && std::env::var_os(name).is_none() {
++            std::env::set_var(name, "1");
++            log::info!("the game's profile sets {name}");
++        }
++    }
 +    if profile.gpu_least > 0 && std::env::var_os("ZAKURO_GPU_LEAST").is_none() {
 +        std::env::set_var("ZAKURO_GPU_LEAST", profile.gpu_least.to_string());
 +        let drawn = profile.gpu_least_drawn.unwrap_or(profile.gpu_least);
@@ -36291,7 +36394,7 @@ index 7703a05..e6d45ad 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -311,7 +417,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -311,7 +423,12 @@ pub fn run(mut args: Vec<String>) {
              settings.renderer = Some(settings::Renderer::Gles);
              settings::save(&settings_path, &settings);
          }
@@ -36304,7 +36407,7 @@ index 7703a05..e6d45ad 100644
      let (chosen, marks, crashed) = (settings.clone(), config_dir.clone(), settings::crashed() != settings::Crashed::No);
      zakuro_gpu::choose_vulkan(move |gpu| {
          settings::set_gpu(gpu);
-@@ -332,6 +443,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -332,6 +449,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -36315,7 +36418,7 @@ index 7703a05..e6d45ad 100644
      settings.show_screens_of(&mut game);
      // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
      let rotate = match settings.rotation {
-@@ -362,6 +477,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -362,6 +483,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -36327,7 +36430,7 @@ index 7703a05..e6d45ad 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -371,6 +491,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -371,6 +497,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -36335,7 +36438,7 @@ index 7703a05..e6d45ad 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -381,6 +502,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -381,6 +508,11 @@ pub fn run(mut args: Vec<String>) {
          Some(coins) => zakuro_core::services::fs::set_play_coins(&data, coins),
          None => menu::set_play_coins(zakuro_core::services::fs::play_coins(&data)),
      }
@@ -36347,7 +36450,7 @@ index 7703a05..e6d45ad 100644
      let mut system = if download_play || no_rom {
          loader::empty(config)
      } else {
-@@ -449,6 +575,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -449,6 +581,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -36357,7 +36460,7 @@ index 7703a05..e6d45ad 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -505,12 +634,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -505,12 +640,6 @@ pub fn run(mut args: Vec<String>) {
          system.stop_gpu();
          std::process::exit(0);
      }
@@ -36370,7 +36473,7 @@ index 7703a05..e6d45ad 100644
      let mut menu = Menu::default();
      let mut joined: Option<zakuro_core::services::dlp::Session> = None;
      // a game not here, the host's copy asked for or coming
-@@ -533,6 +656,17 @@ pub fn run(mut args: Vec<String>) {
+@@ -533,6 +662,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -36388,7 +36491,7 @@ index 7703a05..e6d45ad 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -551,6 +685,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -551,6 +691,9 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
@@ -36398,7 +36501,7 @@ index 7703a05..e6d45ad 100644
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -606,6 +743,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -606,6 +749,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -36406,7 +36509,7 @@ index 7703a05..e6d45ad 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -667,21 +805,37 @@ pub fn run(mut args: Vec<String>) {
+@@ -667,21 +811,37 @@ pub fn run(mut args: Vec<String>) {
      let mut longest = 0.0f64;
      let mut busy = busy::Busy::start();
      let mut logs = 0u32;
@@ -36449,7 +36552,7 @@ index 7703a05..e6d45ad 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -736,7 +890,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -736,7 +896,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -36467,7 +36570,7 @@ index 7703a05..e6d45ad 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -752,7 +915,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -752,7 +921,6 @@ pub fn run(mut args: Vec<String>) {
              }
              None => fingers.first().map(|&(_, x, y)| (x, y)),
          };
@@ -36475,7 +36578,7 @@ index 7703a05..e6d45ad 100644
          let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
          tick += 1;
          input::stick_keys(&mut keys, &held, &axes, &settings);
-@@ -800,13 +962,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -800,13 +968,23 @@ pub fn run(mut args: Vec<String>) {
                          system.answer_keyboard(&text, button);
                      }
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
@@ -36500,7 +36603,7 @@ index 7703a05..e6d45ad 100644
                  }
              }
              held = keys.clone();
-@@ -842,7 +1014,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,7 +1020,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -36512,7 +36615,7 @@ index 7703a05..e6d45ad 100644
              };
              held = keys.clone();
              match action {
-@@ -894,6 +1069,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -894,6 +1075,9 @@ pub fn run(mut args: Vec<String>) {
                          (sized, smaller_at) = (pacing::Smaller::default(), None);
                          zakuro_gpu::smaller(0);
                      }
@@ -36522,7 +36625,7 @@ index 7703a05..e6d45ad 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1031,22 +1209,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1031,22 +1215,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -36555,7 +36658,7 @@ index 7703a05..e6d45ad 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1103,7 +1286,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1103,7 +1292,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -36581,7 +36684,7 @@ index 7703a05..e6d45ad 100644
              }
          }
          held = keys.clone();
-@@ -1301,7 +1501,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1301,7 +1507,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -36597,7 +36700,7 @@ index 7703a05..e6d45ad 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1325,6 +1532,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1325,6 +1538,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -36605,7 +36708,7 @@ index 7703a05..e6d45ad 100644
          ran += 1;
  
          counted += 1;
-@@ -1345,6 +1553,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1345,6 +1559,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -36615,7 +36718,7 @@ index 7703a05..e6d45ad 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1413,13 +1624,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1413,13 +1630,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -36637,7 +36740,7 @@ index 7703a05..e6d45ad 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1452,6 +1668,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1452,6 +1674,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -36665,7 +36768,7 @@ index 7703a05..e6d45ad 100644
          let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
          longest = longest.max(took);
          if slow.is_some_and(|limit| took > limit) {
-@@ -1478,8 +1715,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1478,8 +1721,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -36676,7 +36779,7 @@ index 7703a05..e6d45ad 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1557,15 +1796,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
+@@ -1557,15 +1802,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
      // a press from before the screen came up is no skip
      let (mut held, mut touched) = {
          let mut pad = pad.lock().unwrap();
@@ -36695,7 +36798,7 @@ index 7703a05..e6d45ad 100644
              pad.lifted.clear();
              (keys, touching)
          };
-@@ -1715,9 +1954,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+@@ -1715,9 +1960,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
  /// settings and switches have it, the defaults those where Turnip may draw
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
@@ -39611,10 +39714,10 @@ index 0000000..5135ac7
 +    }
 +}
 diff --git a/frontend/src/profile.rs b/frontend/src/profile.rs
-index be84eb3..7dd186f 100644
+index be84eb3..a44f16c 100644
 --- a/frontend/src/profile.rs
 +++ b/frontend/src/profile.rs
-@@ -14,6 +14,35 @@ pub struct Profile {
+@@ -14,6 +14,41 @@ pub struct Profile {
      /// the advanced settings the game needs, until the player changes them.
      #[serde(default)]
      pub advanced: Option<crate::settings::Advanced>,
@@ -39636,6 +39739,12 @@ index be84eb3..7dd186f 100644
 +    /// Piggy: the same for a list of a picture drawn, gpu_least if not given.
 +    #[serde(default)]
 +    pub gpu_least_drawn: Option<u32>,
++    /// Piggy: Vulkan working out the lights at half precision, and not where
++    /// they add nothing: ZAKURO_LIT_HALF and ZAKURO_LIT_SKIP.
++    #[serde(default)]
++    pub lit_half: bool,
++    #[serde(default)]
++    pub lit_skip: bool,
 +    /// the panel shows the newest picture whatever the advanced settings
 +    /// say: a rhythm game's, whose game and sound a late refresh held up.
 +    #[serde(default)]
@@ -39650,7 +39759,7 @@ index be84eb3..7dd186f 100644
      /// what the menu is over.
      #[serde(skip)]
      pub under: Under,
-@@ -30,6 +59,30 @@ pub enum Under {
+@@ -30,6 +65,30 @@ pub enum Under {
      OneGame,
  }
  
@@ -41083,10 +41192,10 @@ index f131116..40a88cf 100644
  mod tests {
      use super::*;
 diff --git a/titles/0004000000096600/profile.toml b/titles/0004000000096600/profile.toml
-index 35dee5e..5b0c65f 100644
+index 35dee5e..a5a4cf6 100644
 --- a/titles/0004000000096600/profile.toml
 +++ b/titles/0004000000096600/profile.toml
-@@ -1 +1,18 @@
+@@ -1 +1,21 @@
  name = "Castlevania: Lords of Shadow - Mirror of Fate"
 +
 +# found on a Retroid Pocket Duo Lite (Adreno 610) at 2x: this Turnip shows more
@@ -41097,6 +41206,9 @@ index 35dee5e..5b0c65f 100644
 +# time that gave had the walk start over again and again
 +gpu_least = 3000
 +gpu_least_drawn = 2000
++# most of its draws are lit by up to 8 lights: a sixth more pictures, none seen
++# to look any different
++lit_half = true
 +
 +[advanced]
 +frame_skip = 3
