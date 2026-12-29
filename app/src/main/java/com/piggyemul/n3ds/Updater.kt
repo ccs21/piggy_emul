@@ -36,6 +36,15 @@ object Updater {
         if (activity.packageManager.canRequestPackageInstalls()) check(activity, force = true, then = then) else then?.invoke()
     }
 
+    /** 인터넷에 이어진 네트워크가 있는지. 알 수 없으면 있는 것으로 본다. */
+    private fun online(context: android.content.Context): Boolean = try {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        cm == null || cm.getNetworkCapabilities(cm.activeNetwork)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (_: SecurityException) {
+        true
+    }
+
     fun checkQuietly(activity: Activity) {
         // 앱을 열 때는 매번 확인(2초까지만, 기다리게 하지 않음). 6시간 간격은 게임을 켤 때만
         if (Library.global(activity, "autoUpdate", true)) check(activity, force = false, then = null, throttle = false)
@@ -49,6 +58,10 @@ object Updater {
         val prefs = Library.prefs(activity)
         val now = System.currentTimeMillis()
         if (!force && throttle && now - prefs.getLong("updateChecked", 0) < CHECK_EVERY_MS) {
+            then?.invoke(); return
+        }
+        // 자동 확인을 껐거나 오프라인이면 기다리지 않고 바로 진행
+        if (!force && (!Library.global(activity, "autoUpdate", true) || !online(activity))) {
             then?.invoke(); return
         }
         val main = Handler(Looper.getMainLooper())
@@ -72,7 +85,7 @@ object Updater {
                     .setMessage(L.section(release.notes).take(1200) + L.f("\n\n받을 크기: {0} MB", release.size / 1048576) +
                         // 게임을 켜다가 뜬 창이면: 업데이트하면 게임은 다시 켜야 한다
                         (if (then != null) "\n\n" + L.t("업데이트 후엔 게임을 다시 실행해야 합니다.") else ""))
-                    .setPositiveButton(if (then != null) L.t("업데이트 후 실행") else L.t("업데이트")) { _, _ -> download(activity, release, then) }
+                    .setPositiveButton(L.t("업데이트")) { _, _ -> download(activity, release, then) }
                     .setNegativeButton(if (then != null) L.t("이번엔 그냥 실행") else L.t("나중에")) { _, _ -> then?.invoke() }
                     .setOnCancelListener { then?.invoke() }
                     .show()
