@@ -31699,7 +31699,7 @@ index a7b3a58..96ac881 100644
          // memory is coherent for us, but a store or flush says the title's
          // CPU wrote there, which the GPU may have read before
 diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
-index b46168c..69c4f04 100644
+index b46168c..b817c73 100644
 --- a/engine/core/src/lib.rs
 +++ b/engine/core/src/lib.rs
 @@ -10,6 +10,7 @@ pub mod live;
@@ -31795,6 +31795,15 @@ index b46168c..69c4f04 100644
  
          if self.kernel.reschedule_pending || self.kernel.current_thread.is_none() {
              self.reschedule();
+@@ -462,7 +488,7 @@ impl System {
+         if self.kernel.core == 0 && self.kernel.current_thread.is_none() && self.gpu_busy() {
+             if !self.realtime_gpu {
+                 let start = std::time::Instant::now();
+-                let until = self.real_time(self.cpu.cycles).map(|now| now + GPU_LATE).filter(|_| !self.gpu_stalled());
++                let until = gpu_late().and_then(|late| self.real_time(self.cpu.cycles).map(|now| now + late)).filter(|_| !self.gpu_stalled());
+                 let dual = dual::any_active();
+                 if dual {
+                     dual::release(self);
 @@ -497,6 +523,8 @@ impl System {
              if self.services.dsp.running {
                  limit = limit.min(self.next_audio_frame);
@@ -31877,6 +31886,25 @@ index b46168c..69c4f04 100644
  /// the part of it with no thread of the title's able to run.
  pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
  
+@@ -1790,6 +1849,18 @@ pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
+ /// goes on, with fewer pictures.
+ const GPU_LATE: std::time::Duration = std::time::Duration::from_millis(50);
+ 
++/// GPU_LATE, or ZAKURO_GPU_LATE's milliseconds, none for never: a title whose
++/// game goes wrong with long frames, Castlevania Mirror of Fate starting its
++/// walk over at each, keeps them short and leaves pictures out instead.
++fn gpu_late() -> Option<std::time::Duration> {
++    static LATE: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
++    *LATE.get_or_init(|| match std::env::var("ZAKURO_GPU_LATE") {
++        Ok(value) if value == "never" => None,
++        Ok(value) => Some(value.parse().map_or(GPU_LATE, std::time::Duration::from_millis)),
++        Err(_) => Some(GPU_LATE),
++    })
++}
++
+ /// how long at one piece of the GPU's work is a stall, which the game waits
+ /// out rather than playing on unseen.
+ const GPU_STALL: std::time::Duration = std::time::Duration::from_millis(250);
 diff --git a/engine/core/src/loader.rs b/engine/core/src/loader.rs
 index 7df4f8c..5d543c0 100644
 --- a/engine/core/src/loader.rs
@@ -32692,6 +32720,22 @@ index f4aafee..5f75b92 100644
      if !zakuro_gpu::ever_drawn(output.address, len) {
          system.cpu_writes_gpu(output.address, len, "y2r, nothing drawn there");
      } else if output.gap == 0 {
+diff --git a/engine/core/src/state.rs b/engine/core/src/state.rs
+index 9ff9ddc..0370b23 100644
+--- a/engine/core/src/state.rs
++++ b/engine/core/src/state.rs
+@@ -146,7 +146,10 @@ impl System {
+         if !matches!(services::uds::activity(self), Activity::Off | Activity::Idle) || services::dlp::busy(self) {
+             return Some("Not during wireless play");
+         }
+-        if self.services.apt.library_applet.is_some() || self.services.apt.keyboard.is_some() {
++        // ZAKURO_STATE_PRELOADED=1: an applet a title only got ready, as
++        // Castlevania Mirror of Fate has one from its start on, is not open
++        let preloaded = self.services.apt.library_applet.is_some() && std::env::var_os("ZAKURO_STATE_PRELOADED").is_none();
++        if preloaded || self.services.apt.keyboard.is_some() {
+             return Some("Not while a keyboard or applet is open");
+         }
+         None
 diff --git a/engine/fs/src/lib.rs b/engine/fs/src/lib.rs
 index a2039c3..c9bad0c 100644
 --- a/engine/fs/src/lib.rs
