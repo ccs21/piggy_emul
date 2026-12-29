@@ -39572,7 +39572,7 @@ index 7008a08..c545d8d 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index 9a7fc4a..dcc9cbf 100644
+index 9a7fc4a..3c185a7 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -303,6 +303,9 @@ pub struct Settings {
@@ -39842,7 +39842,7 @@ index 9a7fc4a..dcc9cbf 100644
 +        let profile = crate::profile::find(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../titles"), 0x0004_0000_0009_6600).unwrap();
 +        assert_eq!((profile.renderer, profile.gpu_driver.as_deref()), (Some(Renderer::Vulkan), Some("turnip-azahar")));
 +        assert_eq!(profile.advanced.as_ref().map(|advanced| (advanced.frame_skip, advanced.realtime_gpu, advanced.skip_right_eye)), Some((3, true, true)));
-+        assert_eq!((profile.gpu_least, profile.gpu_least_drawn), (4000, Some(1000)));
++        assert_eq!((profile.gpu_least, profile.gpu_least_drawn), (3000, Some(2000)));
 +        let chosen = Settings { own: Own::of(&game, &profile), ..gles.clone() };
 +        assert_eq!(chosen.vulkan(Defaults::default()), Some(None));
 +        // the other games as they were
@@ -40948,7 +40948,7 @@ index f131116..40a88cf 100644
  mod tests {
      use super::*;
 diff --git a/titles/0004000000096600/profile.toml b/titles/0004000000096600/profile.toml
-index 35dee5e..1cf2be0 100644
+index 35dee5e..5b0c65f 100644
 --- a/titles/0004000000096600/profile.toml
 +++ b/titles/0004000000096600/profile.toml
 @@ -1 +1,18 @@
@@ -40960,8 +40960,8 @@ index 35dee5e..1cf2be0 100644
 +gpu_driver = "turnip-azahar"
 +# pictures skipped to keep up were done at once, and the frames of next to no
 +# time that gave had the walk start over again and again
-+gpu_least = 4000
-+gpu_least_drawn = 1000
++gpu_least = 3000
++gpu_least_drawn = 2000
 +
 +[advanced]
 +frame_skip = 3
