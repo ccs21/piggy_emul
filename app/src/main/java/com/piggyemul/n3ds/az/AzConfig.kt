@@ -36,6 +36,17 @@ object AzConfig {
         }
     }
 
+    /** 지난 실행의 일반 실행 엔진 로그를 Android/data/<앱>/files/logs/로 복사한다. 엔진을 켜기 전에 부를 것(켜면 새로 쓴다). */
+    fun copyLog(context: Context) {
+        try {
+            val out = context.getExternalFilesDir("logs") ?: return
+            val log = File(userDir(context), "log/azahar_log.txt")
+            if (log.isFile && log.length() < 20_000_000) log.copyTo(File(out, "general-log.txt"), overwrite = true)
+        } catch (e: Exception) {
+            android.util.Log.w("PiggyAz", "로그를 복사하지 못함: ${e}")
+        }
+    }
+
     /** 셰이더를 준비하는 중에 정상으로 끝냈으면 꺼진 게 아니므로 표시만 지운다(캐시는 그대로). */
     fun clearLoadingFlags(context: Context) = loadingFlags(context).forEach { it.delete() }
 

@@ -86,3 +86,76 @@ index ee97a14c9..4ebc369af 100644
      /// Recreates the render frame to match provided parameters.
      void RecreateFrame(Frame* frame, u32 width, u32 height);
  
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 3fe2d6784..d0ecf987a 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -258,6 +258,17 @@ void RasterizerVulkan::TickFrame() {
+     res_cache.TickFrame();
+     runtime.FreeRetired();
+     ++frame_count;
++    // While the picture lacks draws, or has them with the stand-in, the builds they wait for have
++    // all cores: held back on the slowest ones, a new scene stayed without its floor and its
++    // characters for up to a minute on a slow device (Adreno 610).
++    if (draw_waits_for_build) {
++        draw_waits_for_build = false;
++        builds_let_go_until = frame_count + 30;
++        SetBackgroundBuildsThrottled(false);
++    } else if (builds_let_go_until != 0 && frame_count > builds_let_go_until) {
++        builds_let_go_until = 0;
++        SetBackgroundBuildsThrottled(true);
++    }
+     stand_in_cpu_vertices = 0;
+     stand_in_cpu_worst_frame_ms = std::max(stand_in_cpu_worst_frame_ms, stand_in_cpu_frame_ms);
+     stand_in_cpu_frame_ms = 0.0;
+@@ -870,6 +881,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed, u64 culled_t
+             }
+             LogWaitingDraw("its vertex source", "left out");
+             left_out_draw = LeftOutDraw{2, pipeline_info.Hash(), frame_count};
++            draw_waits_for_build = true;
+             return true;
+         }
+         LOG_SHADER_TIMING("Small draw shown with its vertices shaded on the CPU");
+@@ -910,6 +922,7 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed, u64 culled_t
+             }
+             LogWaitingDraw("its pipeline", "left out");
+             left_out_draw = LeftOutDraw{1, pipeline_info.Hash(), frame_count};
++            draw_waits_for_build = true;
+             return true;
+         }
+         LogWaitingDraw("its pipeline", "small, shaded on the CPU and waited for");
+@@ -1900,6 +1913,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, const VideoCore::D
+     // (Taken and not drawn, and not coming back from the CPU either: the target lacks it)
+     if (!draw_recorded && succeeded) {
+         draws_not_drawn++;
++        draw_waits_for_build = true;
+     }
+ 
+     vertex_batch.clear();
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.h b/src/video_core/renderer_vulkan/vk_rasterizer.h
+index 9f576a034..06811bcfe 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -140,6 +140,10 @@ private:
+     LeftOutDraw left_out_draw{};
+     /// See DrawsNotDrawn
+     u64 draws_not_drawn{};
++    /// A draw of this frame was left out, or drawn with the stand-in, for want of its pipeline
++    bool draw_waits_for_build{};
++    /// Until which frame the builds in the background have all cores for that; 0 if held back
++    u64 builds_let_go_until{};
+     /// The images the draw samples, gathered by SyncTextureUnits for the render manager (which
+     /// puts a pass aside only for draws that have nothing to do with it:
+     /// RenderManager::NoteDrawReads); not known for a draw with a cube in unit 0
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer_stand_in.cpp b/src/video_core/renderer_vulkan/vk_rasterizer_stand_in.cpp
+index 01422f589..f64026267 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer_stand_in.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer_stand_in.cpp
+@@ -166,6 +166,7 @@ GraphicsPipeline* RasterizerVulkan::FindStandIn(PipelineInfo& info,
+     bindings.sets[0] = stand_in_buffer_set;
+     bindings.offsets[2] = static_cast<u32>(offset);
+     stand_in_draws++;
++    draw_waits_for_build = true;
+     return pipeline;
+ }
+ 

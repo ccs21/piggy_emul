@@ -66,6 +66,7 @@ class AzActivity : Activity(), AzNative.Listener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val user = AzConfig.userDir(this)
+        AzConfig.copyLog(this)
         AzConfig.recoverShaderCache(this)
         val gameKey = intent.getStringExtra("key")
         val notice = AzConfig.write(this, gameKey, intent.getStringExtra("titleId"), secondDisplay() != null,
