@@ -31738,7 +31738,7 @@ index a7b3a58..96ac881 100644
          // memory is coherent for us, but a store or flush says the title's
          // CPU wrote there, which the GPU may have read before
 diff --git a/engine/core/src/lib.rs b/engine/core/src/lib.rs
-index b46168c..9443836 100644
+index b46168c..e0eb190 100644
 --- a/engine/core/src/lib.rs
 +++ b/engine/core/src/lib.rs
 @@ -10,6 +10,7 @@ pub mod live;
@@ -31749,6 +31749,15 @@ index b46168c..9443836 100644
  #[cfg(unix)]
  pub use newer::Translate;
  pub use recomp_abi::low;
+@@ -24,7 +25,7 @@ pub mod room;
+ pub mod nasc;
+ 
+ use std::collections::{BTreeMap, BTreeSet};
+-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
++use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+ use std::sync::Arc;
+ 
+ use zakuro_common::memory_map::*;
 @@ -64,6 +65,9 @@ pub struct Config {
      /// where saves and dumped system files live, the working directory
      /// when there is none.
@@ -31782,22 +31791,23 @@ index b46168c..9443836 100644
              play_coins: services::fs::FIRST_PLAY_COINS,
              romfs_mods: Vec::new(),
              exheader: None,
-@@ -207,6 +216,14 @@ pub struct System {
+@@ -207,6 +216,15 @@ pub struct System {
      frame_began: u64,
      /// cycle count at which the DSP next finishes an audio frame.
      next_audio_frame: u64,
 +    /// cycle count at which HID next takes a pad sample between frames.
 +    next_pad_sample: u64,
-+    /// with ZAKURO_GPU_LEAST, the ticks before which the command lists given
-+    /// to the GPU are not done, and those done whose interrupt waits for it.
-+    lists_due: std::collections::VecDeque<u64>,
++    /// with ZAKURO_GPU_LEAST, the ticks the command lists given to the GPU
++    /// were given at and whether each was of a picture left out, once done,
++    /// and when those done are due whose interrupt waits for it.
++    lists_due: std::collections::VecDeque<(u64, Arc<AtomicBool>)>,
 +    lists_done: std::collections::VecDeque<u64>,
 +    /// the tick the last of them is done at.
 +    lists_until: u64,
      /// cycle count at which the scheduler is next forced to run.
      next_preempt: u64,
      /// how far the second core has run: it catches up to the first a
-@@ -238,6 +255,10 @@ pub const CYCLES_PER_FRAME: u64 = kernel::thread::CPU_CLOCK_HZ / 60;
+@@ -238,6 +256,10 @@ pub const CYCLES_PER_FRAME: u64 = kernel::thread::CPU_CLOCK_HZ / 60;
  /// cycles in one audio frame, 160 samples, each exactly 8192 cycles long
  /// (the DSP's 32728 Hz is the CPU clock divided by 8192).
  pub const CYCLES_PER_AUDIO_FRAME: u64 = 160 * 8192;
@@ -31808,7 +31818,7 @@ index b46168c..9443836 100644
  /// samples the DSP plays each second, one every 8192 cycles.
  pub const AUDIO_SAMPLE_RATE: f64 = kernel::thread::CPU_CLOCK_HZ as f64 / 8192.0;
  
-@@ -314,6 +335,10 @@ impl System {
+@@ -314,6 +336,10 @@ impl System {
              frame_began: 0,
              frame_due: None,
              next_audio_frame: CYCLES_PER_AUDIO_FRAME,
@@ -31819,7 +31829,7 @@ index b46168c..9443836 100644
              next_preempt: PREEMPT_INTERVAL,
              core1_cycles: 0,
              core2_cycles: 0,
-@@ -368,6 +393,7 @@ impl System {
+@@ -368,6 +394,7 @@ impl System {
          // anything
          let input = self.services.hid.input;
          services::hid::update(self, input);
@@ -31827,7 +31837,7 @@ index b46168c..9443836 100644
          services::mic::update(self);
          // run up to the boundary step() would end the frame at, and end it
          // here, once, instead of again when the next frame's first step
-@@ -418,6 +444,17 @@ impl System {
+@@ -418,6 +445,17 @@ impl System {
              self.next_audio_frame = self.cpu.cycles + CYCLES_PER_AUDIO_FRAME;
              self.audio_frame();
          }
@@ -31845,7 +31855,7 @@ index b46168c..9443836 100644
  
          if self.kernel.reschedule_pending || self.kernel.current_thread.is_none() {
              self.reschedule();
-@@ -462,7 +499,7 @@ impl System {
+@@ -462,7 +500,7 @@ impl System {
          if self.kernel.core == 0 && self.kernel.current_thread.is_none() && self.gpu_busy() {
              if !self.realtime_gpu {
                  let start = std::time::Instant::now();
@@ -31854,7 +31864,7 @@ index b46168c..9443836 100644
                  let dual = dual::any_active();
                  if dual {
                      dual::release(self);
-@@ -497,6 +534,8 @@ impl System {
+@@ -497,6 +535,8 @@ impl System {
              if self.services.dsp.running {
                  limit = limit.min(self.next_audio_frame);
              }
@@ -31863,7 +31873,7 @@ index b46168c..9443836 100644
              let target = match self.kernel.next_event() {
                  Some(tick) if tick > self.cpu.cycles => tick.min(limit),
                  _ => limit,
-@@ -707,7 +746,7 @@ impl System {
+@@ -707,7 +747,7 @@ impl System {
      /// for. none when that is due already, which has the scheduler look
      /// first.
      fn recompiled_budget(&mut self, deadline: Option<u64>) -> Option<(u64, Option<u64>)> {
@@ -31872,7 +31882,7 @@ index b46168c..9443836 100644
          let (event, others, core1, core2) = self.kernel.outlook();
          debug_assert_eq!(
              (event, others, core1, core2 && dual::active(2)),
-@@ -762,7 +801,7 @@ impl System {
+@@ -762,7 +802,7 @@ impl System {
          if self.exited || self.broke || deadline.is_some_and(|deadline| cycles >= deadline) {
              return None;
          }
@@ -31881,7 +31891,7 @@ index b46168c..9443836 100644
              return None;
          }
          if self.kernel.reschedule_pending || self.kernel.current_thread.is_none() {
-@@ -977,6 +1016,7 @@ impl System {
+@@ -977,6 +1017,7 @@ impl System {
      fn end_frame(&mut self) {
          dual::touched();
          self.frames += 1;
@@ -31889,7 +31899,7 @@ index b46168c..9443836 100644
          if dual::any_active() && self.frames.is_multiple_of(600) {
              dual::report();
          }
-@@ -1077,9 +1117,37 @@ impl System {
+@@ -1077,9 +1118,37 @@ impl System {
          }
          let (jobs, receiver) = std::sync::mpsc::channel::<GpuJob>();
          let spawned = std::thread::Builder::new().name("gpu".into()).spawn(move || {
@@ -31927,7 +31937,7 @@ index b46168c..9443836 100644
              }
          });
          if let Err(error) = spawned {
-@@ -1185,6 +1253,7 @@ impl System {
+@@ -1185,6 +1254,7 @@ impl System {
              let start = std::time::Instant::now();
              queue.waiter.wait_until(done, until);
              GPU_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -31935,16 +31945,21 @@ index b46168c..9443836 100644
          }
          done()
      }
-@@ -1210,11 +1279,41 @@ impl System {
+@@ -1210,11 +1280,46 @@ impl System {
          dual::touched();
          let finished = std::mem::take(&mut *queue.done.lock().unwrap());
          for interrupt in finished {
 +            // a list done sooner than the console's GPU would be, one left
 +            // out above all, tells the title when that would have been
 +            if interrupt == services::gsp::InterruptId::P3d {
-+                if let Some(due) = self.lists_due.pop_front().filter(|&due| due > self.cpu.cycles) {
-+                    self.lists_done.push_back(due);
-+                    continue;
++                if let Some((given, left_out)) = self.lists_due.pop_front() {
++                    let due = self.lists_until.max(given) + gpu_least(left_out.load(Ordering::Acquire));
++                    self.lists_until = due.max(self.cpu.cycles);
++                    // one after another held back is told no sooner than it
++                    if due > self.cpu.cycles || !self.lists_done.is_empty() {
++                        self.lists_done.push_back(due);
++                        continue;
++                    }
 +                }
 +                times(self.frames, self.cpu.cycles, || "list done".to_owned());
 +            }
@@ -31977,19 +31992,22 @@ index b46168c..9443836 100644
      fn gpu_busy(&self) -> bool {
          self.gpu_queue
              .as_ref()
-@@ -1308,6 +1407,11 @@ impl System {
+@@ -1308,8 +1413,14 @@ impl System {
  
      pub fn submit_command_list(&mut self, paddr: u32, size: u32) {
          let flushed = std::mem::take(&mut self.flushed);
 +        times(self.frames, self.cpu.cycles, || format!("list {paddr:08X}, {size:X} bytes"));
-+        if gpu_least() > 0 {
-+            self.lists_until = self.lists_until.max(self.cpu.cycles) + gpu_least();
-+            self.lists_due.push_back(self.lists_until);
++        let left_out = Arc::new(AtomicBool::new(false));
++        if self.gpu_queue.is_some() && gpu_least(true).max(gpu_least(false)) > 0 {
++            self.lists_due.push_back((self.cpu.cycles, left_out.clone()));
 +        }
          self.gpu_work(&[services::gsp::InterruptId::P3d], move |gpu, renderer, guest| {
              gpu.process_command_list(guest, renderer, paddr, size);
++            left_out.store(gpu.left_out(), Ordering::Release);
              gpu.write_back_flushed(guest, &flushed);
-@@ -1381,6 +1485,7 @@ impl System {
+         });
+     }
+@@ -1381,6 +1492,7 @@ impl System {
              let output = services::gsp::physical_to_virtual(self, output);
              self.screen_buffers.iter().any(|&buffer| output.abs_diff(buffer) < 0x1000)
          };
@@ -31997,7 +32015,7 @@ index b46168c..9443836 100644
          let interrupts: &[_] = if to_screen { &[] } else { &[services::gsp::InterruptId::Ppf] };
          self.gpu_work(interrupts, move |gpu, _, guest| {
              gpu.display_transfer(guest, input, output, input_dimensions, output_dimensions, flags);
-@@ -1783,6 +1888,8 @@ type GpuJob = Box<dyn FnOnce() + Send>;
+@@ -1783,6 +1895,8 @@ type GpuJob = Box<dyn FnOnce() + Send>;
  
  /// microseconds the CPU's thread spent waiting on the GPU thread.
  pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
@@ -32006,7 +32024,7 @@ index b46168c..9443836 100644
  /// the part of it with no thread of the title's able to run.
  pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
  
-@@ -1790,6 +1897,41 @@ pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
+@@ -1790,6 +1904,48 @@ pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
  /// goes on, with fewer pictures.
  const GPU_LATE: std::time::Duration = std::time::Duration::from_millis(50);
  
@@ -32025,9 +32043,16 @@ index b46168c..9443836 100644
 +/// ZAKURO_GPU_LEAST, the microseconds of the console's time a command list
 +/// takes at the least, in cycles: a picture left out is done at once, and a
 +/// title that measures its frames by it gets one of no length. 0 if not set.
-+fn gpu_least() -> u64 {
-+    static LEAST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-+    *LEAST.get_or_init(|| std::env::var("ZAKURO_GPU_LEAST").ok().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0).min(100_000) * kernel::thread::CPU_CLOCK_HZ as u64 / 1_000_000)
++/// ZAKURO_GPU_LEAST_DRAWN is that of the lists of the pictures drawn, the same
++/// if not set.
++fn gpu_least(left_out: bool) -> u64 {
++    static LEAST: std::sync::OnceLock<[u64; 2]> = std::sync::OnceLock::new();
++    let least = LEAST.get_or_init(|| {
++        let cycles = |name: &str| Some(std::env::var(name).ok()?.parse::<u64>().ok()?.min(100_000) * kernel::thread::CPU_CLOCK_HZ as u64 / 1_000_000);
++        let least = cycles("ZAKURO_GPU_LEAST").unwrap_or(0);
++        [cycles("ZAKURO_GPU_LEAST_DRAWN").unwrap_or(least), least]
++    });
++    least[left_out as usize]
 +}
 +
 +/// ZAKURO_TIMES=3600,60 logs when the title gave the GPU work and was told it
@@ -33020,7 +33045,7 @@ index a2039c3..c9bad0c 100644
  mod tests {
      use super::*;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 28001f9..bb2fff2 100644
+index 28001f9..5fbd555 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -11,6 +11,7 @@ pub mod pack;
@@ -33363,7 +33388,7 @@ index 28001f9..bb2fff2 100644
      /// a frame of the title's begins, skipped when the frontend is behind, or
      /// when the panel will not show it and the title made a top picture in each
      /// of the two frames before. one making 30 a second may send them in parts.
-@@ -2025,11 +2193,20 @@ impl Gpu {
+@@ -2025,11 +2193,26 @@ impl Gpu {
          let shown = self.framebuffers[0].address_left();
          self.top_sent_before = [self.top_sent_before[1], self.top_sent && shown != self.top_shown];
          self.top_shown = shown;
@@ -33381,10 +33406,16 @@ index 28001f9..bb2fff2 100644
 +                self.pictures_skipped[2] += 1;
 +            }
 +        }
++    }
++
++    /// whether the picture being drawn, or the last one was, is left out to
++    /// keep up.
++    pub fn left_out(&self) -> bool {
++        self.skipping_frame
      }
  
      /// whether the buffers taken for the right eye's own have held up. Naruto
-@@ -2069,7 +2246,15 @@ impl Gpu {
+@@ -2069,7 +2252,15 @@ impl Gpu {
      /// whether the frame being drawn is skipped, decided at its first draw.
      fn skips<M: GpuMemory>(&mut self, memory: &mut M) -> bool {
          let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
@@ -33401,7 +33432,7 @@ index 28001f9..bb2fff2 100644
          if screen == 2 && self.bottom_held {
              log::info!("switch: bottom screen skipping back on");
              self.bottom_held = false;
-@@ -2093,6 +2278,9 @@ impl Gpu {
+@@ -2093,6 +2284,9 @@ impl Gpu {
              if skip_draws {
                  self.skipped_at = self.transfers;
              }
@@ -33411,7 +33442,7 @@ index 28001f9..bb2fff2 100644
              (self.screens_drawn, self.skipping_frame) = (screen, skip_draws);
              let target = self.internal[REG_COLOR_BUFFER_ADDRESS] << 3;
              self.right_eye_candidate = screen == 2 && self.stereo && !self.right_eye_wrong && self.left_eye == Some(target);
-@@ -2191,6 +2379,7 @@ impl Gpu {
+@@ -2191,6 +2385,7 @@ impl Gpu {
      #[inline(never)]
      fn draw<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, indexed: bool) {
          self.draw_calls += 1;
@@ -33419,7 +33450,7 @@ index 28001f9..bb2fff2 100644
          renderer.draw(DrawCall {
              indexed,
              registers: &self.internal,
-@@ -2224,7 +2413,7 @@ impl Gpu {
+@@ -2224,7 +2419,7 @@ impl Gpu {
          }
          let vertices = std::mem::take(&mut self.immediate.vertices);
          self.draw_calls += 1;
@@ -33428,7 +33459,7 @@ index 28001f9..bb2fff2 100644
              return;
          }
          self.vertices_drawn += vertices.len() as u64;
-@@ -2309,8 +2498,9 @@ impl Gpu {
+@@ -2309,8 +2504,9 @@ impl Gpu {
      #[inline(never)]
      fn act<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, register: usize, new: u32) {
          match register {
@@ -33439,7 +33470,7 @@ index 28001f9..bb2fff2 100644
              }
              REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS => self.draw(memory, renderer, register == REG_DRAW_ELEMENTS),
  
-@@ -2972,6 +3162,86 @@ mod tests {
+@@ -2972,6 +3168,86 @@ mod tests {
          assert!(gpu.right_buffers.is_empty());
      }
  
@@ -35961,7 +35992,7 @@ index 0000000..e013e75
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 7703a05..437b514 100644
+index 7703a05..e6d45ad 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -35,18 +35,20 @@ mod hint;
@@ -36015,7 +36046,7 @@ index 7703a05..437b514 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -292,16 +306,106 @@ pub fn run(mut args: Vec<String>) {
+@@ -292,16 +306,108 @@ pub fn run(mut args: Vec<String>) {
      let _ = std::fs::remove_file(data.join("wireless-reboot"));
      DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
      let game_path = data.join("settings.toml");
@@ -36092,7 +36123,9 @@ index 7703a05..437b514 100644
      advanced.export();
 +    if profile.gpu_least > 0 && std::env::var_os("ZAKURO_GPU_LEAST").is_none() {
 +        std::env::set_var("ZAKURO_GPU_LEAST", profile.gpu_least.to_string());
-+        log::info!("the game's command lists take {} µs at the least", profile.gpu_least);
++        let drawn = profile.gpu_least_drawn.unwrap_or(profile.gpu_least);
++        std::env::set_var("ZAKURO_GPU_LEAST_DRAWN", drawn.to_string());
++        log::info!("the game's command lists take {} µs at the least, {drawn} of a picture drawn", profile.gpu_least);
 +    }
      let config_dir = settings::config_dir();
      let settings_path = config_dir.join("settings.toml");
@@ -36123,7 +36156,7 @@ index 7703a05..437b514 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -311,7 +415,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -311,7 +417,12 @@ pub fn run(mut args: Vec<String>) {
              settings.renderer = Some(settings::Renderer::Gles);
              settings::save(&settings_path, &settings);
          }
@@ -36136,7 +36169,7 @@ index 7703a05..437b514 100644
      let (chosen, marks, crashed) = (settings.clone(), config_dir.clone(), settings::crashed() != settings::Crashed::No);
      zakuro_gpu::choose_vulkan(move |gpu| {
          settings::set_gpu(gpu);
-@@ -332,6 +441,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -332,6 +443,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -36147,7 +36180,7 @@ index 7703a05..437b514 100644
      settings.show_screens_of(&mut game);
      // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
      let rotate = match settings.rotation {
-@@ -362,6 +475,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -362,6 +477,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -36159,7 +36192,7 @@ index 7703a05..437b514 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -371,6 +489,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -371,6 +491,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -36167,7 +36200,7 @@ index 7703a05..437b514 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -381,6 +500,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -381,6 +502,11 @@ pub fn run(mut args: Vec<String>) {
          Some(coins) => zakuro_core::services::fs::set_play_coins(&data, coins),
          None => menu::set_play_coins(zakuro_core::services::fs::play_coins(&data)),
      }
@@ -36179,7 +36212,7 @@ index 7703a05..437b514 100644
      let mut system = if download_play || no_rom {
          loader::empty(config)
      } else {
-@@ -449,6 +573,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -449,6 +575,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -36189,7 +36222,7 @@ index 7703a05..437b514 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -505,12 +632,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -505,12 +634,6 @@ pub fn run(mut args: Vec<String>) {
          system.stop_gpu();
          std::process::exit(0);
      }
@@ -36202,7 +36235,7 @@ index 7703a05..437b514 100644
      let mut menu = Menu::default();
      let mut joined: Option<zakuro_core::services::dlp::Session> = None;
      // a game not here, the host's copy asked for or coming
-@@ -533,6 +654,17 @@ pub fn run(mut args: Vec<String>) {
+@@ -533,6 +656,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -36220,7 +36253,7 @@ index 7703a05..437b514 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -551,6 +683,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -551,6 +685,9 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
@@ -36230,7 +36263,7 @@ index 7703a05..437b514 100644
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -606,6 +741,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -606,6 +743,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -36238,7 +36271,7 @@ index 7703a05..437b514 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -667,21 +803,37 @@ pub fn run(mut args: Vec<String>) {
+@@ -667,21 +805,37 @@ pub fn run(mut args: Vec<String>) {
      let mut longest = 0.0f64;
      let mut busy = busy::Busy::start();
      let mut logs = 0u32;
@@ -36281,7 +36314,7 @@ index 7703a05..437b514 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -736,7 +888,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -736,7 +890,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -36299,7 +36332,7 @@ index 7703a05..437b514 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -752,7 +913,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -752,7 +915,6 @@ pub fn run(mut args: Vec<String>) {
              }
              None => fingers.first().map(|&(_, x, y)| (x, y)),
          };
@@ -36307,7 +36340,7 @@ index 7703a05..437b514 100644
          let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
          tick += 1;
          input::stick_keys(&mut keys, &held, &axes, &settings);
-@@ -800,13 +960,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -800,13 +962,23 @@ pub fn run(mut args: Vec<String>) {
                          system.answer_keyboard(&text, button);
                      }
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
@@ -36332,7 +36365,7 @@ index 7703a05..437b514 100644
                  }
              }
              held = keys.clone();
-@@ -842,7 +1012,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,7 +1014,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -36344,7 +36377,7 @@ index 7703a05..437b514 100644
              };
              held = keys.clone();
              match action {
-@@ -894,6 +1067,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -894,6 +1069,9 @@ pub fn run(mut args: Vec<String>) {
                          (sized, smaller_at) = (pacing::Smaller::default(), None);
                          zakuro_gpu::smaller(0);
                      }
@@ -36354,7 +36387,7 @@ index 7703a05..437b514 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1031,22 +1207,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1031,22 +1209,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -36387,7 +36420,7 @@ index 7703a05..437b514 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1103,7 +1284,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1103,7 +1286,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -36413,7 +36446,7 @@ index 7703a05..437b514 100644
              }
          }
          held = keys.clone();
-@@ -1301,7 +1499,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1301,7 +1501,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -36429,7 +36462,7 @@ index 7703a05..437b514 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1325,6 +1530,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1325,6 +1532,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -36437,7 +36470,7 @@ index 7703a05..437b514 100644
          ran += 1;
  
          counted += 1;
-@@ -1345,6 +1551,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1345,6 +1553,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -36447,7 +36480,7 @@ index 7703a05..437b514 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1413,13 +1622,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1413,13 +1624,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -36469,7 +36502,7 @@ index 7703a05..437b514 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1452,6 +1666,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1452,6 +1668,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -36497,7 +36530,7 @@ index 7703a05..437b514 100644
          let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
          longest = longest.max(took);
          if slow.is_some_and(|limit| took > limit) {
-@@ -1478,8 +1713,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1478,8 +1715,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -36508,7 +36541,7 @@ index 7703a05..437b514 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1557,15 +1794,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
+@@ -1557,15 +1796,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
      // a press from before the screen came up is no skip
      let (mut held, mut touched) = {
          let mut pad = pad.lock().unwrap();
@@ -36527,7 +36560,7 @@ index 7703a05..437b514 100644
              pad.lifted.clear();
              (keys, touching)
          };
-@@ -1715,9 +1952,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+@@ -1715,9 +1954,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
  /// settings and switches have it, the defaults those where Turnip may draw
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
@@ -39443,10 +39476,10 @@ index 0000000..5135ac7
 +    }
 +}
 diff --git a/frontend/src/profile.rs b/frontend/src/profile.rs
-index be84eb3..1f8d67f 100644
+index be84eb3..7dd186f 100644
 --- a/frontend/src/profile.rs
 +++ b/frontend/src/profile.rs
-@@ -14,6 +14,32 @@ pub struct Profile {
+@@ -14,6 +14,35 @@ pub struct Profile {
      /// the advanced settings the game needs, until the player changes them.
      #[serde(default)]
      pub advanced: Option<crate::settings::Advanced>,
@@ -39465,6 +39498,9 @@ index be84eb3..1f8d67f 100644
 +    /// out to keep up was done at once. ZAKURO_GPU_LEAST goes over it.
 +    #[serde(default)]
 +    pub gpu_least: u32,
++    /// Piggy: the same for a list of a picture drawn, gpu_least if not given.
++    #[serde(default)]
++    pub gpu_least_drawn: Option<u32>,
 +    /// the panel shows the newest picture whatever the advanced settings
 +    /// say: a rhythm game's, whose game and sound a late refresh held up.
 +    #[serde(default)]
@@ -39479,7 +39515,7 @@ index be84eb3..1f8d67f 100644
      /// what the menu is over.
      #[serde(skip)]
      pub under: Under,
-@@ -30,6 +56,30 @@ pub enum Under {
+@@ -30,6 +59,30 @@ pub enum Under {
      OneGame,
  }
  
@@ -39536,7 +39572,7 @@ index 7008a08..c545d8d 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index 9a7fc4a..29dc0a3 100644
+index 9a7fc4a..dcc9cbf 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -303,6 +303,9 @@ pub struct Settings {
@@ -39806,7 +39842,7 @@ index 9a7fc4a..29dc0a3 100644
 +        let profile = crate::profile::find(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../titles"), 0x0004_0000_0009_6600).unwrap();
 +        assert_eq!((profile.renderer, profile.gpu_driver.as_deref()), (Some(Renderer::Vulkan), Some("turnip-azahar")));
 +        assert_eq!(profile.advanced.as_ref().map(|advanced| (advanced.frame_skip, advanced.realtime_gpu, advanced.skip_right_eye)), Some((3, true, true)));
-+        assert_eq!(profile.gpu_least, 4000);
++        assert_eq!((profile.gpu_least, profile.gpu_least_drawn), (4000, Some(1000)));
 +        let chosen = Settings { own: Own::of(&game, &profile), ..gles.clone() };
 +        assert_eq!(chosen.vulkan(Defaults::default()), Some(None));
 +        // the other games as they were
@@ -40912,10 +40948,10 @@ index f131116..40a88cf 100644
  mod tests {
      use super::*;
 diff --git a/titles/0004000000096600/profile.toml b/titles/0004000000096600/profile.toml
-index 35dee5e..f9cd8f9 100644
+index 35dee5e..1cf2be0 100644
 --- a/titles/0004000000096600/profile.toml
 +++ b/titles/0004000000096600/profile.toml
-@@ -1 +1,17 @@
+@@ -1 +1,18 @@
  name = "Castlevania: Lords of Shadow - Mirror of Fate"
 +
 +# found on a Retroid Pocket Duo Lite (Adreno 610) at 2x: this Turnip shows more
@@ -40925,6 +40961,7 @@ index 35dee5e..f9cd8f9 100644
 +# pictures skipped to keep up were done at once, and the frames of next to no
 +# time that gave had the walk start over again and again
 +gpu_least = 4000
++gpu_least_drawn = 1000
 +
 +[advanced]
 +frame_skip = 3
