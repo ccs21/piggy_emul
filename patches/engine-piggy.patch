@@ -32994,7 +32994,7 @@ index a2039c3..c9bad0c 100644
  mod tests {
      use super::*;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 28001f9..0043889 100644
+index 28001f9..bb2fff2 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -11,6 +11,7 @@ pub mod pack;
@@ -33014,7 +33014,7 @@ index 28001f9..0043889 100644
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
-@@ -197,6 +198,25 @@ struct Twins {
+@@ -197,6 +198,32 @@ struct Twins {
      scratch: (Vec<(usize, u32)>, Vec<u32>, Vec<u16>),
  }
  
@@ -33037,10 +33037,17 @@ index 28001f9..0043889 100644
 +/// the pictures before a right eye's buffer is taken for one.
 +const RIGHT_TARGET_SEEN: u32 = 8;
 +
++/// the bytes a transfer reads, the rows it copies rather than all it was told
++/// the input has: Castlevania sends the bottom screen's 320 rows as 400, over
++/// the start of the right eye's picture.
++fn transfer_read((width, height): (u32, u32), rows: u32, bpp: u32) -> u32 {
++    width.saturating_mul(rows.next_multiple_of(8).min(height)).saturating_mul(bpp)
++}
++
  fn overlap(a: Span, b: Span) -> bool {
      a.0 < b.0.saturating_add(b.1) && b.0 < a.0.saturating_add(a.1)
  }
-@@ -279,6 +299,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
+@@ -279,6 +306,17 @@ pub type Picture = (std::sync::Arc<Vec<u8>>, u32);
  /// microseconds the GPU thread waited for the panel to take a picture.
  pub static PANEL_HELD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
  
@@ -33058,7 +33065,7 @@ index 28001f9..0043889 100644
  /// the buffer the GPU drew or the screen's pixels upright as RGBA.
  pub enum PanelImage {
      Gpu(ScreenRef),
-@@ -388,6 +419,13 @@ pub(crate) mod speedup {
+@@ -388,6 +426,13 @@ pub(crate) mod speedup {
      ];
  }
  
@@ -33072,7 +33079,7 @@ index 28001f9..0043889 100644
  /// whether fast mode is on with this speed-up.
  pub(crate) fn fast_with(speedup: u32) -> bool {
      fast() && !turned_off(speedup)
-@@ -496,6 +534,13 @@ pub struct Gpu {
+@@ -496,6 +541,13 @@ pub struct Gpu {
      /// whether this frame's are, as its first one was: one a title draws in
      /// several parts is skipped or drawn whole.
      frame_skipped: [Option<bool>; 3],
@@ -33086,7 +33093,7 @@ index 28001f9..0043889 100644
      /// the frame skips only because the panel will not show it, which
      /// leaves the bottom screen drawn: some titles draw it only in the
      /// frames between their top pictures.
-@@ -528,6 +573,9 @@ pub struct Gpu {
+@@ -528,6 +580,9 @@ pub struct Gpu {
      /// the fills over a screen's buffer of a frame being skipped, start, end,
      /// value and width, made once a picture after them is drawn.
      held_fills: Vec<(u32, u32, u32, u32)>,
@@ -33096,7 +33103,7 @@ index 28001f9..0043889 100644
      /// a title drawing both screens between two transfers, whose bottom
      /// screen is never skipped, as that would take the top one with it.
      both_screens: bool,
-@@ -552,6 +600,8 @@ pub struct Gpu {
+@@ -552,6 +607,8 @@ pub struct Gpu {
      right_buffers: Vec<u32>,
      shown_buffers: Vec<u32>,
      twins: Twins,
@@ -33105,7 +33112,7 @@ index 28001f9..0043889 100644
      stereo: bool,
      left_eye: Option<u32>,
      right_eye_candidate: bool,
-@@ -640,6 +690,7 @@ impl Gpu {
+@@ -640,6 +697,7 @@ impl Gpu {
              most_skipped: 3,
              pictures_skipped: [0; 3],
              frame_skipped: [None; 3],
@@ -33113,7 +33120,7 @@ index 28001f9..0043889 100644
              keep_bottom: false,
              top_sent: false,
              top_sent_before: [false; 2],
-@@ -655,6 +706,7 @@ impl Gpu {
+@@ -655,6 +713,7 @@ impl Gpu {
              skipping_frame: false,
              skipped_targets: Vec::new(),
              held_fills: Vec::new(),
@@ -33121,7 +33128,7 @@ index 28001f9..0043889 100644
              both_screens: false,
              bottom_held: false,
              misfired_at: 0,
-@@ -668,6 +720,7 @@ impl Gpu {
+@@ -668,6 +727,7 @@ impl Gpu {
              right_buffers: Vec::new(),
              shown_buffers: Vec::new(),
              twins: Twins::default(),
@@ -33129,7 +33136,7 @@ index 28001f9..0043889 100644
              stereo: false,
              left_eye: None,
              right_eye_candidate: false,
-@@ -809,20 +862,21 @@ impl Gpu {
+@@ -809,20 +869,21 @@ impl Gpu {
          value: u32,
          width: u32,
      ) {
@@ -33153,7 +33160,7 @@ index 28001f9..0043889 100644
              if !self.drawing {
                  self.held_fills.push((start, end, value, width));
              }
-@@ -839,6 +893,7 @@ impl Gpu {
+@@ -839,6 +900,7 @@ impl Gpu {
          let length = (end - start) as usize;
          let address = memory.translate(start);
          self.twins_touch((address, length as u32), Some(value));
@@ -33161,13 +33168,13 @@ index 28001f9..0043889 100644
          #[cfg(feature = "gles")]
          if let Some(hardware) = self.resources.hardware.as_mut() {
              if let Err(error) = hardware.before_fill(memory, address, length as u32, if matches!(width, 2 | 3) { width } else { 4 }) {
-@@ -974,8 +1029,14 @@ impl Gpu {
+@@ -974,8 +1036,14 @@ impl Gpu {
          let reached = self.on_screen(memory, destination, output_bytes);
          // a picture copied to the right eye's own buffer, which the panels
          // never show, as Planet Robobot sends each one to both eyes
 -        let right_only = fast() && self.skip_right_eye && self.right_eye_known() && matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
 +        let to_right = matches!(reached, Some((0, buffer)) if self.right_buffers.contains(&buffer));
-+        let input_span = (memory.translate(input_paddr), input_width.saturating_mul(input_height).saturating_mul(input_bpp as u32));
++        let input_span = (memory.translate(input_paddr), transfer_read((input_width, input_height), copy_height * scale_y, input_bpp as u32));
 +        let from_right = self.right_target_sent(input_span, reached.map(|_| to_right), (memory.translate(destination), output_bytes));
 +        let right_only = from_right && to_right || fast() && self.skip_right_eye && self.right_eye_known() && to_right;
          if let Some((screen, buffer)) = reached {
@@ -33177,7 +33184,7 @@ index 28001f9..0043889 100644
              self.stale[screen].retain(|&stale| stale != buffer);
              if self.skipping || right_only {
                  self.stale[screen].push(buffer);
-@@ -986,6 +1047,7 @@ impl Gpu {
+@@ -986,6 +1054,7 @@ impl Gpu {
              }
          }
          let shown_on = reached.map(|(screen, _)| screen);
@@ -33185,7 +33192,7 @@ index 28001f9..0043889 100644
          let mid_top = shown_on == Some(0) && !right_only && self.mid.as_ref().is_some_and(|mid| !mid.replaying);
          if shown_on != Some(0) || right_only {
              self.mid_record(mid::Op::Transfer(input_paddr, output_paddr, input_dimensions, output_dimensions, flags));
-@@ -1058,7 +1120,7 @@ impl Gpu {
+@@ -1058,7 +1127,7 @@ impl Gpu {
              }
          }
          (self.picture_hash, self.unhashed) = (0, false);
@@ -33194,7 +33201,7 @@ index 28001f9..0043889 100644
              if mid_top {
                  if let Some(mid) = self.mid.as_mut() {
                      mid.next();
-@@ -1223,6 +1285,74 @@ impl Gpu {
+@@ -1223,6 +1292,74 @@ impl Gpu {
          }
      }
  
@@ -33269,7 +33276,7 @@ index 28001f9..0043889 100644
      /// what a skipped picture left out there is something else now, over
      /// what a fill held back would have put there.
      fn written(&mut self, (start, end): (u32, u32), screen: Option<usize>) {
-@@ -1259,6 +1389,7 @@ impl Gpu {
+@@ -1259,6 +1396,7 @@ impl Gpu {
          input_gap: u32,
          output_gap: u32,
      ) {
@@ -33277,7 +33284,7 @@ index 28001f9..0043889 100644
          self.mid_record(mid::Op::Copy(input_paddr, output_paddr, size, input_gap, output_gap));
          self.twins_settle();
          let input_width = (input_gap & 0xFFFF) * 16;
-@@ -1272,6 +1403,18 @@ impl Gpu {
+@@ -1272,6 +1410,18 @@ impl Gpu {
          let output_end = output_paddr.wrapping_add(span(output_width, output_skip));
          let from_skipped = self.skipping && self.from_skipped(memory, input, input as u64 + span(input_width, input_skip) as u64);
          let reached = self.on_screen(memory, output_paddr, output_end.wrapping_sub(output_paddr));
@@ -33296,7 +33303,7 @@ index 28001f9..0043889 100644
          if let Some((screen, buffer)) = reached.filter(|_| from_skipped || !self.skipping) {
              self.stale[screen].retain(|&stale| stale != buffer);
              if from_skipped {
-@@ -1760,7 +1903,7 @@ impl Gpu {
+@@ -1760,7 +1910,7 @@ impl Gpu {
          let hardware = self.resources.hardware.is_some();
          #[cfg(not(feature = "gles"))]
          let hardware = false;
@@ -33305,7 +33312,7 @@ index 28001f9..0043889 100644
              return false;
          }
          if self.twins.pair.is_none() && self.twins.fresh.is_empty() {
-@@ -2018,6 +2161,24 @@ impl Gpu {
+@@ -2018,6 +2168,24 @@ impl Gpu {
          bytes.map_or(0, |bytes| bytes.as_chunks::<8>().0.iter().fold(0u64, |hash, &word| (hash.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(0x517C_C1B7_2722_0A95)))
      }
  
@@ -33330,7 +33337,7 @@ index 28001f9..0043889 100644
      /// a frame of the title's begins, skipped when the frontend is behind, or
      /// when the panel will not show it and the title made a top picture in each
      /// of the two frames before. one making 30 a second may send them in parts.
-@@ -2025,11 +2186,20 @@ impl Gpu {
+@@ -2025,11 +2193,20 @@ impl Gpu {
          let shown = self.framebuffers[0].address_left();
          self.top_sent_before = [self.top_sent_before[1], self.top_sent && shown != self.top_shown];
          self.top_shown = shown;
@@ -33351,7 +33358,7 @@ index 28001f9..0043889 100644
      }
  
      /// whether the buffers taken for the right eye's own have held up. Naruto
-@@ -2069,7 +2239,15 @@ impl Gpu {
+@@ -2069,7 +2246,15 @@ impl Gpu {
      /// whether the frame being drawn is skipped, decided at its first draw.
      fn skips<M: GpuMemory>(&mut self, memory: &mut M) -> bool {
          let height = (raster::read_float24(&self.internal, registers::REG_VIEWPORT_HEIGHT) * 2.0).round();
@@ -33368,7 +33375,7 @@ index 28001f9..0043889 100644
          if screen == 2 && self.bottom_held {
              log::info!("switch: bottom screen skipping back on");
              self.bottom_held = false;
-@@ -2093,6 +2271,9 @@ impl Gpu {
+@@ -2093,6 +2278,9 @@ impl Gpu {
              if skip_draws {
                  self.skipped_at = self.transfers;
              }
@@ -33378,7 +33385,7 @@ index 28001f9..0043889 100644
              (self.screens_drawn, self.skipping_frame) = (screen, skip_draws);
              let target = self.internal[REG_COLOR_BUFFER_ADDRESS] << 3;
              self.right_eye_candidate = screen == 2 && self.stereo && !self.right_eye_wrong && self.left_eye == Some(target);
-@@ -2191,6 +2372,7 @@ impl Gpu {
+@@ -2191,6 +2379,7 @@ impl Gpu {
      #[inline(never)]
      fn draw<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, indexed: bool) {
          self.draw_calls += 1;
@@ -33386,7 +33393,7 @@ index 28001f9..0043889 100644
          renderer.draw(DrawCall {
              indexed,
              registers: &self.internal,
-@@ -2224,7 +2406,7 @@ impl Gpu {
+@@ -2224,7 +2413,7 @@ impl Gpu {
          }
          let vertices = std::mem::take(&mut self.immediate.vertices);
          self.draw_calls += 1;
@@ -33395,7 +33402,7 @@ index 28001f9..0043889 100644
              return;
          }
          self.vertices_drawn += vertices.len() as u64;
-@@ -2309,8 +2491,9 @@ impl Gpu {
+@@ -2309,8 +2498,9 @@ impl Gpu {
      #[inline(never)]
      fn act<M: GpuMemory>(&mut self, memory: &mut M, renderer: &mut dyn Renderer, register: usize, new: u32) {
          match register {
@@ -33406,7 +33413,7 @@ index 28001f9..0043889 100644
              }
              REG_DRAW_ARRAYS | REG_DRAW_ELEMENTS => self.draw(memory, renderer, register == REG_DRAW_ELEMENTS),
  
-@@ -2972,6 +3155,78 @@ mod tests {
+@@ -2972,6 +3162,86 @@ mod tests {
          assert!(gpu.right_buffers.is_empty());
      }
  
@@ -33480,6 +33487,14 @@ index 28001f9..0043889 100644
 +        assert!(gpu.right_target_sent(right, None, texture));
 +        assert!(!draws(&mut gpu, left, Some(texture)));
 +        assert!(!draws(&mut gpu, right, None), "read, it is drawn again");
++    }
++
++    #[test]
++    fn a_transfer_reads_the_rows_it_copies() {
++        let (bottom, right) = (0x1F38_3400, (0x1F3C_E400, 0x5_DC00));
++        assert!(overlap((bottom, transfer_read((240, 400), 400, 4)), right));
++        assert!(!overlap((bottom, transfer_read((240, 400), 320, 4)), right));
++        assert_eq!(transfer_read((240, 100), 97, 4), 240 * 100 * 4);
 +    }
 +
      #[test]
@@ -35920,7 +35935,7 @@ index 0000000..e013e75
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 7703a05..c226ade 100644
+index 7703a05..497ac20 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -35,12 +35,13 @@ mod hint;
@@ -35967,7 +35982,7 @@ index 7703a05..c226ade 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -292,8 +305,72 @@ pub fn run(mut args: Vec<String>) {
+@@ -292,16 +305,106 @@ pub fn run(mut args: Vec<String>) {
      let _ = std::fs::remove_file(data.join("wireless-reboot"));
      DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
      let game_path = data.join("settings.toml");
@@ -36041,7 +36056,12 @@ index 7703a05..c226ade 100644
      let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
      zakuro_gpu::title_lists(profile::titles_dir(), format!("{:016X}", title_id_of(&path)));
      let advanced = Advanced::of(&game, &profile);
-@@ -302,6 +379,28 @@ pub fn run(mut args: Vec<String>) {
+     advanced.export();
++    if profile.gpu_least > 0 && std::env::var_os("ZAKURO_GPU_LEAST").is_none() {
++        std::env::set_var("ZAKURO_GPU_LEAST", profile.gpu_least.to_string());
++        log::info!("the game's command lists take {} µs at the least", profile.gpu_least);
++    }
+     let config_dir = settings::config_dir();
      let settings_path = config_dir.join("settings.toml");
      let mut settings: Settings = settings::load(&settings_path);
      settings.upgrade();
@@ -36070,7 +36090,7 @@ index 7703a05..c226ade 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -311,7 +410,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -311,7 +414,12 @@ pub fn run(mut args: Vec<String>) {
              settings.renderer = Some(settings::Renderer::Gles);
              settings::save(&settings_path, &settings);
          }
@@ -36083,7 +36103,7 @@ index 7703a05..c226ade 100644
      let (chosen, marks, crashed) = (settings.clone(), config_dir.clone(), settings::crashed() != settings::Crashed::No);
      zakuro_gpu::choose_vulkan(move |gpu| {
          settings::set_gpu(gpu);
-@@ -332,6 +436,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -332,6 +440,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -36094,7 +36114,7 @@ index 7703a05..c226ade 100644
      settings.show_screens_of(&mut game);
      // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
      let rotate = match settings.rotation {
-@@ -362,6 +470,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -362,6 +474,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -36106,7 +36126,7 @@ index 7703a05..c226ade 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -371,6 +484,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -371,6 +488,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -36114,7 +36134,7 @@ index 7703a05..c226ade 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -381,6 +495,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -381,6 +499,11 @@ pub fn run(mut args: Vec<String>) {
          Some(coins) => zakuro_core::services::fs::set_play_coins(&data, coins),
          None => menu::set_play_coins(zakuro_core::services::fs::play_coins(&data)),
      }
@@ -36126,7 +36146,7 @@ index 7703a05..c226ade 100644
      let mut system = if download_play || no_rom {
          loader::empty(config)
      } else {
-@@ -449,6 +568,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -449,6 +572,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -36136,7 +36156,7 @@ index 7703a05..c226ade 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -505,12 +627,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -505,12 +631,6 @@ pub fn run(mut args: Vec<String>) {
          system.stop_gpu();
          std::process::exit(0);
      }
@@ -36149,7 +36169,7 @@ index 7703a05..c226ade 100644
      let mut menu = Menu::default();
      let mut joined: Option<zakuro_core::services::dlp::Session> = None;
      // a game not here, the host's copy asked for or coming
-@@ -533,6 +649,17 @@ pub fn run(mut args: Vec<String>) {
+@@ -533,6 +653,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -36167,7 +36187,7 @@ index 7703a05..c226ade 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -551,6 +678,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -551,6 +682,9 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
@@ -36177,7 +36197,7 @@ index 7703a05..c226ade 100644
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -606,6 +736,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -606,6 +740,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -36185,7 +36205,7 @@ index 7703a05..c226ade 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -667,21 +798,37 @@ pub fn run(mut args: Vec<String>) {
+@@ -667,21 +802,37 @@ pub fn run(mut args: Vec<String>) {
      let mut longest = 0.0f64;
      let mut busy = busy::Busy::start();
      let mut logs = 0u32;
@@ -36228,7 +36248,7 @@ index 7703a05..c226ade 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -736,7 +883,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -736,7 +887,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -36246,7 +36266,7 @@ index 7703a05..c226ade 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -752,7 +908,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -752,7 +912,6 @@ pub fn run(mut args: Vec<String>) {
              }
              None => fingers.first().map(|&(_, x, y)| (x, y)),
          };
@@ -36254,7 +36274,7 @@ index 7703a05..c226ade 100644
          let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
          tick += 1;
          input::stick_keys(&mut keys, &held, &axes, &settings);
-@@ -800,13 +955,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -800,13 +959,23 @@ pub fn run(mut args: Vec<String>) {
                          system.answer_keyboard(&text, button);
                      }
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
@@ -36279,7 +36299,7 @@ index 7703a05..c226ade 100644
                  }
              }
              held = keys.clone();
-@@ -842,7 +1007,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,7 +1011,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -36291,7 +36311,7 @@ index 7703a05..c226ade 100644
              };
              held = keys.clone();
              match action {
-@@ -894,6 +1062,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -894,6 +1066,9 @@ pub fn run(mut args: Vec<String>) {
                          (sized, smaller_at) = (pacing::Smaller::default(), None);
                          zakuro_gpu::smaller(0);
                      }
@@ -36301,7 +36321,7 @@ index 7703a05..c226ade 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1031,22 +1202,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1031,22 +1206,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -36334,7 +36354,7 @@ index 7703a05..c226ade 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1103,7 +1279,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1103,7 +1283,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -36360,7 +36380,7 @@ index 7703a05..c226ade 100644
              }
          }
          held = keys.clone();
-@@ -1301,7 +1494,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1301,7 +1498,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -36376,7 +36396,7 @@ index 7703a05..c226ade 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1325,6 +1525,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1325,6 +1529,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -36384,7 +36404,7 @@ index 7703a05..c226ade 100644
          ran += 1;
  
          counted += 1;
-@@ -1345,6 +1546,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1345,6 +1550,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -36394,7 +36414,7 @@ index 7703a05..c226ade 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1413,13 +1617,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1413,13 +1621,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -36416,7 +36436,7 @@ index 7703a05..c226ade 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1452,6 +1661,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1452,6 +1665,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -36444,7 +36464,7 @@ index 7703a05..c226ade 100644
          let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
          longest = longest.max(took);
          if slow.is_some_and(|limit| took > limit) {
-@@ -1478,8 +1708,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1478,8 +1712,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -36455,7 +36475,7 @@ index 7703a05..c226ade 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1557,15 +1789,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
+@@ -1557,15 +1793,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
      // a press from before the screen came up is no skip
      let (mut held, mut touched) = {
          let mut pad = pad.lock().unwrap();
@@ -36474,7 +36494,7 @@ index 7703a05..c226ade 100644
              pad.lifted.clear();
              (keys, touching)
          };
-@@ -1715,9 +1947,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+@@ -1715,9 +1951,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
  /// settings and switches have it, the defaults those where Turnip may draw
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
@@ -39390,10 +39410,10 @@ index 0000000..5135ac7
 +    }
 +}
 diff --git a/frontend/src/profile.rs b/frontend/src/profile.rs
-index be84eb3..e3c8e49 100644
+index be84eb3..1f8d67f 100644
 --- a/frontend/src/profile.rs
 +++ b/frontend/src/profile.rs
-@@ -14,6 +14,27 @@ pub struct Profile {
+@@ -14,6 +14,32 @@ pub struct Profile {
      /// the advanced settings the game needs, until the player changes them.
      #[serde(default)]
      pub advanced: Option<crate::settings::Advanced>,
@@ -39407,6 +39427,11 @@ index be84eb3..e3c8e49 100644
 +    pub renderer: Option<crate::settings::Renderer>,
 +    #[serde(default)]
 +    pub gpu_driver: Option<String>,
++    /// Piggy: microseconds of the console's time a command list takes at the
++    /// least, for a game that measures its frames by the GPU: a picture left
++    /// out to keep up was done at once. ZAKURO_GPU_LEAST goes over it.
++    #[serde(default)]
++    pub gpu_least: u32,
 +    /// the panel shows the newest picture whatever the advanced settings
 +    /// say: a rhythm game's, whose game and sound a late refresh held up.
 +    #[serde(default)]
@@ -39421,7 +39446,7 @@ index be84eb3..e3c8e49 100644
      /// what the menu is over.
      #[serde(skip)]
      pub under: Under,
-@@ -30,6 +51,30 @@ pub enum Under {
+@@ -30,6 +56,30 @@ pub enum Under {
      OneGame,
  }
  
@@ -39478,7 +39503,7 @@ index 7008a08..c545d8d 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index 9a7fc4a..0723e93 100644
+index 9a7fc4a..d3e37ba 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -303,6 +303,9 @@ pub struct Settings {
@@ -39698,7 +39723,7 @@ index 9a7fc4a..0723e93 100644
      if all.is_empty() { "no settings changed".to_owned() } else { format!("settings changed: {}", all.join(", ")) }
  }
  
-@@ -1376,6 +1451,26 @@ mod tests {
+@@ -1376,6 +1451,27 @@ mod tests {
          assert_eq!(Defaults::on(true, "Mali-G52", false, || true), gles);
      }
  
@@ -39710,7 +39735,8 @@ index 9a7fc4a..0723e93 100644
 +        let game: GameSettings = toml::from_str("renderer = \"vulkan\"\ngpu_driver = \"system\"\n").unwrap();
 +        let profile = crate::profile::find(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../titles"), 0x0004_0000_0009_6600).unwrap();
 +        assert_eq!((profile.renderer, profile.gpu_driver.as_deref()), (Some(Renderer::Vulkan), Some("turnip-azahar")));
-+        assert_eq!(profile.advanced.as_ref().map(|advanced| (advanced.frame_skip, advanced.realtime_gpu, advanced.skip_right_eye)), Some((0, true, true)));
++        assert_eq!(profile.advanced.as_ref().map(|advanced| (advanced.frame_skip, advanced.realtime_gpu, advanced.skip_right_eye)), Some((3, true, true)));
++        assert_eq!(profile.gpu_least, 4000);
 +        let chosen = Settings { own: Own::of(&game, &profile), ..gles.clone() };
 +        assert_eq!(chosen.vulkan(Defaults::default()), Some(None));
 +        // the other games as they were
@@ -40816,20 +40842,22 @@ index f131116..40a88cf 100644
  mod tests {
      use super::*;
 diff --git a/titles/0004000000096600/profile.toml b/titles/0004000000096600/profile.toml
-index 35dee5e..8a12871 100644
+index 35dee5e..f9cd8f9 100644
 --- a/titles/0004000000096600/profile.toml
 +++ b/titles/0004000000096600/profile.toml
-@@ -1 +1,15 @@
+@@ -1 +1,17 @@
  name = "Castlevania: Lords of Shadow - Mirror of Fate"
 +
 +# found on a Retroid Pocket Duo Lite (Adreno 610) at 2x: this Turnip shows more
-+# pictures than the device's OpenGL ES, and pictures skipped to keep up had
-+# the walk start over again and again, which it hardly does with none skipped
++# pictures than the device's OpenGL ES
 +renderer = "vulkan"
 +gpu_driver = "turnip-azahar"
++# pictures skipped to keep up were done at once, and the frames of next to no
++# time that gave had the walk start over again and again
++gpu_least = 4000
 +
 +[advanced]
-+frame_skip = 0
++frame_skip = 3
 +realtime_gpu = true
 +shown_only = false
 +dynamic_resolution = false
