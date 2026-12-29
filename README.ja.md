@@ -6,7 +6,7 @@
 
 - **通常実行**(標準): リコンパイルせずにすぐ起動します。[Azahar](https://github.com/azahar-emu/azahar)(GPL-3.0)
   のコアを軽量化して内蔵し、Adreno GPUでは[Azahar-RF](https://github.com/rfandango/azahar-rf)のコアを使います。
-  グラフィックドライバは端末標準と内蔵のMesa Turnipから選べ、ドライバを追加することもできます。
+  グラフィックドライバは端末標準と内蔵のTurnip(Azahar v53)から選べ、ドライバを追加することもできます。
 - **リコンパイル実行**: ROMを初めて起動するときにこの端末でゲームのコードをリコンパイルしておき、次からはその
   コードで高速に動かします。エンジン: [Pocket Native](https://github.com/ccs21/pocket-native-w-dlc)(Zakuro + 3dsrecomp、MIT)
 

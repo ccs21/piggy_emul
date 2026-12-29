@@ -115,11 +115,22 @@ object Options {
         e.apply()
     }
 
+    /** 빠진 내장 Turnip 26.3.3을 고른 곳(전역·게임별)은 지금 내장 드라이버로 옮긴다. */
+    private fun migrateDriver(context: Context) {
+        val p = Library.prefs(context)
+        val old = p.all.filter { (k, v) -> k.endsWith("driver") && v == Drivers.BUNDLED_BEFORE }.keys
+        if (old.isEmpty()) return
+        val e = p.edit()
+        for (k in old) e.putString(k, Drivers.BUNDLED)
+        e.apply()
+    }
+
     /** 앞 버전 설정(불리언·문자열 키)을 한 번 옮긴다. */
     fun migrate(context: Context) {
         val p = Library.prefs(context)
         if (p.getBoolean("opt.migrated", false)) {
             migrateResolution(context)
+            migrateDriver(context)
             return
         }
         val e = p.edit()
@@ -132,12 +143,15 @@ object Options {
         }
         e.putBoolean("opt.migrated", true).apply()
         migrateResolution(context)
+        migrateDriver(context)
     }
 
     // ── 드라이버(값이 목록에서 오는 특별한 항목) ──
     fun driver(context: Context, game: String?): String =
-        game?.let { Library.prefs(context).getString(gameKey(it, "driver"), null) }
-            ?: Library.prefs(context).getString(globalKey("driver"), null) ?: "system"
+        (game?.let { Library.prefs(context).getString(gameKey(it, "driver"), null) }
+            ?: Library.prefs(context).getString(globalKey("driver"), null) ?: "system")
+            .let { if (it == Drivers.BUNDLED_BEFORE) Drivers.BUNDLED else it } // 런처에서 바로 켜면 옮기기 전일 수 있다
+    fun driverChosen(context: Context): Boolean = Library.prefs(context).contains(globalKey("driver"))
     fun ownDriver(context: Context, game: String): String? = Library.prefs(context).getString(gameKey(game, "driver"), null)
     fun setDriver(context: Context, game: String?, value: String?) {
         val e = Library.prefs(context).edit()

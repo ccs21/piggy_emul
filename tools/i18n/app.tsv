@@ -45,14 +45,15 @@ DLC가 설치돼 있어요.	DLC is installed.	DLCがインストールされて�
 FPS 표시	Show FPS	FPS表示
 GBA 가상 콘솔 게임은 지원하지 않아요. (코드 7)	GBA Virtual Console games are not supported. (Code 7)	GBAバーチャルコンソールのゲームには対応していません。(コード7)
 GPU 드라이버	GPU driver	GPUドライバ
-GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 "기기 기본"을 두세요.	The GPU driver is used when the graphics backend is Vulkan. If unsure, leave it on "Device default".	GPUドライバはグラフィックバックエンドがVulkanのときに使われます。わからなければ「端末標準」のままにしてください。
+GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요.	The GPU driver is used when the graphics backend is Vulkan.	GPUドライバはグラフィックバックエンドがVulkanのときに使われます。
+{0}: 레트로이드 포켓 듀오 라이트는 이 드라이버를 선택하세요.	{0}: choose this driver on a Retroid Pocket Duo Lite.	{0}: Retroid Pocket Duo Liteではこのドライバを選んでください。
+이외의 기기는 기기에 맞는 커스텀 드라이버를 설치하거나 기기 기본 드라이버를 이용하세요.	On any other device, install a custom driver made for it or use the device default driver.	それ以外の端末では、端末に合ったカスタムドライバをインストールするか、端末標準ドライバを使ってください。
+기기에 맞는 커스텀 드라이버를 설치하거나 기기 기본 드라이버를 이용하세요.	Install a custom driver made for your device or use the device default driver.	端末に合ったカスタムドライバをインストールするか、端末標準ドライバを使ってください。
 GitHub 릴리스(ccs21/piggy_emul)에서 받아요.	Downloads from GitHub Releases (ccs21/piggy_emul).	GitHubリリース(ccs21/piggy_emul)から取得します。
 L3(왼쪽 스틱 누름)	L3 (press left stick)	L3(左スティック押し込み)
 M PLUS Rounded 1c 글꼴 (OFL)	M PLUS Rounded 1c font (OFL)	M PLUS Rounded 1c フォント(OFL)
-Mesa Turnip {0} (내장)	Mesa Turnip {0} (built-in)	Mesa Turnip {0}(内蔵)
 Turnip Azahar v{0} (내장)	Turnip Azahar v{0} (built-in)	Turnip Azahar v{0}(内蔵)
 Mesa Turnip 드라이버 (MIT)	Mesa Turnip driver (MIT)	Mesa Turnip ドライバ(MIT)
-Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요.	Mesa Turnip (built-in): an open-source driver for Adreno GPUs. Try it if the screen is broken or slow with the device default.	Mesa Turnip(内蔵): Adreno GPU用のオープンソースドライバです。端末標準で画面が崩れたり重いときに試してください。
 Mii 고르기	Choose a Mii	Miiを選ぶ
 Mii 대체 데이터가 없어 Mii 얼굴은 비어 보여요	No Mii placeholder, Mii heads stay blank	Miiの代替データがないため、Miiの顔は空白になります
 Mii 얼굴용 부품을 받는 중(실험)	Downloading Mii parts for Mii heads (experimental)	Miiの顔用パーツを取得中(実験的)
@@ -66,7 +67,7 @@ SD카드	SD card	SDカード
 Vulkan/OpenGL, GPU 드라이버, 셰이더	Vulkan/OpenGL, GPU driver, shaders	Vulkan/OpenGL、GPUドライバ、シェーダー
 Vulkan을 쓸 수 없어서 OpenGL ES로 켰어요. 설정 › 그래픽을 확인해 주세요.	Vulkan isn't available, so the game started with OpenGL ES. Please check Settings › Graphics.	Vulkanが使えないため、OpenGL ESで起動しました。設定 › グラフィックを確認してください。
 Vulkan일 때 써요.	Used with Vulkan.	Vulkanのときに使います。
-Vulkan일 때 써요. Adreno용 Mesa Turnip이 앱에 들어 있어요.	Used with Vulkan. Mesa Turnip for Adreno is built into the app.	Vulkanのときに使います。Adreno用のMesa Turnipがアプリに入っています。
+Vulkan일 때 써요. Adreno용 Turnip이 앱에 들어 있어요.	Used with Vulkan. Turnip for Adreno is built into the app.	Vulkanのときに使います。Adreno用のTurnipがアプリに入っています。
 Xbox 배치는 A↔B, X↔Y를 바꿔요.	Xbox layout swaps A↔B and X↔Y.	Xbox配置はA↔B、X↔Yを入れ替えます。
 Y / 길게 누르기	Y / long press	Y / 長押し
 \\ 는 쓸 수 없어요.	\\ is not allowed.	\\ は使えません。
@@ -204,7 +205,6 @@ amiibo를 올렸어요: 	amiibo placed: 	amiiboを置きました:
 기기 기본	Device default	端末標準
 기기 기본 · {0}	Device default · {0}	端末標準 · {0}
 기기 기본 드라이버	Device default driver	端末標準ドライバ
-기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요.	Device default: the driver that comes with the device. Works fine on any device.	端末標準: 端末に入っているドライバです。どの端末でも無難です。
 기기 방향	Device orientation	端末の向き
 기기 버튼이나 스틱을 누르세요…	Press a device button or stick…	端末のボタンかスティックを押してください…
 기기 언어 ({0})	Device language ({0})	端末の言語({0})

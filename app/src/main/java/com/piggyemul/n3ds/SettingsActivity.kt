@@ -118,7 +118,7 @@ open class SettingsActivity : RowsActivity() {
             }
             "graphics" -> {
                 opt(Options.RENDERER)
-                row(L.t("GPU 드라이버"), if (Drivers.systemLabel().contains("Adreno")) L.t("Vulkan일 때 써요. Adreno용 Mesa Turnip이 앱에 들어 있어요.") else L.t("Vulkan일 때 써요."), { driverLabel() }) { nextDriver() }
+                row(L.t("GPU 드라이버"), if (Drivers.systemLabel().contains("Adreno")) L.t("Vulkan일 때 써요. Adreno용 Turnip이 앱에 들어 있어요.") else L.t("Vulkan일 때 써요."), { driverLabel() }) { nextDriver() }
                 if (game == null) {
                     row(L.t("드라이버 설치"), L.t("드라이버 zip 파일을 고르면 설치하고 바로 선택해요.")) {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 3)
@@ -290,7 +290,7 @@ open class SettingsActivity : RowsActivity() {
 
     /** 직접 설치한 드라이버를 골라 파일째 지운다. 그 드라이버를 쓰던 설정(공통·게임별)은 기기 기본으로. */
     private fun removeDrivers() {
-        val mine = Drivers.list(this).filter { it.id != Drivers.BUNDLED && it.id != Drivers.BUNDLED_RF }
+        val mine = Drivers.list(this).filter { it.id != Drivers.BUNDLED }
         if (mine.isEmpty()) { android.widget.Toast.makeText(this, L.t("지울 드라이버가 없어요"), android.widget.Toast.LENGTH_SHORT).show(); return }
         val pick = BooleanArray(mine.size)
         android.app.AlertDialog.Builder(this, Ui.DIALOG)

@@ -6,7 +6,7 @@
 
 - **일반 실행**(기본): 리컴파일 없이 바로 켜요. [Azahar](https://github.com/azahar-emu/azahar)(GPL-3.0) 코어를
   가볍게 줄여 넣었고, Adreno GPU에서는 [Azahar-RF](https://github.com/rfandango/azahar-rf) 코어를 써요.
-  그래픽 드라이버는 기기 기본과 내장 Mesa Turnip 중에서 고르고, 드라이버를 추가할 수도 있어요.
+  그래픽 드라이버는 기기 기본과 내장 Turnip(Azahar v53) 중에서 고르고, 드라이버를 추가할 수도 있어요.
 - **리컴파일 실행**: 롬을 처음 실행할 때 이 기기에서 게임 코드를 리컴파일해 두고, 다음부터 그 코드로
   빠르게 실행해요. 엔진: [Pocket Native](https://github.com/ccs21/pocket-native-w-dlc)(Zakuro + 3dsrecomp, MIT)
 

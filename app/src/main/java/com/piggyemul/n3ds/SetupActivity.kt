@@ -34,6 +34,8 @@ class SetupActivity : RowsActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         permsOnly = intent.getBooleanExtra("permsOnly", false)
+        // 처음 설정에서만, 고른 적이 없을 때 내장 드라이버를 골라 둔다
+        if (!permsOnly && needed(this) && Drivers.suitsBundled() && !Options.driverChosen(this)) Options.setDriver(this, null, Drivers.BUNDLED)
         step = if (permsOnly) 1 else state?.getInt("step") ?: 0
         show()
     }
@@ -88,13 +90,17 @@ class SetupActivity : RowsActivity() {
             }
             5 -> {
                 page(L.t("GPU 드라이버"), L.f("처음 설정 {0}/{1}", step + 1, steps))
-                note(L.t("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요. 모르면 \"기기 기본\"을 두세요."))
+                try { Drivers.ensureBundled(this) } catch (_: Exception) {}
+                val bundled = Drivers.list(this).firstOrNull { it.id == Drivers.BUNDLED }?.name
+                if (bundled != null) {
+                    note(L.f("{0}: 레트로이드 포켓 듀오 라이트는 이 드라이버를 선택하세요.", bundled))
+                    note(L.t("이외의 기기는 기기에 맞는 커스텀 드라이버를 설치하거나 기기 기본 드라이버를 이용하세요."))
+                } else note(L.t("기기에 맞는 커스텀 드라이버를 설치하거나 기기 기본 드라이버를 이용하세요."))
                 row(L.t("GPU 드라이버"), null, { driverName(Options.driver(this, null)) }) { pickDriver() }
                 row(L.t("드라이버 설치"), L.t("미리 받아 둔 드라이버 zip 파일을 고르면 설치하고 바로 선택해요.")) {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
                 }
-                note(L.t("기기 기본: 기기에 들어 있는 드라이버예요. 어느 기기에서나 무난해요."))
-                if (Drivers.systemLabel().contains("Adreno")) note(L.t("Mesa Turnip(내장): Adreno GPU용 오픈소스 드라이버예요. 기기 기본에서 화면이 깨지거나 느릴 때 시도해 보세요."))
+                note(L.t("GPU 드라이버는 그래픽 백엔드가 Vulkan일 때 쓰여요."))
                 nav()
             }
             6 -> {

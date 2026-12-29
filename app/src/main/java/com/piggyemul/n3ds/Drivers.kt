@@ -17,22 +17,23 @@ object Drivers {
     data class Driver(val id: String, val name: String, val library: File)
 
     /**
-     * 앱에 같이 넣은 드라이버(공식 Mesa Turnip을 저사양용으로 빌드, MIT). 리컴파일 엔진과 같은 자리(drivers/turnip)에
-     * 같은 파일(assets/drivers/turnip)로 풀어, 두 모드의 드라이버 목록에 한 번씩만 나오게 한다.
-     * 엔진처럼 meta.json이 다를 때만 다시 푼다.
+     * 앱에 같이 넣은 드라이버: RF 코어 제작자가 공개한 Turnip(rfandango/azahar-rf 릴리스 turnip-v53, Mesa 기반 MIT). RF 코어는
+     * 이 드라이버에서만 켜지는 최적화(깊이 먼저 그리기 등)가 있다. 리컴파일 엔진과 같은 자리(drivers/turnip-azahar)에
+     * 같은 파일로 풀어, 두 모드의 드라이버 목록에 한 번씩만 나오게 한다. 엔진처럼 meta.json이 다를 때만 다시 푼다.
      */
-    const val BUNDLED = "turnip"
+    const val BUNDLED = "turnip-azahar"
 
-    /**
-     * RF 코어 제작자가 공개한 Turnip(rfandango/azahar-rf 릴리스 turnip-v53, Mesa 기반 MIT). RF 코어는 이 드라이버에서만
-     * 켜지는 최적화(깊이 먼저 그리기 등)가 있다. 내장 Turnip과 따로 두고 고른 게임에서만 쓴다.
-     */
-    const val BUNDLED_RF = "turnip-azahar"
-    private val BUNDLES = listOf(BUNDLED, BUNDLED_RF)
+    /** 1.3.4까지 넣었던 Turnip 26.3.3의 이름. 고른 설정은 Options가 BUNDLED로 옮기고, 풀어 둔 파일은 지운다. */
+    const val BUNDLED_BEFORE = "turnip"
 
     fun ensureBundled(context: Context) {
-        for (id in BUNDLES) unpack(context, id)
+        File(dir(context), BUNDLED_BEFORE).let { if (it.isDirectory) it.deleteRecursively() }
+        unpack(context, BUNDLED)
     }
+
+    /** 내장 드라이버를 권하는 기기(시험한 기기): 레트로이드 포켓 듀오 라이트. */
+    fun suitsBundled(): Boolean =
+        android.os.Build.MODEL.orEmpty().lowercase().filter(Char::isLetterOrDigit).contains("pocketduolite")
 
     private fun unpack(context: Context, id: String) {
         val target = File(dir(context), id)
@@ -50,7 +51,7 @@ object Drivers {
     /** 내장 Turnip은 Adreno 전용: 다른 GPU(Mali 등)에서는 목록에 보이지 않게 한다. */
     fun list(context: Context): List<Driver> {
         val adreno = systemLabel().contains("Adreno")
-        return dir(context).listFiles { f -> f.isDirectory && (adreno || f.name !in BUNDLES) }
+        return dir(context).listFiles { f -> f.isDirectory && (adreno || f.name != BUNDLED) }
             .orEmpty().mapNotNull { load(it) }.sortedBy { it.name }
     }
 
@@ -60,8 +61,7 @@ object Drivers {
             val j = JSONObject(meta.readText())
             val lib = File(folder, j.getString("libraryName"))
             if (!lib.isFile) null
-            else if (folder.name == BUNDLED) Driver(folder.name, L.f("Mesa Turnip {0} (내장)", shortVersion(j.optString("driverVersion", ""))).replace("  ", " "), lib)
-            else if (folder.name == BUNDLED_RF) Driver(folder.name, L.f("Turnip Azahar v{0} (내장)", j.optString("packageVersion", "")), lib)
+            else if (folder.name == BUNDLED) Driver(folder.name, L.f("Turnip Azahar v{0} (내장)", j.optString("packageVersion", "")), lib)
             else Driver(folder.name, label(j, folder.name), lib)
         } catch (_: Exception) {
             null
@@ -119,9 +119,9 @@ object Drivers {
         }
     }
 
-    /** RF 코어(아드레노 전용)로 켤 드라이버인지: 앱에 든 Turnip 둘, 또는 직접 넣은 Azahar용 Turnip. */
+    /** RF 코어(아드레노 전용)로 켤 드라이버인지: 앱에 든 Turnip, 또는 직접 넣은 Azahar용 Turnip. */
     fun wantsRfCore(context: Context, id: String): Boolean {
-        if (id in BUNDLES) return true
+        if (id == BUNDLED) return true
         if (id.isEmpty() || id == "system") return false
         return try {
             JSONObject(File(File(dir(context), id), "meta.json").readText()).optString("name").contains("Azahar", ignoreCase = true)

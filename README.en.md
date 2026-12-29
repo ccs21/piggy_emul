@@ -7,7 +7,7 @@ A 3DS emulator for low-end Android devices. You choose how each game runs.
 - **Standard mode** (default): starts right away with no recompiling. It carries a slimmed-down
   [Azahar](https://github.com/azahar-emu/azahar) (GPL-3.0) core, and uses the
   [Azahar-RF](https://github.com/rfandango/azahar-rf) core on Adreno GPUs. Pick the graphics driver from the
-  device default or the built-in Mesa Turnip, or add your own.
+  device default or the built-in Turnip (Azahar v53), or add your own.
 - **Recompiled mode**: the first time you start a ROM, its game code is recompiled on this device, and from
   then on the game runs fast from that code. Engine: [Pocket Native](https://github.com/ccs21/pocket-native-w-dlc)
   (Zakuro + 3dsrecomp, MIT)

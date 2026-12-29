@@ -27,6 +27,22 @@ index dbfd18e..7026274 100644
  android-activity = { version = "0.6.1", features = ["native-activity"] }
  jni = "0.21"
 +libc = "0.2"
+diff --git a/android/app/java/io/github/pocketnative/Drivers.java b/android/app/java/io/github/pocketnative/Drivers.java
+index 2e22f20..a2dc822 100644
+--- a/android/app/java/io/github/pocketnative/Drivers.java
++++ b/android/app/java/io/github/pocketnative/Drivers.java
+@@ -31,9 +31,9 @@ import org.json.JSONObject;
+  */
+ final class Drivers {
+     /** the Turnip in the app, its folder in drivers/ */
+-    static final String BUILT_IN = "turnip";
++    static final String BUILT_IN = "turnip-azahar";
+     /** the Turnip build.sh packs, pocket-native-turnip-<version>.zip, checked against its sum */
+-    static final String TURNIP = "26.3.2";
++    static final String TURNIP = "v53";
+     static final String TURNIP_SHA256 = "40403d78e6b3ef5dce0ab6f596ab3ae0419cc31b5ff7de65dfb630baf35418c3";
+     /** the most a driver's files may take, all told */
+     private static final long MOST = 256L << 20;
 diff --git a/android/src/builder.rs b/android/src/builder.rs
 index 0489e85..410d7a6 100644
 --- a/android/src/builder.rs
@@ -54,7 +70,7 @@ index 0489e85..410d7a6 100644
 +    }
 +}
 diff --git a/android/src/lib.rs b/android/src/lib.rs
-index d8a54d5..83d4e84 100644
+index d8a54d5..61623fc 100644
 --- a/android/src/lib.rs
 +++ b/android/src/lib.rs
 @@ -57,11 +57,62 @@ fn android_main(app: AndroidApp) {
@@ -148,7 +164,7 @@ index d8a54d5..83d4e84 100644
  /// the frontend's places and switches, as engine/run gives them on ArkOS.
  fn set_up(own: &Path, folder: &Path, root: &Folders, data: &Path) {
      let _ = std::env::set_current_dir(folder);
-@@ -251,8 +320,8 @@ fn id(data: &Path) -> String {
+@@ -251,16 +320,16 @@ fn id(data: &Path) -> String {
  
  /// the Turnip the app carries and libadrenotools' hooks, out of the APK into
  /// the app's own storage, where a driver loads from.
@@ -159,6 +175,16 @@ index d8a54d5..83d4e84 100644
      let hooks = own.join("adrenotools");
      let mut notes = Vec::new();
      match unpack(app, "adrenotools", &["libhook_impl.so", "libmain_hook.so"], &hooks) {
+         Ok(()) => std::env::set_var("ZAKURO_ADRENOTOOLS_HOOKS", hooks),
+         Err(error) => notes.push(format!("libadrenotools' hooks did not unpack, {error}")),
+     }
+-    if folder == drivers.join("turnip") {
+-        if let Err(error) = unpack(app, "drivers/turnip", &["meta.json", "libvulkan_freedreno.so"], &folder) {
++    if folder == drivers.join(pocket_native::BUILT_IN_DRIVER) {
++        if let Err(error) = unpack(app, &format!("drivers/{}", pocket_native::BUILT_IN_DRIVER), &["meta.json", "libvulkan_freedreno.so"], &folder) {
+             notes.push(format!("the Turnip in the app did not unpack, {error}"));
+         }
+     }
 @@ -322,11 +391,20 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) ->
              }
              match key.action() {
@@ -35935,10 +35961,10 @@ index 0000000..e013e75
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 7703a05..497ac20 100644
+index 7703a05..437b514 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
-@@ -35,12 +35,13 @@ mod hint;
+@@ -35,18 +35,20 @@ mod hint;
  mod installed;
  pub mod input;
  mod keyboard;
@@ -35954,7 +35980,14 @@ index 7703a05..497ac20 100644
  mod probe;
  mod profile;
  mod profiler;
-@@ -205,13 +206,25 @@ fn game_settings(path: &std::path::Path, rom: &std::path::Path) -> GameSettings
+ mod readahead;
+ mod report;
+ mod settings;
++pub use settings::BUILT_IN as BUILT_IN_DRIVER;
+ pub use settings::drew_vulkan;
+ mod sound;
+ mod touch;
+@@ -205,13 +207,25 @@ fn game_settings(path: &std::path::Path, rom: &std::path::Path) -> GameSettings
  
  /// the game's name, its profile's, else its title ID.
  fn game_name(profile: &profile::Profile, title_id: u64) -> String {
@@ -35982,7 +36015,7 @@ index 7703a05..497ac20 100644
      if read.is_err() || &header[0x100..0x104] != b"NCSD" {
          return 0;
      }
-@@ -292,16 +305,106 @@ pub fn run(mut args: Vec<String>) {
+@@ -292,16 +306,106 @@ pub fn run(mut args: Vec<String>) {
      let _ = std::fs::remove_file(data.join("wireless-reboot"));
      DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
      let game_path = data.join("settings.toml");
@@ -36090,7 +36123,7 @@ index 7703a05..497ac20 100644
      // what draws, once GL names the GPU, Vulkan marked as it starts so that
      // a crash shows at the next start, which draws with OpenGL ES, a player's
      // own choice of Vulkan turned back too for the game to start at all
-@@ -311,7 +414,12 @@ pub fn run(mut args: Vec<String>) {
+@@ -311,7 +415,12 @@ pub fn run(mut args: Vec<String>) {
              settings.renderer = Some(settings::Renderer::Gles);
              settings::save(&settings_path, &settings);
          }
@@ -36103,7 +36136,7 @@ index 7703a05..497ac20 100644
      let (chosen, marks, crashed) = (settings.clone(), config_dir.clone(), settings::crashed() != settings::Crashed::No);
      zakuro_gpu::choose_vulkan(move |gpu| {
          settings::set_gpu(gpu);
-@@ -332,6 +440,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -332,6 +441,10 @@ pub fn run(mut args: Vec<String>) {
      if settings.name == "Zakuro" {
          settings.name = "Player".into();
      }
@@ -36114,7 +36147,7 @@ index 7703a05..497ac20 100644
      settings.show_screens_of(&mut game);
      // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
      let rotate = match settings.rotation {
-@@ -362,6 +474,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -362,6 +475,11 @@ pub fn run(mut args: Vec<String>) {
          hardware_renderer: true,
          software_draws: !advanced.gpu_drawing,
          data_dir: Some(data.clone()),
@@ -36126,7 +36159,7 @@ index 7703a05..497ac20 100644
          language: game.language,
          region: game.region,
          user_name: settings.name.clone(),
-@@ -371,6 +488,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -371,6 +489,7 @@ pub fn run(mut args: Vec<String>) {
          // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
          // takes it, so that a scripted run meets the same encounters
          clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
@@ -36134,7 +36167,7 @@ index 7703a05..497ac20 100644
          play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
          wireless: wireless(&mut settings, &settings_path, &if download_play { DOWNLOAD_PLAY_NAME.to_owned() } else { game_name(&profile, title_id_of(&path)) }, title_id_of(&path)),
          identity: settings.wireless_mac.as_deref().and_then(zakuro_core::wireless::parse_mac),
-@@ -381,6 +499,11 @@ pub fn run(mut args: Vec<String>) {
+@@ -381,6 +500,11 @@ pub fn run(mut args: Vec<String>) {
          Some(coins) => zakuro_core::services::fs::set_play_coins(&data, coins),
          None => menu::set_play_coins(zakuro_core::services::fs::play_coins(&data)),
      }
@@ -36146,7 +36179,7 @@ index 7703a05..497ac20 100644
      let mut system = if download_play || no_rom {
          loader::empty(config)
      } else {
-@@ -449,6 +572,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -449,6 +573,9 @@ pub fn run(mut args: Vec<String>) {
          }
      };
      let (sound, samples) = mpsc::channel();
@@ -36156,7 +36189,7 @@ index 7703a05..497ac20 100644
      sound::play(samples);
      // cheats/<title id>.txt, as Citra and Azahar keep them
      let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
-@@ -505,12 +631,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -505,12 +632,6 @@ pub fn run(mut args: Vec<String>) {
          system.stop_gpu();
          std::process::exit(0);
      }
@@ -36169,7 +36202,7 @@ index 7703a05..497ac20 100644
      let mut menu = Menu::default();
      let mut joined: Option<zakuro_core::services::dlp::Session> = None;
      // a game not here, the host's copy asked for or coming
-@@ -533,6 +653,17 @@ pub fn run(mut args: Vec<String>) {
+@@ -533,6 +654,17 @@ pub fn run(mut args: Vec<String>) {
      // the menu over a game that runs on under it
      let mut menu_shown: Option<Arc<Overlay>> = None;
      let mut controls = touch::Controls::load();
@@ -36187,7 +36220,7 @@ index 7703a05..497ac20 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -551,6 +682,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -551,6 +683,9 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
@@ -36197,7 +36230,7 @@ index 7703a05..497ac20 100644
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -606,6 +740,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -606,6 +741,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -36205,7 +36238,7 @@ index 7703a05..497ac20 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -667,21 +802,37 @@ pub fn run(mut args: Vec<String>) {
+@@ -667,21 +803,37 @@ pub fn run(mut args: Vec<String>) {
      let mut longest = 0.0f64;
      let mut busy = busy::Busy::start();
      let mut logs = 0u32;
@@ -36248,7 +36281,7 @@ index 7703a05..497ac20 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -736,7 +887,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -736,7 +888,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -36266,7 +36299,7 @@ index 7703a05..497ac20 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -752,7 +912,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -752,7 +913,6 @@ pub fn run(mut args: Vec<String>) {
              }
              None => fingers.first().map(|&(_, x, y)| (x, y)),
          };
@@ -36274,7 +36307,7 @@ index 7703a05..497ac20 100644
          let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
          tick += 1;
          input::stick_keys(&mut keys, &held, &axes, &settings);
-@@ -800,13 +959,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -800,13 +960,23 @@ pub fn run(mut args: Vec<String>) {
                          system.answer_keyboard(&text, button);
                      }
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
@@ -36299,7 +36332,7 @@ index 7703a05..497ac20 100644
                  }
              }
              held = keys.clone();
-@@ -842,7 +1011,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,7 +1012,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -36311,7 +36344,7 @@ index 7703a05..497ac20 100644
              };
              held = keys.clone();
              match action {
-@@ -894,6 +1066,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -894,6 +1067,9 @@ pub fn run(mut args: Vec<String>) {
                          (sized, smaller_at) = (pacing::Smaller::default(), None);
                          zakuro_gpu::smaller(0);
                      }
@@ -36321,7 +36354,7 @@ index 7703a05..497ac20 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1031,22 +1206,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1031,22 +1207,27 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -36354,7 +36387,7 @@ index 7703a05..497ac20 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1103,7 +1283,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1103,7 +1284,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -36380,7 +36413,7 @@ index 7703a05..497ac20 100644
              }
          }
          held = keys.clone();
-@@ -1301,7 +1498,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1301,7 +1499,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -36396,7 +36429,7 @@ index 7703a05..497ac20 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1325,6 +1529,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1325,6 +1530,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -36404,7 +36437,7 @@ index 7703a05..497ac20 100644
          ran += 1;
  
          counted += 1;
-@@ -1345,6 +1550,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1345,6 +1551,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -36414,7 +36447,7 @@ index 7703a05..497ac20 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1413,13 +1621,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1413,13 +1622,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -36436,7 +36469,7 @@ index 7703a05..497ac20 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1452,6 +1665,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1452,6 +1666,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -36464,7 +36497,7 @@ index 7703a05..497ac20 100644
          let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
          longest = longest.max(took);
          if slow.is_some_and(|limit| took > limit) {
-@@ -1478,8 +1712,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1478,8 +1713,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -36475,7 +36508,7 @@ index 7703a05..497ac20 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1557,15 +1793,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
+@@ -1557,15 +1794,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
      // a press from before the screen came up is no skip
      let (mut held, mut touched) = {
          let mut pad = pad.lock().unwrap();
@@ -36494,7 +36527,7 @@ index 7703a05..497ac20 100644
              pad.lifted.clear();
              (keys, touching)
          };
-@@ -1715,9 +1951,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+@@ -1715,9 +1952,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
  /// settings and switches have it, the defaults those where Turnip may draw
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
@@ -39503,7 +39536,7 @@ index 7008a08..c545d8d 100644
          log::info!("read {} MiB of the ROM ahead in {:.1} s", read >> 20, started.elapsed().as_secs_f64());
      });
 diff --git a/frontend/src/settings.rs b/frontend/src/settings.rs
-index 9a7fc4a..d3e37ba 100644
+index 9a7fc4a..29dc0a3 100644
 --- a/frontend/src/settings.rs
 +++ b/frontend/src/settings.rs
 @@ -303,6 +303,9 @@ pub struct Settings {
@@ -39516,6 +39549,15 @@ index 9a7fc4a..d3e37ba 100644
      /// the ones of every game without its own.
      #[serde(rename = "screens")]
      pub default_screens: Option<Screens>,
+@@ -409,7 +412,7 @@ pub struct Settings {
+     pub renderer: Option<Renderer>,
+     /// the driver Vulkan draws with once chosen: "system", or a folder in
+     /// the drivers folder, as adrenotools packs them.
+-    #[serde(skip_serializing_if = "Option::is_none")]
++    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "built_in_now")]
+     pub gpu_driver: Option<String>,
+     /// OpenGL ES with the driver the engine carries, where it has one.
+     #[serde(skip_serializing_if = "std::ops::Not::not")]
 @@ -428,6 +431,7 @@ impl Default for Settings {
      fn default() -> Self {
          Settings {
@@ -39628,7 +39670,7 @@ index 9a7fc4a..d3e37ba 100644
 +    /// Piggy: the game's own renderer and Vulkan driver.
 +    #[serde(skip_serializing_if = "Option::is_none")]
 +    pub renderer: Option<Renderer>,
-+    #[serde(skip_serializing_if = "Option::is_none")]
++    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "built_in_now")]
 +    pub gpu_driver: Option<String>,
      /// the game's own buttons: a 3DS button, by name, to the handheld's that
      /// presses it, the others as every game has them.
@@ -39676,7 +39718,26 @@ index 9a7fc4a..d3e37ba 100644
              unlock_frame_rate: false,
              aa_cap: false,
              dynamic_resolution: true,
-@@ -1058,9 +1119,11 @@ pub fn drivers(dir: &Path, built_in: bool) -> Vec<(String, String)> {
+@@ -1037,8 +1098,16 @@ pub fn drivers_dir() -> PathBuf {
+ 
+ /// the Turnip the Android app carries, its folder once unpacked and its
+ /// version, as Drivers.java has them.
+-pub const BUILT_IN: &str = "turnip";
+-pub const TURNIP: &str = "26.3.2";
++pub const BUILT_IN: &str = "turnip-azahar";
++pub const TURNIP: &str = "v53";
++
++/// Piggy: the folder of the Turnip the app carried before.
++const BUILT_IN_BEFORE: &str = "turnip";
++
++/// a driver from the file, the one the app carried before as the one it does.
++fn built_in_now<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
++    Ok(Option::<String>::deserialize(deserializer)?.map(|name| if name == BUILT_IN_BEFORE { BUILT_IN.to_owned() } else { name }))
++}
+ 
+ /// the Vulkan drivers to pick from, by folder name and as shown, as
+ /// Drivers.java lists them: the system's, the Turnip the app carries, then
+@@ -1058,9 +1127,11 @@ pub fn drivers(dir: &Path, built_in: bool) -> Vec<(String, String)> {
      // PanVK has nothing to draw with on another GPU than a Mali
      let carried = carried_dir().filter(|_| defaults().driver == PANVK);
      let carried_names = carried.as_deref().map(listed).unwrap_or_default();
@@ -39690,7 +39751,7 @@ index 9a7fc4a..d3e37ba 100644
      }
      if let Some(carried) = &carried {
          drivers.extend(carried_names.iter().filter(|name| !dir.join(name).join("meta.json").is_file()).map(|name| (name.clone(), driver_label(&carried.join(name), name, "built in"))));
-@@ -1138,10 +1201,18 @@ fn driver_name(name: &str) -> bool {
+@@ -1138,10 +1209,18 @@ fn driver_name(name: &str) -> bool {
  
  /// a driver's name and version from its meta.json, else its folder's name,
  /// marked as added or built in.
@@ -39710,7 +39771,7 @@ index 9a7fc4a..d3e37ba 100644
          None => name.to_owned(),
      };
      let label: String = label.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-@@ -1183,7 +1254,11 @@ pub fn changed(settings: &Settings, game: &GameSettings, profile: &crate::profil
+@@ -1183,7 +1262,11 @@ pub fn changed(settings: &Settings, game: &GameSettings, profile: &crate::profil
      let plain = Settings { screens: Screens::default(), ..settings.clone() };
      let (now, usual) = (Advanced::of(game, profile), Advanced::of(&GameSettings::default(), profile));
      let advanced = if now == usual.clone().compatible() { vec!["Most compatible".to_owned()] } else { unusual(&now, &usual) };
@@ -39723,7 +39784,16 @@ index 9a7fc4a..d3e37ba 100644
      if all.is_empty() { "no settings changed".to_owned() } else { format!("settings changed: {}", all.join(", ")) }
  }
  
-@@ -1376,6 +1451,27 @@ mod tests {
+@@ -1333,7 +1416,7 @@ mod tests {
+         assert_eq!(load::<Settings>(&path), Settings::default());
+         std::fs::remove_file(&path).unwrap();
+         let launcher: Settings = toml::from_str("renderer = \"gles\"\ngpu_driver = \"turnip\"\n").unwrap();
+-        assert_eq!((launcher.renderer, launcher.gpu_driver.as_deref()), (Some(Renderer::Gles), Some("turnip")));
++        assert_eq!((launcher.renderer, launcher.gpu_driver.as_deref()), (Some(Renderer::Gles), Some(BUILT_IN)));
+         let old: Settings = toml::from_str("frame_cap = 30\nname = \"Red\"\n").unwrap();
+         assert_eq!((old.renderer, old.gpu_driver), (None, None));
+     }
+@@ -1376,6 +1459,27 @@ mod tests {
          assert_eq!(Defaults::on(true, "Mali-G52", false, || true), gles);
      }
  

@@ -1,8 +1,7 @@
-Mesa Turnip (Vulkan driver for Qualcomm Adreno) — bundled as assets/drivers/turnip (from drivers/turnip-piggy.zip in the source repo)
+Turnip Azahar v53 (Vulkan driver for Qualcomm Adreno) — bundled as assets/drivers/turnip-azahar (from drivers/turnip-azahar-v53.zip in the source repo)
 
-Source: official Mesa 26.3.3 release (https://mesa3d.org), unmodified source.
-Built by Piggy for low-end Adreno devices: release build, -O3, NDEBUG,
--mcpu=cortex-a53 -mtune=cortex-a73, KGSL kernel interface, Vulkan only.
+Based on Mesa (https://mesa3d.org). Built and published by the author of Azahar-RF:
+https://github.com/rfandango/azahar-rf (release turnip-v53), included unmodified.
 
 Copyright © 2016 Red Hat.
 Copyright © 2016 Bas Nieuwenhuizen
