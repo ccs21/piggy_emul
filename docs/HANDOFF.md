@@ -13,6 +13,8 @@
 - 걸음이 처음으로 돌아가는 문제는 남음. 게임 안의 한 프레임이 길어지면 생긴다. `ZAKURO_GPU_LATE`는 "실시간 GPU"가 꺼져 있을 때만 쓰이는데(core/src/lib.rs `step`), 이 게임의 저장된 설정은 켜짐이라 `never` 시험은 효과가 없었다.
   다음 시험: "실시간 GPU"를 끄고 `ZAKURO_GPU_LATE=never`(빌드 필요 없음). 끝나면 설정 되돌리고 env.txt 지우기. env.txt는 chmod 666, 엔진 log.txt의 "switches from env.txt" 줄로 읽혔는지 확인.
 - 일반 실행에서 처음 보는 장면의 물체가 비는 문제: 빠진 물체가 있는 동안 셰이더 빌드를 모든 코어로 돌리게 고침. 시간은 아직 안 잼. 엔진 로그는 다음 실행 때 files/logs/general-log.txt로 복사된다.
+- 원인(엔진 로그로 확인): 26.3.3에는 VK_KHR_pipeline_library가 없어 임시 셰이더(stand-in)가 안 켜진다. 우리 빌드가 `platform-sdk-version=30` + Mesa 기본 `android-strict=true`라 API 31 확장이 숨겨진 것(vk_extensions.py). `-Dandroid-strict=false`면 풀리지만 turnip-piggy.zip은 미쿠도 쓰므로 바꾸지 말 것. 일반 실행에는 v53을 쓰는 쪽으로.
+- 걸음: 시간을 세워도(실시간 GPU 끔 + never) 그대로 → 그림 건너뛰기(Frame skip 등) 자체를 의심, 설정별로 재는 중.
 - v53 드라이버: 조작 장면 44→51fps, 숲길 이벤트 35→32fps. 기본값은 바꾸지 않음.
 - 릴리스 전: 미쿠 확인은 먼저 말하고(노멀맵 수정이 공통 엔진), 노트에 0.7.1 상태 저장이 0.7.5에서 안 열린다고 적기.
 
