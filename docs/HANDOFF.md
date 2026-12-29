@@ -7,6 +7,17 @@
 ⚠ 12/23 저장소 기록을 다시 썼음(게임 화면 캡처 test-screens 삭제, 사용자 승인). 그 전 커밋 번호는 바뀜.
 다른 PC의 예전 복제본은 `git fetch && git reset --hard origin/claude/project-thread-favsyj`로 맞출 것(로컬 변경 없을 때).
 
+## 엔진 0.7.5 업그레이드 (2026-12-29, 기기 확인 전)
+- 사용자 결정: 엔진은 하나만(미쿠용 옛 엔진을 따로 두지 않음). 미쿠 설정·튜닝 값은 그대로.
+- 0.7.5는 기기에서 C 컴파일러 없이 바로 ARM64로 번역 → 앱에서 LLVM zip 제거, Builder.build 경로 7개 → 6개. 예전에 리컴파일한 .so(ABI 8)도 그대로 열림.
+- 코드 옆에 <id>.whole, <id>.code, 플레이 중 더 번역한 <id>.so.1… 이 생길 수 있음(Library.codeExtras).
+- SD카드 롬을 다시 리컴파일할 때도 title.hints·shaders.txt를 이어 씀(Builder.keepLearned).
+- 새 설정: aa_cap(게임이 직접 하는 안티앨리어싱을 더 키우지 않음, 섬란용 후보), dynamic_resolution(기본 켬). 예전에 저장한 게임별 고급 설정과 리듬게임 프로필에서는 dynamic_resolution 꺼짐.
+- 일부러 뺀 것: 원본 앱의 관리 화면(manage.rs), 터치 버튼 투명도(우리 설정과 겹침).
+- frontend 시험 10개는 우리 기본값·메뉴가 달라 실패(기본 드라이버 "기기 기본", 오른쪽 스틱 C스틱, 메뉴 구성 등). zakuro-gpu 124개는 통과.
+- 리컴파일 모드 상태 저장은 0.7.1 것을 0.7.5에서 못 불러옴 → 릴리스 노트에 적을 것.
+- 합격 기준(사용자 12/29): 일반 실행 ≥ 스컬, 리컴파일 ≥ 일반 실행(그래픽·움직임 포함).
+
 ## 다음 할 일 (2026-12-26 12:52 KST, 밤에 기기 연결되면): 1.3.1 미쿠(Project Mirai DX) 리컴파일 기본 설정
 사용자 요청: 기기의 지금 미쿠 리컴파일 설정을, 다른 사용자가 리컴파일할 때 처음 값으로. 소리 타이밍(sound_sync, 소리 출력 지연)도 지금 값 그대로. 빌드해서 릴리스하기로 함(기기 확인 뒤, 릴리스 직전 승인 카드).
 1. 기기에서 미쿠를 리컴파일 실행으로 켜고 게임 중 메뉴의 값을 읽기만(설정 › 바로 적용·화면·속도, 고급 › 속도 핵·그래픽·CPU·불러오기·시스템). 값은 바꾸지 말 것.
@@ -192,9 +203,9 @@
 `https://github.com/ccs21/piggy_emul/raw/<커밋>/test-builds/PiggyDDDS-latest-test.apk` 처럼 커밋을 지정해서 받기.
 
 ## 빌드
-- 리컴파일 엔진: 서브모듈 `engine`(pocket-native 0.7.1, 9753379) + `patches/engine-piggy.patch`.
-  패치 다시 만들기: `cd engine && git add -A <경로> && git diff --cached --binary 9753379 > ../patches/engine-piggy.patch`
-  빌드: `source ~/android/env.sh; LLVM_ZIP=.../llvm-18.1.8-android.zip bash scripts/build-native.sh`
+- 리컴파일 엔진: 서브모듈 `engine`(pocket-native 0.7.5, d16a3f8) + `patches/engine-piggy.patch`.
+  패치 다시 만들기: `cd engine && git add -A <경로> && git diff --cached --binary d16a3f8 > ../patches/engine-piggy.patch`
+  빌드: `source ~/android/env.sh; bash scripts/build-native.sh`
 - 일반 실행 엔진(Azahar): `AZAHAR_DIR=<azahar 소스> AZ_BUILD=<빌드 폴더> bash scripts/build-azahar.sh`
   Azahar 코어 수정은 `patches/azahar-piggy.patch`(스크립트가 자동 적용): 암호화 롬 읽는 순간 복호화,
   "암호화 표시만 남은 풀린 롬" 평문 처리.
@@ -299,11 +310,9 @@ compiling 1106 files, 8 at a time
 
 ## 빌드 방법 (새 환경)
 - 필요: Android SDK/NDK r27c, Rust(aarch64-linux-android), JDK 17.
-- 엔진: `LLVM_ZIP=<llvm-18.1.8-android.zip> bash scripts/build-native.sh` (patches/engine-*.patch 자동 적용)
+- 엔진: `bash scripts/build-native.sh` (patches/engine-*.patch 자동 적용)
 - Azahar 코어: `AZAHAR_DIR=engine-az AZ_BUILD=<빌드폴더> JOBS=3 bash scripts/build-azahar.sh`
 - APK: `./gradlew assembleRelease`
-- LLVM zip(35MB)은 engine/kit/build-llvm.sh android 로 만들거나, Claude 프로젝트 파일
-  piggy/build-cache/llvm-18.1.8-android.zip 사용.
 - Maven Central이 429를 내면 piggy/build-cache/gradle-init-mirror.gradle 을 ~/.gradle/init.d/ 에.
 
 ## 지켜야 할 것

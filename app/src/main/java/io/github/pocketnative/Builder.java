@@ -15,9 +15,6 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.ResultReceiver;
 import android.os.StatFs;
-import android.system.ErrnoException;
-import android.system.Os;
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
@@ -28,11 +25,6 @@ import java.io.Writer;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * 기기에서 롬을 리컴파일하는 서비스(별도 프로세스 :builder). 포켓네이티브 Builder.java(MIT)를
@@ -44,7 +36,7 @@ public final class Builder extends Service {
         System.loadLibrary("pocketnative");
     }
 
-    /** "blocked", "warned" or "fine", how many files at once, and why, a line each. */
+    /** "weak" or "fine", and how many threads, a line each. */
     static native String judge();
 
     /** Piggy(Kotlin)에서 부르는 judge(). */
@@ -83,9 +75,6 @@ public final class Builder extends Service {
         return failed.length() == 0 ? null : failed.toString();
     }
 
-    static final String LLVM = "18.1.8";
-    /** the zip's SHA-256, it being a program the app runs, packed in the app. */
-    private static String LLVM_SHA256 = null;
     private static final String CHANNEL = "build";
     private static final int SHOWN = 1;
     private static final long LOG_LIMIT = 4 << 20;
@@ -149,9 +138,8 @@ public final class Builder extends Service {
         PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "piggy:build");
         awake.acquire(12 * 60 * 60 * 1000L);
         final boolean background = intent.getBooleanExtra("background", false);
-        optFlags = intent.getStringExtra("opt") == null ? "-O1" : intent.getStringExtra("opt");
         new Thread(() -> {
-            // 게임과 같이 돌 때는 가장 낮은 우선순위로: 컴파일러 스레드들도 이 값을 물려받는다.
+            // 게임과 같이 돌 때는 가장 낮은 우선순위로: 리컴파일 스레드들도 이 값을 물려받는다.
             if (background) {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST);
             }
@@ -162,22 +150,14 @@ public final class Builder extends Service {
                 log = new FileWriter(buildLog(games));
             } catch (IOException ignored) {
             }
-            File tools = null;
-            try {
-                tools = toolchain();
-            } catch (IOException | ErrnoException error) {
-                note(error.toString());
-                name = "The C compiler";
-                failed.append(name).append(": ").append(error.getMessage()).append('\n');
-                Bundle done = said();
-                done.putString("error", error.getMessage());
-                tell(GAME_DONE, done);
-            }
-            for (index = 0; tools != null && index < count; index++) {
+            // 예전 엔진(0.7.1까지)이 쓰던 컴파일러: 이제 안 쓰므로 치운다
+            Files.deleteAll(new File(getFilesDir(), "llvm-18.1.8"));
+            Files.deleteAll(new File(getFilesDir(), "llvm.part"));
+            for (index = 0; index < count; index++) {
                 name = names.get(index);
                 shown.setContentTitle(L.f("{0} 최적화 중", name));
                 note("== " + name);
-                String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games);
+                String error = run(Uri.parse(roms.get(index)), name, keys, jobs, games);
                 if (error == null) {
                     built++;
                 } else {
@@ -215,7 +195,6 @@ public final class Builder extends Service {
     /** what the launcher's build page hears: the game, of how many, and how it goes. */
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
     private ResultReceiver receiver;
-    private static String optFlags = "-O1";
     /** the shaders a game's models need listed, for it to build them when it first starts. */
     private boolean precache = true;
     private volatile int index, count;
@@ -235,7 +214,28 @@ public final class Builder extends Service {
         }
     }
 
-    private String run(Uri rom, String name, File tools, String keys, int jobs, File games) {
+    /**
+     * 전에 리컴파일해서 플레이한 게임이면, 그때 배운 것(해석했던 곳 목록과 만들어 본 셰이더 목록)을
+     * 킷이 읽는 자리(Pocket Native/games/<id>, saves/<id>)에 복사한다. 처음이면 아무 일도 안 한다.
+     */
+    private void keepLearned(String id, File folder, File out) throws IOException {
+        File kitRoot = new File(out, "Pocket Native");
+        File[][] learned = {
+                {new File(folder, "title.hints"), new File(kitRoot, "games/" + id + "/title.hints")},
+                {new File(getFilesDir(), "saves/" + id + "/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
+                {new File(folder, "data/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
+        };
+        for (File[] pair : learned) {
+            if (pair[0].isFile() && !pair[1].exists()) {
+                try (InputStream in = new java.io.FileInputStream(pair[0])) {
+                    Files.copyFile(in, pair[1]);
+                }
+                note("with " + pair[0].getName() + " from playing it before");
+            }
+        }
+    }
+
+    private String run(Uri rom, String name, String keys, int jobs, File games) {
         File work = new File(getNoBackupFilesDir(), "build");
         File out = new File(games, ".building");
         try {
@@ -246,39 +246,23 @@ public final class Builder extends Service {
             }
             File game;
             if ("file".equals(rom.getScheme())) {
-                // a game in the list built again: from its own copy, with
-                // what playing it taught, the places it interpreted and the
-                // shaders it built, where the kit reads them
+                // a game in the list built again: from its own copy
                 game = new File(rom.getPath());
                 File folder = game.getParentFile();
-                // 엔진 0.7 배치: 빌드 폴더는 Pocket Native/games/<id>, 플레이 기록은 saves/<id>
-                String id = folder.getName();
-                File kitRoot = new File(out, "Pocket Native");
-                File[][] learned = {
-                        {new File(folder, "title.hints"), new File(kitRoot, "games/" + id + "/title.hints")},
-                        {new File(getFilesDir(), "saves/" + id + "/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
-                        {new File(folder, "data/shaders.txt"), new File(kitRoot, "saves/" + id + "/shaders.txt")},
-                };
-                for (File[] pair : learned) {
-                    if (pair[0].isFile() && !pair[1].exists()) {
-                        try (InputStream in = new java.io.FileInputStream(pair[0])) {
-                            Files.copyFile(in, pair[1]);
-                        }
-                    }
-                }
-                if (new StatFs(work.getPath()).getAvailableBytes() < (3L << 30) + game.length()) {
-                    return "not enough free storage, building it again needs " + ((3L << 30) + game.length()) / (1 << 30) + " GB";
+                keepLearned(folder.getName(), folder, out);
+                if (new StatFs(work.getPath()).getAvailableBytes() < (1L << 30) + game.length()) {
+                    return "not enough free storage, building it again needs " + ((1L << 30) + game.length()) / (1 << 30) + " GB";
                 }
             } else {
                 try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(rom, "r")) {
                     if (fd == null) {
                         return "could not open the game";
                     }
-                    // the game copied in, the C and what it compiles to, and
+                    // the game copied in, what is made of it, and
                     // the game decrypted when it is encrypted, besides the
                     // game copied out
                     long size = fd.getStatSize();
-                    long needed = 2 * size + (3L << 30);
+                    long needed = 2 * size + (1L << 30);
                     if (new StatFs(work.getPath()).getAvailableBytes() < needed || new StatFs(out.getPath()).getAvailableBytes() < size) {
                         return "not enough free storage, building it needs " + (needed + size) / (1 << 30) + " GB";
                     }
@@ -299,6 +283,10 @@ public final class Builder extends Service {
                     }
                 }
             }
+            // SD카드 롬을 다시 리컴파일할 때도 전에 플레이하며 배운 것을 이어 쓴다
+            if (!"file".equals(rom.getScheme()) && titleId != null) {
+                keepLearned(titleId, new File(games, titleId), out);
+            }
             // 보관한 업데이트가 있으면 합쳐서 리컴파일한다(엔진이 고른 업데이트 목록 파일로 받음)
             String picks = com.piggyemul.n3ds.Extras.INSTANCE.picks(this, titleId);
             String picked = "";
@@ -312,14 +300,7 @@ public final class Builder extends Service {
                 updateVersion = com.piggyemul.n3ds.Extras.INSTANCE.updateVersion(this, titleId);
                 note("== with the update kept for it, " + com.piggyemul.n3ds.Extras.INSTANCE.versionText(updateVersion));
             }
-            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath(), picked};
-            // 기기 리컴파일은 -O1(뒤에 오는 -O가 이김): -O2보다 컴파일이 훨씬 빠르고 clang 메모리도 적게 쓴다.
-            try {
-                android.system.Os.setenv("PIGGY_OPT", optFlags, true);
-                // 파일당 명령어 수를 줄여 clang 하나의 메모리를 줄이고 동시에 더 많이 돌린다
-                android.system.Os.setenv("RECOMP_FILE_SIZE", "6000", true);
-            } catch (Exception ignored) {
-            }
+            String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, picked};
             String error = build(paths, jobs, precache, this);
             if (error != null) {
                 note(error);
@@ -373,79 +354,6 @@ public final class Builder extends Service {
             Files.deleteAll(out);
             Files.deleteAll(work);
         }
-    }
-
-    /** the compiler the app came with, unpacked and checked the first time. */
-    private File toolchain() throws IOException, ErrnoException {
-        File dir = new File(getFilesDir(), "llvm-" + LLVM);
-        if (new File(dir, "bin/llvm").isFile()) {
-            return dir;
-        }
-        File part = new File(getFilesDir(), "llvm.part");
-        Files.deleteAll(part);
-        note("== unpacking the C compiler, LLVM " + LLVM + ", once");
-        shown.setContentText(L.t("컴파일러 준비 중 (처음 한 번)"));
-        getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException error) {
-            throw new IOException(error);
-        }
-        InputStream source;
-        try {
-            source = getAssets().open("llvm-" + LLVM + "-android.zip");
-        } catch (IOException error) {
-            throw new IOException("this app was built without the C compiler, so it can't build games");
-        }
-        try (InputStream raw = new DigestInputStream(new BufferedInputStream(source), digest);
-             ZipInputStream zip = new ZipInputStream(raw)) {
-            String root = part.getCanonicalPath() + File.separator;
-            byte[] buffer = new byte[1 << 16];
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                File to = new File(part, entry.getName());
-                if (!to.getCanonicalPath().startsWith(root)) {
-                    throw new IOException("the compiler's zip names a file outside it");
-                }
-                if (entry.isDirectory()) {
-                    to.mkdirs();
-                    continue;
-                }
-                to.getParentFile().mkdirs();
-                try (OutputStream file = new FileOutputStream(to)) {
-                    int read;
-                    while ((read = zip.read(buffer)) > 0) {
-                        file.write(buffer, 0, read);
-                    }
-                }
-                // Android loads code only from files that can't be written
-                to.setReadOnly();
-            }
-            while (raw.read(buffer) > 0) {
-                // the rest of the zip, for its digest
-            }
-        }
-        StringBuilder hex = new StringBuilder();
-        for (byte b : digest.digest()) {
-            hex.append(String.format("%02x", b));
-        }
-        if (LLVM_SHA256 == null) {
-            try (InputStream sum = getAssets().open("llvm.sha256")) {
-                LLVM_SHA256 = new String(sum.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim().split("\\s+")[0];
-            }
-        }
-        if (!hex.toString().equals(LLVM_SHA256)) {
-            Files.deleteAll(part);
-            throw new IOException("the compiler packed in this app isn't the one it expects");
-        }
-        for (String alias : new String[] {"clang", "ld.lld", "llvm-strip"}) {
-            Os.symlink("llvm", new File(part, "bin/" + alias).getPath());
-        }
-        if (!part.renameTo(dir)) {
-            throw new IOException("could not put the compiler in place");
-        }
-        return dir;
     }
 
     /** the build's log copied into Downloads as pocket-native-build.log, to send from there. */
@@ -525,15 +433,12 @@ public final class Builder extends Service {
         STEPS.put("no icon or banner taken from the game", "게임에서 아이콘·배너를 가져오지 않았어요");
         STEPS.put("none found, they get built as the game needs them", "찾은 셰이더가 없어요. 게임 중에 필요할 때 만들어요");
         STEPS.put("putting Pocket Native together", "실행 파일 만드는 중");
+        STEPS.put("recompiling the game", "게임을 이 기기에 맞게 리컴파일하는 중");
         STEPS.put("recompiling the game for the handheld", "게임을 이 기기에 맞게 리컴파일하는 중");
         STEPS.put("the aes_keys.txt has no common key, no Mii parts from Nintendo's servers", "aes_keys.txt에 공통 키가 없어 Mii 부품은 받지 않아요");
         STEPS.put("the console's Mii parts from Nintendo's servers, for Mii heads (experimental)", "Mii 얼굴용 부품을 받는 중(실험)");
         STEPS.put("the game is in roms already", "게임이 이미 들어 있어요");
         STEPS.put("with the places the handheld interpreted", "이 기기에서 해석했던 부분까지 포함");
-    }
-
-    synchronized void compiled(int done, int total) {
-        show(L.f("컴파일 {0} / {1}", done, total), done, total);
     }
 
     private void show(String text, int done, int total) {

@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Piggy 설정을 Azahar 코어의 config.ini로 옮긴다. 게임을 켤 때마다 다시 쓴다.
- * 저사양 기본값: Vulkan, 내부 해상도 1배, 비동기 셰이더 컴파일, 디스크 셰이더 캐시, 오디오 늘이기 끔.
+ * 저사양 기본값: Vulkan, 내부 해상도 2배, 비동기 셰이더 컴파일, 디스크 셰이더 캐시, 오디오 늘이기 끔.
  */
 object AzConfig {
     fun userDir(context: Context): File = File(context.filesDir, "az").apply { mkdirs() }

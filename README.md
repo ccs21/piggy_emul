@@ -40,7 +40,7 @@ git submodule update --init --recursive
 export ANDROID_NDK_HOME=/path/to/ndk
 AZAHAR_DIR=engine-az bash scripts/build-azahar.sh          # 일반 실행 코어
 AZ_VARIANT=rf AZAHAR_DIR=engine-azrf bash scripts/build-azahar.sh
-LLVM_ZIP=/path/to/llvm-18.1.8-android.zip bash scripts/build-native.sh   # 리컴파일 엔진
+bash scripts/build-native.sh                               # 리컴파일 엔진
 ./gradlew assembleRelease
 bash scripts/check-apk.sh
 ```

@@ -87,7 +87,15 @@ object Library {
         }
     }
 
+    /** 코드 옆에 엔진이 두는 파일들: 플레이 중 더 번역한 조각(<id>.so.1, .2, …)과 표시 파일(.whole, .code). */
+    private fun codeExtras(context: Context, key: String): List<File> =
+        File(context.filesDir, "code").listFiles { f ->
+            f.name == "$key.whole" || f.name == "$key.code" ||
+                (f.name.startsWith("$key.so.") && f.name.removePrefix("$key.so.").toIntOrNull() != null)
+        }?.toList() ?: emptyList()
+
     fun deleteBuild(context: Context, rom: Rom) {
+        codeExtras(context, rom.key).forEach { it.delete() }
         codeFile(context, rom).delete()
         codeOff(context, rom).delete()
         File(gameDir(context, rom), "built.txt").delete()
@@ -95,7 +103,7 @@ object Library {
 
     /** 리컴파일 결과가 차지하는 용량(바이트): 코드 + 게임 폴더(세이브·설정이 든 data/ 제외). */
     fun buildSize(context: Context, rom: Rom): Long {
-        var total = codeFile(context, rom).length() + codeOff(context, rom).length()
+        var total = codeFile(context, rom).length() + codeOff(context, rom).length() + codeExtras(context, rom.key).sumOf { it.length() }
         gameDir(context, rom).listFiles()?.filter { it.name != "data" }?.forEach { f ->
             total += f.walkTopDown().filter { java.nio.file.Files.isRegularFile(it.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) }.sumOf { it.length() }
         }
@@ -149,9 +157,18 @@ object Library {
                 part.delete()
                 so.inputStream().use { Files.copyFile(it, part) }
                 part.setReadOnly()
+                // 전 리컴파일에 딸린 조각·표시는 새 코드와 맞지 않으므로 먼저 치운다
+                codeExtras(context, id).forEach { it.delete() }
                 code.delete()
                 part.renameTo(code)
                 so.delete()
+                for (mark in listOf("whole", "code")) {
+                    val from = File(folder, "title.${mark}")
+                    if (from.isFile) {
+                        from.inputStream().use { Files.copyFile(it, File(code.parentFile, "${id}.${mark}")) }
+                        from.delete()
+                    }
+                }
             }
             // 이번 빌드에 업데이트·DLC가 없으면 전 빌드의 것도 치운다
             for (extra in listOf("game.update.3ds", "dlc", "update.txt")) {
