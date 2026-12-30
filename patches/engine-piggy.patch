@@ -40132,7 +40132,7 @@ index 9a7fc4a..c2859ca 100644
      /// else the device's; what starts by default and with which driver.
      #[test]
 diff --git a/frontend/src/sound.rs b/frontend/src/sound.rs
-index 2822696..c745dff 100644
+index 2822696..c12f375 100644
 --- a/frontend/src/sound.rs
 +++ b/frontend/src/sound.rs
 @@ -29,6 +29,36 @@ trait Device {
@@ -40247,20 +40247,22 @@ index 2822696..c745dff 100644
                      behind / AUDIO_SAMPLE_RATE * 1000.0,
                      pacer.applied,
                      pacer.ratio,
-@@ -98,12 +174,20 @@ struct Pacer {
+@@ -98,12 +174,22 @@ struct Pacer {
      chunk: Vec<[i16; 2]>,
      /// frames left out since the last look.
      dropped: usize,
 +    /// how far behind, evened out over a few tenths of a second: a frame's
 +    /// sound comes at once, and the device takes it in bursts.
 +    smoothed: f64,
++    /// Piggy: sound that ran low being stretched back up to the target.
++    filling: bool,
  }
  
  impl Pacer {
      fn new(target_seconds: f64, (over, to): (f64, f64)) -> Pacer {
          let frames = |seconds: f64| AUDIO_SAMPLE_RATE * seconds;
 -        Pacer { stretch: Stretch::default(), target: frames(target_seconds), over: frames(over), to: frames(to), ratio: 1.0, applied: 1.0, chunk: Vec::new(), dropped: 0 }
-+        Pacer { stretch: Stretch::default(), target: frames(target_seconds), over: frames(over), to: frames(to), ratio: 1.0, applied: 1.0, chunk: Vec::new(), dropped: 0, smoothed: frames(target_seconds) }
++        Pacer { stretch: Stretch::default(), target: frames(target_seconds), over: frames(over), to: frames(to), ratio: 1.0, applied: 1.0, chunk: Vec::new(), dropped: 0, smoothed: frames(target_seconds), filling: false }
 +    }
 +
 +    /// holds the sound this far ahead from here on, eased toward.
@@ -40269,7 +40271,7 @@ index 2822696..c745dff 100644
      }
  
      /// takes the title's newest sound to the device, and says how many of
-@@ -111,31 +195,30 @@ impl Pacer {
+@@ -111,31 +197,40 @@ impl Pacer {
      fn take(&mut self, device: &mut dyn Device, input: &[[i16; 2]]) -> f64 {
          self.stretch.feed(input);
          // the sound not yet heard: in the device, and here, not stretched yet
@@ -40306,7 +40308,17 @@ index 2822696..c745dff 100644
 +            // holds back, the sound goes out as it came: every stretched
 +            // segment is a splice, and a steady one every 23 ms made a game's
 +            // square waves choppy
-+            if (behind - self.target).abs() < self.target / 2.0 + (SEGMENT + SEEK) as f64 { 1.0 } else { self.ratio }
++            // Piggy: but a game a hair slow, or a device a hair fast, wore
++            // it down to a few hundredths of a second in minutes and left it
++            // there, dry several times in ten seconds: below four fifths of
++            // the target it is filled up again, a second or two of splices
++            // every few minutes
++            self.filling = self.smoothed < self.target * if self.filling { 1.1 } else { 0.8 };
++            match (behind - self.target).abs() < self.target / 2.0 + (SEGMENT + SEEK) as f64 {
++                _ if self.filling => self.ratio.max(1.05),
++                true => 1.0,
++                false => self.ratio,
++            }
          };
 -        self.ratio += (wanted.clamp(0.75, 2.5) - self.ratio) * 0.1;
 -        // applied once well off one and left once back near it: switched by
@@ -40317,7 +40329,7 @@ index 2822696..c745dff 100644
          self.applied = ratio;
          self.chunk.clear();
          self.stretch.stretch(ratio, &mut self.chunk);
-@@ -145,13 +228,24 @@ impl Pacer {
+@@ -145,13 +240,24 @@ impl Pacer {
  }
  
  #[cfg(not(target_os = "android"))]
@@ -40345,7 +40357,7 @@ index 2822696..c745dff 100644
  }
  
  /// the sound through ALSA's default device, from libasound when the system
-@@ -163,24 +257,8 @@ struct Alsa {
+@@ -163,24 +269,8 @@ struct Alsa {
      write: unsafe extern "C" fn(*mut u8, *const u8, u64) -> i64,
      recover: unsafe extern "C" fn(*mut u8, i32, i32) -> i32,
      delay: unsafe extern "C" fn(*mut u8, *mut i64) -> i32,
@@ -40370,7 +40382,7 @@ index 2822696..c745dff 100644
  }
  
  #[cfg(not(target_os = "android"))]
-@@ -199,30 +277,27 @@ impl Alsa {
+@@ -199,30 +289,27 @@ impl Alsa {
              let write = *alsa.get::<unsafe extern "C" fn(*mut u8, *const u8, u64) -> i64>(b"snd_pcm_writei\0").ok()?;
              let recover = *alsa.get::<unsafe extern "C" fn(*mut u8, i32, i32) -> i32>(b"snd_pcm_recover\0").ok()?;
              let delay = *alsa.get::<unsafe extern "C" fn(*mut u8, *mut i64) -> i32>(b"snd_pcm_delay\0").ok()?;
@@ -40405,7 +40417,7 @@ index 2822696..c745dff 100644
      }
  
      /// past a second behind, and down to a second, as the RG52 Mini's lag
-@@ -231,16 +306,6 @@ impl Device for Alsa {
+@@ -231,16 +318,6 @@ impl Device for Alsa {
          (1.0, 1.0)
      }
  
@@ -40422,7 +40434,7 @@ index 2822696..c745dff 100644
      fn queued(&mut self) -> i64 {
          let mut queued = 0i64;
          // SAFETY: the device open made, and a number for ALSA to fill
-@@ -256,11 +321,8 @@ impl Device for Alsa {
+@@ -256,11 +333,8 @@ impl Device for Alsa {
              // SAFETY: the frames left, interleaved stereo as the device was set up
              let written = unsafe { (self.write)(self.pcm, frames[done..].as_ptr().cast(), (frames.len() - done) as u64) };
              if written < 0 {
@@ -40434,7 +40446,7 @@ index 2822696..c745dff 100644
                  if recovered < 0 {
                      if !self.broken {
                          log::warn!("the sound device failed ({written}) and did not recover ({recovered}), sound stops");
-@@ -272,23 +334,19 @@ impl Device for Alsa {
+@@ -272,23 +346,19 @@ impl Device for Alsa {
                  done += written as usize;
              }
          }
@@ -40464,7 +40476,7 @@ index 2822696..c745dff 100644
  
  /// the sound through AAudio at the device's own rate, which the title's is
  /// resampled to here: a stream at the title's rate would have the system
-@@ -296,28 +354,38 @@ const AAUDIO_TARGET: f64 = 0.1;
+@@ -296,28 +366,38 @@ const AAUDIO_TARGET: f64 = 0.1;
  #[cfg(target_os = "android")]
  struct AAudio {
      stream: ndk::audio::AudioStream,
@@ -40508,7 +40520,7 @@ index 2822696..c745dff 100644
                  // room for twice the target at the usual 48 kHz
                  .buffer_capacity_in_frames((AAUDIO_TARGET * 2.0 * 48_000.0) as i32)
                  .open_stream()
-@@ -334,7 +402,7 @@ impl AAudio {
+@@ -334,7 +414,7 @@ impl AAudio {
          // the sound to fill it for ever
          let burst = stream.frames_per_burst().max(64);
          let rate = stream.sample_rate().max(1) as f64;
@@ -40517,7 +40529,7 @@ index 2822696..c745dff 100644
          // the size set comes back as an error from the ndk crate, which takes
          // any result but 0 for one, so it is read back instead
          let _ = stream.set_buffer_size_in_frames(wanted);
-@@ -344,7 +412,8 @@ impl AAudio {
+@@ -344,7 +424,8 @@ impl AAudio {
              return None;
          }
          log::info!("sound through AAudio at {rate} Hz, {burst} frames a burst, a buffer of {size} of {} frames, {:?}", stream.buffer_capacity_in_frames(), stream.performance_mode());
@@ -40527,7 +40539,7 @@ index 2822696..c745dff 100644
      }
  }
  
-@@ -356,13 +425,33 @@ impl Device for AAudio {
+@@ -356,13 +437,33 @@ impl Device for AAudio {
      }
  
      fn target(&self) -> f64 {
@@ -40562,7 +40574,7 @@ index 2822696..c745dff 100644
      fn idle(&mut self, idle: bool) {
          let _ = if idle { self.stream.request_pause() } else { self.stream.request_start() };
      }
-@@ -370,6 +459,18 @@ impl Device for AAudio {
+@@ -370,6 +471,18 @@ impl Device for AAudio {
      fn write(&mut self, frames: &[[i16; 2]]) {
          // linear between the title's frames, at the device's rate
          self.out.clear();
@@ -40581,7 +40593,7 @@ index 2822696..c745dff 100644
          for frame in frames {
              let next = frame.map(f32::from);
              while self.at < 1.0 {
-@@ -385,21 +486,29 @@ impl Device for AAudio {
+@@ -385,21 +498,29 @@ impl Device for AAudio {
              // SAFETY: the frames left, interleaved stereo 16-bit as the stream
              // was opened, waiting at most a tenth of a second for room
              match unsafe { self.stream.write(self.out[done..].as_ptr().cast(), (self.out.len() - done) as i32, 100_000_000) } {
@@ -40622,7 +40634,7 @@ index 2822696..c745dff 100644
      }
  }
  
-@@ -416,9 +525,6 @@ struct Stretch {
+@@ -416,9 +537,6 @@ struct Stretch {
      input: Vec<[f32; 2]>,
      at: f64,
      tail: Vec<[f32; 2]>,
@@ -40632,7 +40644,7 @@ index 2822696..c745dff 100644
  }
  
  impl Stretch {
-@@ -437,7 +543,6 @@ impl Stretch {
+@@ -437,7 +555,6 @@ impl Stretch {
      fn skip(&mut self, frames: usize) -> usize {
          let frames = frames.min(self.pending());
          self.at += frames as f64;
@@ -40640,7 +40652,7 @@ index 2822696..c745dff 100644
          frames
      }
  
-@@ -450,7 +555,7 @@ impl Stretch {
+@@ -450,7 +567,7 @@ impl Stretch {
                  break;
              }
              let mut best = (f32::MIN, base);
@@ -40649,7 +40661,7 @@ index 2822696..c745dff 100644
                  best.1 = base;
              } else {
                  for start in (base.saturating_sub(SEEK)..=base + SEEK).step_by(4) {
-@@ -478,10 +583,7 @@ impl Stretch {
+@@ -478,10 +595,7 @@ impl Stretch {
                  out.push(mixed.map(|value| value.clamp(-32768.0, 32767.0) as i16));
              }
              self.tail = self.input[start + HOP..start + SEGMENT].to_vec();
@@ -40661,7 +40673,7 @@ index 2822696..c745dff 100644
          }
          let used = (self.at as usize).saturating_sub(SEEK);
          if used > 0 {
-@@ -500,14 +602,9 @@ mod tests {
+@@ -500,14 +614,9 @@ mod tests {
      /// the clock moving only as it plays.
      struct Simulated {
          capacity: usize,
@@ -40676,7 +40688,7 @@ index 2822696..c745dff 100644
      }
  
      impl Device for Simulated {
-@@ -520,8 +617,8 @@ mod tests {
+@@ -520,8 +629,8 @@ mod tests {
              while left > 0 {
                  let room = self.capacity - self.queued;
                  if room == 0 {
@@ -40687,7 +40699,7 @@ index 2822696..c745dff 100644
                      self.queued -= burst;
                      self.played += burst;
                      continue;
-@@ -533,23 +630,18 @@ mod tests {
+@@ -533,23 +642,18 @@ mod tests {
          }
  
          fn target(&self) -> f64 {
@@ -40720,7 +40732,7 @@ index 2822696..c745dff 100644
          let per_frame = (AUDIO_SAMPLE_RATE / 60.0) as usize;
          let tone: Vec<[i16; 2]> = (0..per_frame).map(|i| [((i as f32 * 0.07).sin() * 8000.0) as i16; 2]).collect();
          let mut channel: std::collections::VecDeque<Vec<[i16; 2]>> = Default::default();
-@@ -563,14 +655,11 @@ mod tests {
+@@ -563,14 +667,11 @@ mod tests {
              }
          };
          let end = (AUDIO_SAMPLE_RATE * 60.0 * minutes) as usize;
@@ -40737,7 +40749,7 @@ index 2822696..c745dff 100644
                  device.queued = device.queued.saturating_sub(burst);
                  device.played += burst;
                  continue;
-@@ -580,106 +669,23 @@ mod tests {
+@@ -580,106 +681,23 @@ mod tests {
                  input.extend(channel.drain(..).flatten());
              }
              // the write waits for room, and the title goes on meanwhile
@@ -40847,7 +40859,7 @@ index 2822696..c745dff 100644
          assert!(behind < 0.2, "{:.0} ms behind after five minutes", behind * 1000.0);
      }
  
-@@ -687,21 +693,10 @@ mod tests {
+@@ -687,21 +705,10 @@ mod tests {
      /// is squeezed or left out rather than piled up.
      #[test]
      fn a_fast_title_does_not_drift() {
@@ -40870,14 +40882,17 @@ index 2822696..c745dff 100644
      /// at one to one the sound goes out as it came, a square wave of a
      /// game's music with no splice in it
      #[test]
-@@ -739,26 +734,6 @@ mod tests {
+@@ -739,24 +746,40 @@ mod tests {
          assert!(device.0 == square[..device.0.len()], "spliced at {:?}", device.0.iter().zip(&square).position(|(a, b)| a != b));
      }
  
 -    /// back to one to one after stretching, the sound goes on from where
 -    /// the last stretched segment left it: a square wave's crossfade there
 -    /// mixes it with itself, not with its opposite
--    #[test]
++    /// a game a third of a thousandth slower than the device, which reads a
++    /// thirtieth of a second at a time: the sound never runs dry, and is
++    /// stretched only now and then.
+     #[test]
 -    fn stretching_then_not_leaves_no_splice() {
 -        let square: Vec<[i16; 2]> = (0..96_000).map(|i| if (i / 37) % 2 == 0 { [6000; 2] } else { [-6000; 2] }).collect();
 -        for chunks in [547, 1000, 2000] {
@@ -40885,18 +40900,43 @@ index 2822696..c745dff 100644
 -            for (index, chunk) in square.chunks(chunks).enumerate() {
 -                if index == 40_000 / chunks {
 -                    turn = out.len();
--                }
++    fn sound_worn_down_is_filled_up_again() {
++        struct Bursts(i64);
++        impl Device for Bursts {
++            fn queued(&mut self) -> i64 {
++                self.0
++            }
++            fn write(&mut self, frames: &[[i16; 2]]) {
++                self.0 += frames.len() as i64;
++            }
++        }
++        let (mut device, mut pacer) = (Bursts((AUDIO_SAMPLE_RATE * 0.139) as i64), Pacer::new(0.1, (0.4, 0.1)));
++        let frame = vec![[1000; 2]; 546];
++        let (mut dry, mut stretched, mut due, mut most) = (0, 0, 0.0f64, 0.0f64);
++        let frames = 60 * 60 * 15;
++        for n in 0..frames {
++            let behind = pacer.take(&mut device, &frame);
++            most = most.max(behind);
++            stretched += (pacer.applied != 1.0) as u32;
++            due += 546.0 * 1.00035;
++            if n % 2 == 1 {
++                device.0 -= due as i64;
++                due = due.fract();
++                if device.0 < 0 {
++                    (dry, device.0) = (dry + 1, 0);
+                 }
 -                stretch.feed(chunk);
 -                stretch.stretch(if turn == 0 { 1.3 } else { 1.0 }, &mut out);
--            }
+             }
 -            let mixed = out[turn..].iter().filter(|sample| sample[0].abs() < 4000).count();
 -            assert!(out.len() - turn > 40_000 && mixed <= 8, "{mixed} samples mixed down after the turn, chunks of {chunks}");
--        }
--    }
--
+         }
++        assert_eq!(dry, 0);
++        assert!(stretched < frames / 50, "stretched in {stretched} of {frames} frames");
++        assert!(most < AUDIO_SAMPLE_RATE * 0.2, "{:.0} ms behind at the most", most / AUDIO_SAMPLE_RATE * 1000.0);
+     }
+ 
      #[test]
-     fn skipping_leaves_out_only_what_is_pending() {
-         let mut stretch = Stretch::default();
 diff --git a/frontend/src/touch.rs b/frontend/src/touch.rs
 index 192826c..0053737 100644
 --- a/frontend/src/touch.rs
