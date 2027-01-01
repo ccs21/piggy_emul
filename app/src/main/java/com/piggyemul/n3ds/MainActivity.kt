@@ -34,6 +34,7 @@ class MainActivity : Activity() {
         barColors(this)
         // 앱에 든 드라이버를 앱을 켤 때 미리 풀어 둔다(리컴파일 드라이버 목록에 바로 보이게)
         thread { try { Drivers.ensureBundled(this) } catch (_: Exception) {} }
+        thread { SaveShare.backup(this) }
         val pad = Ui.dp(this, 20)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

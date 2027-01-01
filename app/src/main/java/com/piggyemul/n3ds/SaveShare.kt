@@ -27,6 +27,30 @@ object SaveShare {
         try { logFile?.appendText("${java.util.Date()} ${text}\n") } catch (_: Exception) {}
     }
 
+    /**
+     * 시험용 세이브 백업: adb로 Android/data/<앱>/files/backup.txt 에 title/<hi>/<lo>/data 나 extdata/<hi>/<lo> 줄을 넣고
+     * 앱을 켜면 그 폴더를 files/backup/ 아래로 복사한다. 읽기만 하고, 파일이 없으면 아무것도 안 한다.
+     */
+    fun backup(context: Context) {
+        val outside = context.getExternalFilesDir(null) ?: return
+        val asked = File(outside, "backup.txt")
+        if (!asked.isFile) return
+        logFile = File(outside, "save-share.log")
+        val base = File(AzConfig.userDir(context), "sdmc/Nintendo 3DS/${ZEROS}/${ZEROS}")
+        val shape = Regex("(title/[0-9a-f]{8}/[0-9a-f]{8}/data|extdata/[0-9a-fA-F]{8}/[0-9a-fA-F]{8})")
+        try {
+            for (line in asked.readLines().map { it.trim() }.filter { shape.matches(it) }) {
+                val from = File(base, line)
+                val to = File(outside, "backup/${line}")
+                val done = from.isDirectory && !to.exists() && from.copyRecursively(to)
+                note("backup ${line}: ${if (done) "${to.walk().filter { it.isFile }.count()} files, ${to.walk().filter { it.isFile }.sumOf { it.length() }} bytes of ${from.walk().filter { it.isFile }.sumOf { it.length() }}" else "not copied, there ${from.isDirectory}, copied before ${to.exists()}"}")
+            }
+            asked.renameTo(File(outside, "backup-done.txt"))
+        } catch (e: Exception) {
+            note("backup failed: ${e}")
+        }
+    }
+
     fun link(context: Context, rom: Rom) {
         logFile = context.getExternalFilesDir(null)?.let { File(it, "save-share.log") }
         val tid = rom.titleId ?: return
