@@ -33045,7 +33045,7 @@ index a2039c3..c9bad0c 100644
  mod tests {
      use super::*;
 diff --git a/engine/gpu/src/lib.rs b/engine/gpu/src/lib.rs
-index 28001f9..5fbd555 100644
+index 28001f9..aa9de4b 100644
 --- a/engine/gpu/src/lib.rs
 +++ b/engine/gpu/src/lib.rs
 @@ -11,6 +11,7 @@ pub mod pack;
@@ -33061,7 +33061,7 @@ index 28001f9..5fbd555 100644
  
  #[cfg(feature = "gles")]
 -pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate};
-+pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate, presents_left_out, loaded_programs, pass_times, program_micros, PASS_NAMES};
++pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, windows, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate, presents_left_out, loaded_programs, pass_times, program_micros, PASS_NAMES};
  
  /// when a present goes up, for the top screen's pictures between its last
  /// two: the game's frame it goes up in, with the fraction of that frame
@@ -33679,14 +33679,16 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..1ab499a 100644
+index 4ff9bbe..75a6f7f 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
-@@ -97,7 +97,7 @@ use prepare::Precache;
+@@ -96,8 +96,8 @@ use display::*;
+ use prepare::Precache;
  use programs::*;
  use sources::*;
- pub use display::{set_filter, set_filter_failed, filter_failed, set_look, Look, ask_frame_rate, asked_frame_rate, clipboard, laid_out, layout_scale, layout_size, PanelClock, paste, refresh_rate, second_window, set_second_shows_top, set_second_stretched, set_refresh_rate, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, Typed};
+-pub use display::{set_filter, set_filter_failed, filter_failed, set_look, Look, ask_frame_rate, asked_frame_rate, clipboard, laid_out, layout_scale, layout_size, PanelClock, paste, refresh_rate, second_window, set_second_shows_top, set_second_stretched, set_refresh_rate, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, Typed};
 -pub use programs::{compiling, compiling_stand_ins, note_compiler_crash, preparing, skip_preparing, start_playing, waited_draws};
++pub use display::{set_filter, set_filter_failed, filter_failed, set_look, Look, ask_frame_rate, asked_frame_rate, clipboard, laid_out, layout_scale, layout_size, PanelClock, paste, refresh_rate, second_window, windows, set_second_shows_top, set_second_stretched, set_refresh_rate, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, Typed};
 +pub use programs::{compiling, compiling_stand_ins, note_compiler_crash, preparing, skip_preparing, start_playing, waited_draws, loaded_programs, program_micros};
  pub(crate) use programs::{COMPILING, WAITED};
  
@@ -34450,6 +34452,45 @@ index 4ff9bbe..1ab499a 100644
      #[test]
      fn a_clear_on_the_gpu_alone_is_newer_than_what_the_cpu_wrote_before_it() {
          let mut gles = match Gles::new() {
+diff --git a/engine/gpu/src/raster/gles/display.rs b/engine/gpu/src/raster/gles/display.rs
+index 369f9fb..3b67ff5 100644
+--- a/engine/gpu/src/raster/gles/display.rs
++++ b/engine/gpu/src/raster/gles/display.rs
+@@ -247,6 +247,9 @@ pub fn set_second_stretched(stretched: bool) {
+ /// for the GL thread to stop drawing into it.
+ pub fn set_second_window(window: *mut c_void) {
+     SECOND_WINDOW.store(window, std::sync::atomic::Ordering::Release);
++    if !window.is_null() {
++        WINDOWS.fetch_add(1, std::sync::atomic::Ordering::Release);
++    }
+     if window.is_null() {
+         let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
+         while !SECOND_IN_USE.load(std::sync::atomic::Ordering::Acquire).is_null() && std::time::Instant::now() < until {
+@@ -255,6 +258,14 @@ pub fn set_second_window(window: *mut c_void) {
+     }
+ }
+ 
++/// Piggy: how many windows came so far. a new one holds nothing, and what
++/// only goes up when it changes, as the menu, goes up again for it.
++static WINDOWS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++
++pub fn windows() -> u32 {
++    WINDOWS.load(std::sync::atomic::Ordering::Acquire)
++}
++
+ /// whether there is a second window for a screen to go to.
+ pub fn second_window() -> bool {
+     !SECOND_WINDOW.load(std::sync::atomic::Ordering::Acquire).is_null()
+@@ -274,6 +285,9 @@ pub(super) static WINDOW_IN_USE: std::sync::atomic::AtomicPtr<c_void> = std::syn
+ /// waiting a half second at most for the GL thread to let go.
+ pub fn set_window(window: *mut c_void) {
+     WINDOW.store(window, std::sync::atomic::Ordering::Release);
++    if !window.is_null() {
++        WINDOWS.fetch_add(1, std::sync::atomic::Ordering::Release);
++    }
+     if window.is_null() {
+         let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
+         while !WINDOW_IN_USE.load(std::sync::atomic::Ordering::Acquire).is_null() && std::time::Instant::now() < until {
 diff --git a/engine/gpu/src/raster/gles/programs.rs b/engine/gpu/src/raster/gles/programs.rs
 index 28c3a4b..8ddfef7 100644
 --- a/engine/gpu/src/raster/gles/programs.rs
@@ -36861,7 +36902,7 @@ index 0000000..e013e75
 +    }
 +}
 diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
-index 7703a05..717dcee 100644
+index 7703a05..633b299 100644
 --- a/frontend/src/lib.rs
 +++ b/frontend/src/lib.rs
 @@ -35,18 +35,20 @@ mod hint;
@@ -37136,17 +37177,18 @@ index 7703a05..717dcee 100644
      let mut arranging: Option<layout::Editor> = None;
      // a filter that took the last start down stays off
      let hung = filters::load(&folders);
-@@ -551,6 +699,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -551,6 +699,10 @@ pub fn run(mut args: Vec<String>) {
      filters::apply(&settings.screens.filter);
      // whether the menu went up, and with which of the touch controls' overlays
      let (mut menu_drawn, mut menu_controls, mut wireless_checked) = (false, None, Instant::now());
 +    // Piggy: frames to show the menu again after a keyboard closes over it; one
 +    // present alone left the keyboard's picture up until the next input
 +    let mut menu_repaint = 0u8;
++    let mut menu_windows = zakuro_gpu::windows();
      // the software keyboard a title or the menu has open, whether it went
      // up, and what for
      let (mut typing, mut typing_drawn, mut purpose): (Option<keyboard::Keyboard>, bool, Typing) = (None, false, Typing::Game);
-@@ -606,6 +757,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -606,6 +758,7 @@ pub fn run(mut args: Vec<String>) {
      // fast forward, since when, and the sound kept of it; the frames run
      // in the second the fps counter counts, and how fast they went
      let mut fast: Option<(Instant, pacing::Skipping)> = None;
@@ -37154,7 +37196,7 @@ index 7703a05..717dcee 100644
      let to_cap_on = std::env::var_os("ZAKURO_SPEED_TO_CAP");
      let vblanks_only = to_cap_on.as_ref().is_none_or(|on| on != "1");
      if let Some(on) = &to_cap_on {
-@@ -667,21 +819,37 @@ pub fn run(mut args: Vec<String>) {
+@@ -667,21 +820,37 @@ pub fn run(mut args: Vec<String>) {
      let mut longest = 0.0f64;
      let mut busy = busy::Busy::start();
      let mut logs = 0u32;
@@ -37197,7 +37239,7 @@ index 7703a05..717dcee 100644
          };
          layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
          if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
-@@ -736,7 +904,16 @@ pub fn run(mut args: Vec<String>) {
+@@ -736,7 +905,16 @@ pub fn run(mut args: Vec<String>) {
          }
          // the touch controls hold keys and the circle pad as the gamepad
          // would, and the fingers on none of them touch the screens
@@ -37215,7 +37257,7 @@ index 7703a05..717dcee 100644
          let screen_touch = match &on_screen {
              Some(held) => {
                  keys.extend(&held.keys);
-@@ -752,7 +929,6 @@ pub fn run(mut args: Vec<String>) {
+@@ -752,7 +930,6 @@ pub fn run(mut args: Vec<String>) {
              }
              None => fingers.first().map(|&(_, x, y)| (x, y)),
          };
@@ -37223,7 +37265,7 @@ index 7703a05..717dcee 100644
          let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
          tick += 1;
          input::stick_keys(&mut keys, &held, &axes, &settings);
-@@ -800,13 +976,23 @@ pub fn run(mut args: Vec<String>) {
+@@ -800,13 +977,23 @@ pub fn run(mut args: Vec<String>) {
                          system.answer_keyboard(&text, button);
                      }
                      (typing, overlay, status, next, purpose, menu_drawn) = (None, None, None, Instant::now(), Typing::Game, false);
@@ -37248,7 +37290,7 @@ index 7703a05..717dcee 100644
                  }
              }
              held = keys.clone();
-@@ -842,7 +1028,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -842,7 +1029,10 @@ pub fn run(mut args: Vec<String>) {
                  menu.open = false;
                  Action::Resume
              } else {
@@ -37260,7 +37302,7 @@ index 7703a05..717dcee 100644
              };
              held = keys.clone();
              match action {
-@@ -894,6 +1083,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -894,6 +1084,9 @@ pub fn run(mut args: Vec<String>) {
                          (sized, smaller_at) = (pacing::Smaller::default(), None);
                          zakuro_gpu::smaller(0);
                      }
@@ -37270,7 +37312,7 @@ index 7703a05..717dcee 100644
                      if pacing::rate(game.frame_cap(&settings), settings.interpolation) != rate {
                          rate = pacing::rate(game.frame_cap(&settings), settings.interpolation);
                          if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-@@ -1031,22 +1223,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1031,22 +1224,31 @@ pub fn run(mut args: Vec<String>) {
              // they would lose it paused
              if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
                  if !menu_drawn || menu_shown.is_none() {
@@ -37287,6 +37329,10 @@ index 7703a05..717dcee 100644
                  if menu_shown.take().is_some() {
                      menu_drawn = false;
                  }
++                // back from being away, in windows that show nothing yet
++                if std::mem::replace(&mut menu_windows, zakuro_gpu::windows()) != zakuro_gpu::windows() {
++                    (menu_drawn, menu_repaint) = (false, 6);
++                }
                  let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
 -                if !menu_drawn || drawn_controls != menu_controls {
 +                if !menu_drawn || drawn_controls != menu_controls || menu_repaint > 0 {
@@ -37303,7 +37349,7 @@ index 7703a05..717dcee 100644
                      }
                      system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                      (menu_drawn, menu_controls) = (true, drawn_controls);
-@@ -1103,7 +1300,24 @@ pub fn run(mut args: Vec<String>) {
+@@ -1103,7 +1305,24 @@ pub fn run(mut args: Vec<String>) {
                          });
                      }
                  }
@@ -37329,7 +37375,7 @@ index 7703a05..717dcee 100644
              }
          }
          held = keys.clone();
-@@ -1301,7 +1515,14 @@ pub fn run(mut args: Vec<String>) {
+@@ -1301,7 +1520,14 @@ pub fn run(mut args: Vec<String>) {
          }
          frame_number += 1;
  
@@ -37345,7 +37391,7 @@ index 7703a05..717dcee 100644
              FrameOutcome::Completed => {}
              outcome => {
                  log::info!("the title stopped, {outcome:?}");
-@@ -1325,6 +1546,7 @@ pub fn run(mut args: Vec<String>) {
+@@ -1325,6 +1551,7 @@ pub fn run(mut args: Vec<String>) {
          if !audio.is_empty() && probe.is_none() && kept {
              let _ = sound.send(audio);
          }
@@ -37353,7 +37399,7 @@ index 7703a05..717dcee 100644
          ran += 1;
  
          counted += 1;
-@@ -1345,6 +1567,9 @@ pub fn run(mut args: Vec<String>) {
+@@ -1345,6 +1572,9 @@ pub fn run(mut args: Vec<String>) {
                  shown - counted_shown,
                  busy.report()
              );
@@ -37363,7 +37409,7 @@ index 7703a05..717dcee 100644
              (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
              // what reads there through the page tables and the game see from
              // then on can differ, as hung Dragon Quest VII
-@@ -1413,13 +1638,18 @@ pub fn run(mut args: Vec<String>) {
+@@ -1413,13 +1643,18 @@ pub fn run(mut args: Vec<String>) {
                  }
                  let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
                  let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
@@ -37385,7 +37431,7 @@ index 7703a05..717dcee 100644
                      if now != status {
                          overlay = now.as_ref().map(|now| {
                              let mut canvas = Canvas::new(&font, PANEL);
-@@ -1452,6 +1682,27 @@ pub fn run(mut args: Vec<String>) {
+@@ -1452,6 +1687,27 @@ pub fn run(mut args: Vec<String>) {
              waiting = true;
          }
  
@@ -37413,7 +37459,7 @@ index 7703a05..717dcee 100644
          let took = (began.elapsed() - slept).as_secs_f64() * 1000.0;
          longest = longest.max(took);
          if slow.is_some_and(|limit| took > limit) {
-@@ -1478,8 +1729,10 @@ pub fn run(mut args: Vec<String>) {
+@@ -1478,8 +1734,10 @@ pub fn run(mut args: Vec<String>) {
          if let Some(hint) = &hint {
              hint.report(now - began - slept);
          }
@@ -37424,7 +37470,7 @@ index 7703a05..717dcee 100644
          } else if now - next > pace * 4 {
              // a game this far behind stays four frames behind, so the next
              // frame still skips, rather than catching up after a long stall
-@@ -1557,15 +1810,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
+@@ -1557,15 +1815,15 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
      // a press from before the screen came up is no skip
      let (mut held, mut touched) = {
          let mut pad = pad.lock().unwrap();
@@ -37443,7 +37489,7 @@ index 7703a05..717dcee 100644
              pad.lifted.clear();
              (keys, touching)
          };
-@@ -1715,9 +1968,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+@@ -1715,9 +1973,16 @@ fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
  /// settings and switches have it, the defaults those where Turnip may draw
  /// before GL names the GPU, none for the system's or OpenGL ES; and the
  /// drivers folder.
