@@ -33679,7 +33679,7 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..66d3cd8 100644
+index 4ff9bbe..8533031 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -97,7 +97,7 @@ use prepare::Precache;
@@ -33691,17 +33691,33 @@ index 4ff9bbe..66d3cd8 100644
  pub(crate) use programs::{COMPILING, WAITED};
  
  const VERTEX_SIZE: usize = 24 * 4;
-@@ -208,7 +208,8 @@ impl Kind {
+@@ -208,7 +208,24 @@ impl Kind {
  
  fn aa_cap_active() -> bool {
      static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 -    *ON.get_or_init(|| crate::switch("ZAKURO_AA_CAP", "cap 2x1/2x2 hardware AA oversampling at >=2x"))
-+    // Piggy: ZAKURO_TRY_AA_CAP too, which the game's settings don't go over
-+    *ON.get_or_init(|| crate::switch("ZAKURO_AA_CAP", "cap 2x1/2x2 hardware AA oversampling at >=2x") || crate::switch("ZAKURO_TRY_AA_CAP", "cap 2x1/2x2 hardware AA oversampling at >=2x"))
++    *ON.get_or_init(|| crate::switch("ZAKURO_AA_CAP", "cap 2x1/2x2 hardware AA oversampling at >=2x") || aa_axes() != (true, true) || std::env::var_os("ZAKURO_TRY_AA_CAP").is_some())
++}
++
++/// Piggy: the axes of a buffer its anti-aliasing is capped along: both, or
++/// one by ZAKURO_TRY_AA_CAP=x or y, the other's edges smooth as before.
++fn aa_axes() -> (bool, bool) {
++    static AXES: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
++    *AXES.get_or_init(|| match std::env::var("ZAKURO_TRY_AA_CAP").as_deref() {
++        Ok("x") => (true, false),
++        Ok("y") => (false, true),
++        _ => (true, true),
++    })
++}
++
++/// the scales a buffer shrunk by div on its way to the screen is drawn at.
++fn aa_wanted(quarters: u32, (dx, dy): (u32, u32), active: bool) -> (u32, u32) {
++    let (x, y) = aa_axes();
++    aa_effective_quarters(quarters, if x { dx } else { 1 }, if y { dy } else { 1 }, active)
  }
  
  fn aa_effective_quarters(quarters: u32, dx: u32, dy: u32, active: bool) -> (u32, u32) {
-@@ -497,10 +498,30 @@ fn drops() -> Arc<Drops> {
+@@ -497,10 +514,30 @@ fn drops() -> Arc<Drops> {
      drops()
  }
  
@@ -33735,7 +33751,7 @@ index 4ff9bbe..66d3cd8 100644
  }
  
  static WAITS: std::sync::Mutex<Vec<(&'static str, u32)>> = std::sync::Mutex::new(Vec::new());
-@@ -830,16 +851,20 @@ impl Ring {
+@@ -830,16 +867,20 @@ impl Ring {
          }
      }
  
@@ -33761,7 +33777,7 @@ index 4ff9bbe..66d3cd8 100644
      /// the fence of the quarter left last, after every draw that read it.
      fn settle(&mut self, gl: &glow::Context) -> Result<(), String> {
          let (Some(quarter), Some((_, fences))) = (self.due.take(), &mut self.mapped) else { return Ok(()) };
-@@ -3254,7 +3279,10 @@ impl Worker {
+@@ -3254,7 +3295,10 @@ impl Worker {
                      SHARE_GROUP.set(egl as *const Egl as usize);
                      let _ = ready.send(Ok((GlRef(gl), Compiler::start(egl))));
                      while let Some((keeps_clears, job)) = next_job(&receiver, GlRef(gl)) {
@@ -33773,7 +33789,7 @@ index 4ff9bbe..66d3cd8 100644
                              flush_clears(None);
                          }
                          job();
-@@ -3360,7 +3388,7 @@ impl Worker {
+@@ -3360,7 +3404,7 @@ impl Worker {
  
      fn run_with<R>(&self, keeps_clears: bool, job: impl FnOnce() -> R) -> R {
          if self.here() {
@@ -33782,7 +33798,40 @@ index 4ff9bbe..66d3cd8 100644
                  flush_clears(None);
              }
              return job();
-@@ -7394,15 +7422,30 @@ impl Gles {
+@@ -4241,7 +4285,7 @@ impl Gles {
+             return (self.quarters, self.quarters);
+         }
+         match self.aa_div.get(&(addr, width, height)) {
+-            Some(&(dx, dy)) => aa_effective_quarters(self.quarters, dx, dy, aa_cap_active()),
++            Some(&div) => aa_wanted(self.quarters, div, aa_cap_active()),
+             None => (self.quarters, self.quarters),
+         }
+     }
+@@ -4347,10 +4391,13 @@ impl Gles {
+         Ok(())
+     }
+ 
++    #[track_caller]
+     fn ensure_uniform_surface(&mut self, index: usize, forbid: bool) -> Result<(), String> {
+         if forbid {
+             let key = (self.surfaces[index].addr, self.surfaces[index].width, self.surfaces[index].height);
+-            self.aa_forbidden.insert(key);
++            if self.aa_forbidden.insert(key) && aa_cap_active() {
++                log::info!("the anti-aliasing of {:08X} {}x{} is kept, by line {}", key.0, key.1, key.2, std::panic::Location::caller().line());
++            }
+             self.aa_div.remove(&key);
+         }
+         self.resize_surface(index, (self.quarters, self.quarters))
+@@ -4372,7 +4419,7 @@ impl Gles {
+             }
+             s.version = next_version();
+             let to_q = if s.tiled && !self.aa_forbidden.contains(&(s.addr, s.width, s.height)) {
+-                self.aa_div.get(&(s.addr, s.width, s.height)).map_or((quarters, quarters), |&(dx, dy)| aa_effective_quarters(quarters, dx, dy, cap_on))
++                self.aa_div.get(&(s.addr, s.width, s.height)).map_or((quarters, quarters), |&div| aa_wanted(quarters, div, cap_on))
+             } else {
+                 (quarters, quarters)
+             };
+@@ -7394,15 +7441,30 @@ impl Gles {
          // with two waiting for the panel already, this one waits its turn:
          // dropped, its frame would have been drawn for nothing, where held
          // up, the title falls behind and skips drawing frames instead
@@ -33815,7 +33864,7 @@ index 4ff9bbe..66d3cd8 100644
              let mut parts = parts;
              // the shown screens' clears, those of pictures still being drawn
              // wait for their draws
-@@ -7725,7 +7768,7 @@ impl Gles {
+@@ -7725,7 +7787,7 @@ impl Gles {
                      Some((Packing::Luminance, bytes)) => (glow::R8, Some([RED, RED, RED, ONE]), 1, &bytes[..]),
                      Some((Packing::Alpha, bytes)) => (glow::R8, Some([ZERO, ZERO, ZERO, RED]), 1, &bytes[..]),
                      Some((Packing::LuminanceAlpha, bytes)) => (glow::RG8, Some([RED, RED, RED, GREEN]), 2, &bytes[..]),
@@ -33824,7 +33873,7 @@ index 4ff9bbe..66d3cd8 100644
                      Some((Packing::Etc1 | Packing::Etc1A4, _)) => unreachable!(),
                      None => (glow::RGBA8, None, 4, texels.as_flattened()),
                  };
-@@ -7783,7 +7826,7 @@ impl Gles {
+@@ -7783,7 +7845,7 @@ impl Gles {
                              Packing::Luminance => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([RED, RED, RED, ONE]), 1),
                              Packing::Alpha => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([ZERO, ZERO, ZERO, RED]), 1),
                              Packing::LuminanceAlpha => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([RED, RED, RED, GREEN]), 2),
@@ -33833,7 +33882,28 @@ index 4ff9bbe..66d3cd8 100644
                              Packing::Etc1 | Packing::Etc1A4 => unreachable!(),
                          };
                          if let Some(swizzle) = swizzle {
-@@ -9201,6 +9244,21 @@ mod tests {
+@@ -8712,7 +8774,19 @@ impl Gles {
+         for (i, &(from, to)) in pairs.iter().enumerate() {
+             let fq = (self.surfaces[from].qx, self.surfaces[from].qy);
+             let tq = (self.surfaces[to].qx, self.surfaces[to].qy);
+-            if fq != tq {
++            // Piggy: only the eye shown is known to be shrunk for the screen,
++            // and the other would have had both drawn big again
++            let key = |s: &Surface| (s.addr, s.width, s.height);
++            let (shown, hidden) = (key(&self.surfaces[from]), key(&self.surfaces[to]));
++            let divs = [shown, hidden].map(|key| self.aa_div.get(&key).copied());
++            if fq != tq && ![shown, hidden].iter().any(|key| self.aa_forbidden.contains(key)) && divs.iter().flatten().count() == 1 {
++                let div = divs[0].or(divs[1]).expect("one of them");
++                let want = aa_wanted(self.quarters, div, aa_cap_active());
++                for (index, key) in [(from, shown), (to, hidden)] {
++                    self.aa_div.insert(key, div);
++                    self.resize_surface(index, want)?;
++                }
++            } else if fq != tq {
+                 self.ensure_uniform_surface(from, true)?;
+                 self.ensure_uniform_surface(to, true)?;
+             }
+@@ -9201,6 +9275,21 @@ mod tests {
          assert_eq!(most_quarters(512, Some(64)), 4);
      }
  
