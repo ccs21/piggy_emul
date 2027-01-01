@@ -33679,7 +33679,7 @@ index 0000000..a1b1da1
 +    });
 +}
 diff --git a/engine/gpu/src/raster/gles.rs b/engine/gpu/src/raster/gles.rs
-index 4ff9bbe..b0e5798 100644
+index 4ff9bbe..9c73b8e 100644
 --- a/engine/gpu/src/raster/gles.rs
 +++ b/engine/gpu/src/raster/gles.rs
 @@ -97,7 +97,7 @@ use prepare::Precache;
@@ -34038,8 +34038,8 @@ index 4ff9bbe..b0e5798 100644
 +            }
 +            keep
 +        });
-     }
- 
++    }
++
 +    /// Piggy: a game that draws both screens in one buffer, one shrunk for its
 +    /// anti-aliasing and one as it is, has each drawn its own size: which one
 +    /// comes shows in how much of the buffer its first draw is over.
@@ -34059,8 +34059,8 @@ index 4ff9bbe..b0e5798 100644
 +            self.aa_told += 1;
 +            log::info!("aa_cap: {:08X} {}x{} drawn over {over:?} first, {size:?} goes to the screen shrunk, {}, cleared {}", key.0, key.1, key.2, if shrunk { "capped" } else { "full size" }, s.uniform_clear.is_some());
 +        }
-+    }
-+
+     }
+ 
 +    /// Piggy: whether a buffer shrunk another way than it was is drawn full
 +    /// size for good: a game that uses one for a loading screen as it is and
 +    /// then for its pictures, shrunk, has it capped again, one that goes back
@@ -34142,19 +34142,26 @@ index 4ff9bbe..b0e5798 100644
              }
          }
          let gl = self.gl;
-@@ -5328,7 +5527,10 @@ impl Gles {
+@@ -5328,7 +5527,17 @@ impl Gles {
          let mut src_q = (self.surfaces[source].qx, self.surfaces[source].qy);
          let dst_q = (self.surfaces[target].qx, self.surfaces[target].qy);
          if !(t.scale.0 * src_q.0).is_multiple_of(dst_q.0) || !(t.scale.1 * src_q.1).is_multiple_of(dst_q.1) || (t.scale == (1, 1) && src_q != dst_q) {
 -            self.ensure_uniform_surface(source, true)?;
 +            let key = (addr, input_size.0, input_size.1);
-+            let forbid = !self.aa_div.contains_key(&key) || self.aa_turned(key, t.scale);
-+            self.aa_div.remove(&key);
-+            self.ensure_uniform_surface(source, forbid)?;
++            if self.surfaces[source].uniform_clear.is_some() && self.aa_div.contains_key(&key) && !self.aa_forbidden.contains(&key) {
++                // nothing but a clear in it, as when a screen's draws are left
++                // out: full size at no cost, and the next draw chooses again
++                self.aa_off.insert(key);
++                self.ensure_uniform_surface(source, false)?;
++            } else {
++                let forbid = !self.aa_div.contains_key(&key) || self.aa_turned(key, t.scale);
++                self.aa_div.remove(&key);
++                self.ensure_uniform_surface(source, forbid)?;
++            }
              src_q = (self.quarters, self.quarters);
          }
          if (t.scale.0 > 1 || t.scale.1 > 1)
-@@ -5342,11 +5544,12 @@ impl Gles {
+@@ -5342,11 +5551,12 @@ impl Gles {
          {
              let key = (addr, input_size.0, input_size.1);
              if !self.aa_forbidden.contains(&key) {
@@ -34169,7 +34176,7 @@ index 4ff9bbe..b0e5798 100644
                          src_q = (self.quarters, self.quarters);
                      }
                      None => {
-@@ -5357,6 +5560,7 @@ impl Gles {
+@@ -5357,6 +5567,7 @@ impl Gles {
                  }
              }
          }
@@ -34177,7 +34184,7 @@ index 4ff9bbe..b0e5798 100644
          let source = &self.surfaces[source];
          self.run_transfer(t, vec![(source.texture, source.height, row, 0, t.copy.1)], target, src_q)?;
          Ok(true)
-@@ -6092,8 +6296,12 @@ impl Gles {
+@@ -6092,8 +6303,12 @@ impl Gles {
          if let Some(&framebuffer) = self.framebuffers.get(&(color, depth)) {
              return Ok(framebuffer);
          }
@@ -34191,7 +34198,7 @@ index 4ff9bbe..b0e5798 100644
          self.worker.post_keeping(move || {
              #[cfg(feature = "vulkan")]
              if vulkan() {
-@@ -6316,6 +6524,9 @@ impl Gles {
+@@ -6316,6 +6531,9 @@ impl Gles {
                      matched: (0, 0),
                      tail_gap: 0,
                      uniform_clear: None,
@@ -34201,7 +34208,7 @@ index 4ff9bbe..b0e5798 100644
                      border_clear: None,
                  });
                  self.surfaces.len() - 1
-@@ -6889,10 +7100,18 @@ impl Gles {
+@@ -6889,10 +7107,18 @@ impl Gles {
          if tiled {
              let want = self.desired_quarters(addr, width, height, tiled);
              if want != cur_q {
@@ -34222,7 +34229,7 @@ index 4ff9bbe..b0e5798 100644
          let kind = self.surfaces[index].kind;
          let framebuffer = match kind {
              Kind::Color(_) => self.framebuffer(Some(index), None)?,
-@@ -7144,6 +7363,8 @@ impl Gles {
+@@ -7144,6 +7370,8 @@ impl Gles {
          self.let_go_of(memory, &all)?;
          self.aa_div.clear();
          self.aa_forbidden.clear();
@@ -34231,7 +34238,7 @@ index 4ff9bbe..b0e5798 100644
          (self.fragment, self.stamped, self.tables) = (None, None, None);
          #[cfg(feature = "vulkan")]
          if vulkan() {
-@@ -7394,15 +7615,30 @@ impl Gles {
+@@ -7394,15 +7622,30 @@ impl Gles {
          // with two waiting for the panel already, this one waits its turn:
          // dropped, its frame would have been drawn for nothing, where held
          // up, the title falls behind and skips drawing frames instead
@@ -34264,7 +34271,7 @@ index 4ff9bbe..b0e5798 100644
              let mut parts = parts;
              // the shown screens' clears, those of pictures still being drawn
              // wait for their draws
-@@ -7725,7 +7961,7 @@ impl Gles {
+@@ -7725,7 +7968,7 @@ impl Gles {
                      Some((Packing::Luminance, bytes)) => (glow::R8, Some([RED, RED, RED, ONE]), 1, &bytes[..]),
                      Some((Packing::Alpha, bytes)) => (glow::R8, Some([ZERO, ZERO, ZERO, RED]), 1, &bytes[..]),
                      Some((Packing::LuminanceAlpha, bytes)) => (glow::RG8, Some([RED, RED, RED, GREEN]), 2, &bytes[..]),
@@ -34273,7 +34280,7 @@ index 4ff9bbe..b0e5798 100644
                      Some((Packing::Etc1 | Packing::Etc1A4, _)) => unreachable!(),
                      None => (glow::RGBA8, None, 4, texels.as_flattened()),
                  };
-@@ -7783,7 +8019,7 @@ impl Gles {
+@@ -7783,7 +8026,7 @@ impl Gles {
                              Packing::Luminance => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([RED, RED, RED, ONE]), 1),
                              Packing::Alpha => (glow::R8, glow::RED, glow::UNSIGNED_BYTE, Some([ZERO, ZERO, ZERO, RED]), 1),
                              Packing::LuminanceAlpha => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE, Some([RED, RED, RED, GREEN]), 2),
@@ -34282,7 +34289,7 @@ index 4ff9bbe..b0e5798 100644
                              Packing::Etc1 | Packing::Etc1A4 => unreachable!(),
                          };
                          if let Some(swizzle) = swizzle {
-@@ -8503,6 +8739,11 @@ impl Gles {
+@@ -8503,6 +8746,11 @@ impl Gles {
                  let c = &self.surfaces[color];
                  (c.addr, c.width, c.height, c.tiled)
              };
@@ -34294,7 +34301,7 @@ index 4ff9bbe..b0e5798 100644
              let want = self.desired_quarters(c_addr, c_w, c_h, c_tiled);
              if (self.surfaces[color].qx, self.surfaces[color].qy) != want {
                  self.resize_surface(color, want)?;
-@@ -8515,6 +8756,10 @@ impl Gles {
+@@ -8515,6 +8763,10 @@ impl Gles {
                      let ds = &self.surfaces[d];
                      (ds.addr, ds.width, ds.height, ds.tiled)
                  };
@@ -34305,7 +34312,7 @@ index 4ff9bbe..b0e5798 100644
                  if let Some(&div) = self.aa_div.get(&(c_addr, c_w, c_h)) {
                      if d_tiled && d_w == c_w && d_h == c_h && !self.aa_forbidden.contains(&(d_addr, d_w, d_h)) {
                          self.aa_div.insert((d_addr, d_w, d_h), div);
-@@ -8712,7 +8957,19 @@ impl Gles {
+@@ -8712,7 +8964,19 @@ impl Gles {
          for (i, &(from, to)) in pairs.iter().enumerate() {
              let fq = (self.surfaces[from].qx, self.surfaces[from].qy);
              let tq = (self.surfaces[to].qx, self.surfaces[to].qy);
@@ -34326,7 +34333,7 @@ index 4ff9bbe..b0e5798 100644
                  self.ensure_uniform_surface(from, true)?;
                  self.ensure_uniform_surface(to, true)?;
              }
-@@ -9201,6 +9458,21 @@ mod tests {
+@@ -9201,6 +9465,21 @@ mod tests {
          assert_eq!(most_quarters(512, Some(64)), 4);
      }
  
@@ -34348,7 +34355,7 @@ index 4ff9bbe..b0e5798 100644
      #[test]
      fn resident_constants_compare_float_bits() {
          assert!(Attribute::Constant([0.0; 4]) != Attribute::Constant([-0.0, 0.0, 0.0, 0.0]));
-@@ -11209,6 +11481,63 @@ mod tests {
+@@ -11209,6 +11488,63 @@ mod tests {
      }
  
      /// with ZAKURO_FAST set, a clear is on the GPU alone otherwise never
